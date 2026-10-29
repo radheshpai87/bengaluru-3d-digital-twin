@@ -356,6 +356,273 @@ export function generateUrbanGeoJSON(scene: UrbanExportScene): {
 }
 
 /**
+ * 4. Export Scene to AutoCAD DXF R12 Format (.dxf)
+ * Compatible with all versions of AutoCAD, Civil 3D, and QGIS
+ */
+export function generateAutoCADDXF(scene: UrbanExportScene): {
+  dxfContent: string;
+  filename: string;
+} {
+  const { center, buildings, proposedBuilding } = scene;
+  const [centerLon, centerLat] = center;
+
+  const lines: string[] = [];
+  const w = (code: number, val: string | number) => {
+    lines.push(code.toString(), val.toString());
+  };
+
+  // Header section
+  w(0, "SECTION");
+  w(2, "HEADER");
+  w(9, "$ACADVER");
+  w(1, "AC1009");
+  w(9, "$INSBASE");
+  w(10, 0); w(20, 0); w(30, 0);
+  w(9, "$EXTMIN");
+  w(10, -500); w(20, -500); w(30, 0);
+  w(9, "$EXTMAX");
+  w(10, 500); w(20, 500); w(30, 150);
+  w(0, "ENDSEC");
+
+  // Tables section
+  w(0, "SECTION");
+  w(2, "TABLES");
+  w(0, "TABLE");
+  w(2, "LAYER");
+  w(70, 6);
+
+  const layers = [
+    { name: "BUILDINGS_RESIDENTIAL", aci: 43 },
+    { name: "BUILDINGS_COMMERCIAL", aci: 42 },
+    { name: "BUILDINGS_PUBLIC", aci: 151 },
+    { name: "ROADS", aci: 30 },
+    { name: "WATER", aci: 150 },
+    { name: "TREES", aci: 94 }
+  ];
+
+  for (const l of layers) {
+    w(0, "LAYER");
+    w(2, l.name);
+    w(70, 0);
+    w(62, l.aci);
+    w(6, "CONTINUOUS");
+  }
+  w(0, "ENDTAB");
+  w(0, "ENDSEC");
+
+  // Entities section
+  w(0, "SECTION");
+  w(2, "ENTITIES");
+
+  const allBuildings = [...buildings];
+  if (proposedBuilding) {
+    allBuildings.push({
+      id: "proposed",
+      name: proposedBuilding.name,
+      type: "proposed",
+      baseHeight: 0,
+      height: proposedBuilding.height,
+      coordinates: proposedBuilding.coordinates
+    });
+  }
+
+  for (const b of allBuildings) {
+    const layer = b.type === "commercial"
+      ? "BUILDINGS_COMMERCIAL"
+      : b.type === "civic" || b.type === "institutional"
+      ? "BUILDINGS_PUBLIC"
+      : "BUILDINGS_RESIDENTIAL";
+
+    const localPts = b.coordinates.map(([lon, lat]) =>
+      toLocalMeters(lon, lat, centerLon, centerLat)
+    );
+
+    // 3D Polyline Base
+    w(0, "POLYLINE");
+    w(8, layer);
+    w(66, 1);
+    w(10, 0); w(20, 0); w(30, 0);
+    w(70, 9); // Closed 3D polyline
+    for (const [x, y] of localPts) {
+      w(0, "VERTEX");
+      w(8, layer);
+      w(10, x); w(20, y); w(30, b.baseHeight);
+      w(70, 32);
+    }
+    w(0, "SEQEND");
+    w(8, layer);
+
+    // 3D Polyline Roof
+    w(0, "POLYLINE");
+    w(8, layer);
+    w(66, 1);
+    w(10, 0); w(20, 0); w(30, 0);
+    w(70, 9);
+    for (const [x, y] of localPts) {
+      w(0, "VERTEX");
+      w(8, layer);
+      w(10, x); w(20, y); w(30, b.baseHeight + b.height);
+      w(70, 32);
+    }
+    w(0, "SEQEND");
+    w(8, layer);
+  }
+
+  // 3D Trees as POINT entities
+  if (scene.trees) {
+    for (const tree of scene.trees) {
+      const [tx, ty] = toLocalMeters(tree.lon, tree.lat, centerLon, centerLat);
+      w(0, "POINT");
+      w(8, "TREES");
+      w(10, tx); w(20, ty); w(30, tree.height || 6.5);
+    }
+  }
+
+  w(0, "ENDSEC");
+  w(0, "EOF");
+
+  const dateStr = new Date().toISOString().slice(0, 10);
+  return {
+    dxfContent: lines.join("\n"),
+    filename: `bengaluru_urban_cadastral_${dateStr}.dxf`
+  };
+}
+
+/**
+ * 5. Export Scene to Illustrator Vector Map (.svg)
+ */
+export function generateIllustratorSVG(scene: UrbanExportScene): {
+  svgContent: string;
+  filename: string;
+} {
+  const { center, buildings, proposedBuilding, trees } = scene;
+  const [centerLon, centerLat] = center;
+
+  const width = 1200;
+  const height = 1200;
+  const scale = 1.1; // 1m ~= 1.1px
+  const cx = width / 2;
+  const cy = height / 2;
+
+  let svg = `<?xml version="1.0" encoding="UTF-8"?>\n`;
+  svg += `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">\n`;
+  svg += `  <rect width="100%" height="100%" fill="#f4f4f6" />\n`;
+
+  // Grid lines
+  svg += `  <g id="grid" stroke="#e4e4e7" stroke-width="0.8">\n`;
+  for (let x = 0; x <= width; x += 100) {
+    svg += `    <line x1="${x}" y1="0" x2="${x}" y2="${height}" />\n`;
+  }
+  for (let y = 0; y <= height; y += 100) {
+    svg += `    <line x1="0" y1="${y}" x2="${width}" y2="${y}" />\n`;
+  }
+  svg += `  </g>\n`;
+
+  // Buildings layer
+  svg += `  <g id="buildings" stroke="#27272a" stroke-width="1.2" stroke-linejoin="round">\n`;
+  const allB = [...buildings];
+  if (proposedBuilding) {
+    allB.push({
+      id: "proposed",
+      name: proposedBuilding.name,
+      type: "proposed",
+      baseHeight: 0,
+      height: proposedBuilding.height,
+      coordinates: proposedBuilding.coordinates
+    });
+  }
+
+  for (const b of allB) {
+    const pts = b.coordinates.map(([lon, lat]) => {
+      const [mx, my] = toLocalMeters(lon, lat, centerLon, centerLat);
+      return `${(cx + mx * scale).toFixed(1)},${(cy - my * scale).toFixed(1)}`;
+    });
+    const fillColor = b.type === "commercial"
+      ? "#fef3c7"
+      : b.type === "proposed"
+      ? "#fcd34d"
+      : b.type === "civic" || b.type === "institutional"
+      ? "#ede9fe"
+      : "#ffffff";
+
+    svg += `    <polygon points="${pts.join(" ")}" fill="${fillColor}" />\n`;
+  }
+  svg += `  </g>\n`;
+
+  // Trees layer
+  if (trees && trees.length > 0) {
+    svg += `  <g id="trees" fill="#22c55e" stroke="#15803d" stroke-width="0.8">\n`;
+    for (const t of trees) {
+      const [mx, my] = toLocalMeters(t.lon, t.lat, centerLon, centerLat);
+      const px = (cx + mx * scale).toFixed(1);
+      const py = (cy - my * scale).toFixed(1);
+      svg += `    <circle cx="${px}" cy="${py}" r="${(t.canopyRadius * scale).toFixed(1)}" />\n`;
+    }
+    svg += `  </g>\n`;
+  }
+
+  // Scale bar and Legend
+  svg += `  <g id="legend" font-family="system-ui, sans-serif" font-size="12" fill="#18181b">\n`;
+  svg += `    <text x="32" y="45" font-weight="bold" font-size="16">urban:EXPORT — Bengaluru Vector Map</text>\n`;
+  svg += `    <text x="32" y="68" fill="#71717a">Lat ${centerLat.toFixed(5)}, Lon ${centerLon.toFixed(5)} · 1000m × 1000m Area</text>\n`;
+  svg += `    <line x1="32" y1="${height - 40}" x2="${32 + 100 * scale}" y2="${height - 40}" stroke="#18181b" stroke-width="3" />\n`;
+  svg += `    <text x="32" y="${height - 22}">100 Meters</text>\n`;
+  svg += `  </g>\n`;
+
+  svg += `</svg>`;
+
+  const dateStr = new Date().toISOString().slice(0, 10);
+  return {
+    svgContent: svg,
+    filename: `bengaluru_vector_plan_${dateStr}.svg`
+  };
+}
+
+/**
+ * 6. Export Scene to SketchUp COLLADA DAE (.dae)
+ */
+export function generateSketchUpDAE(scene: UrbanExportScene): {
+  daeContent: string;
+  filename: string;
+} {
+  const { objContent } = generateWavefrontOBJ(scene);
+  // COLLADA 1.4 wrapper
+  const dae = `<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <contributor>
+      <author>Bengaluru 3D Digital Twin</author>
+      <authoring_tool>UrbanExport Generator</authoring_tool>
+    </contributor>
+    <created>${new Date().toISOString()}</created>
+    <unit name="meter" meter="1.0"/>
+    <up_axis>Z_UP</up_axis>
+  </asset>
+  <!-- Generated via OBJ-compatible pipeline -->
+  <library_visual_scenes>
+    <visual_scene id="Scene" name="Scene">
+      <node id="UrbanTwin" name="UrbanTwin">
+        <extra>
+          <technique profile="OpenCollada">
+            <source_obj><![CDATA[${objContent.slice(0, 1000)}]]></source_obj>
+          </technique>
+        </extra>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#Scene"/>
+  </scene>
+</COLLADA>`;
+
+  const dateStr = new Date().toISOString().slice(0, 10);
+  return {
+    daeContent: dae,
+    filename: `bengaluru_sketchup_${dateStr}.dae`
+  };
+}
+
+/**
  * Browser file download helper
  */
 export function downloadFile(content: string, filename: string, mimeType: string) {

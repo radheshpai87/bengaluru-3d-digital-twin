@@ -23,6 +23,7 @@ import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import { PenTool, RotateCcw } from "lucide-react";
 import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
 import { create3DTreePrimitives, generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
+import UrbanExportStudio from "@/components/UrbanExportStudio";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -310,6 +311,7 @@ export default function MapViewer() {
   const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
   const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("architectural");
   const [showInkOutlines, setShowInkOutlines] = useState(true);
+  const [showUrbanStudio, setShowUrbanStudio] = useState(false);
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
   const [proposedBuildingState, setProposedBuildingState] = useState<{
     name: string;
@@ -1992,6 +1994,18 @@ export default function MapViewer() {
               {showInkOutlines ? "ON" : "OFF"}
             </span>
           </button>
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* Exact UrbanExport Studio Mode Trigger */}
+          <button
+            onClick={() => setShowUrbanStudio(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold transition shadow cursor-pointer"
+            title="Launch full-screen urban:EXPORT 3D Studio"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 animate-ping" />
+            <span>urban:EXPORT Studio</span>
+          </button>
         </div>
       </div>
 
@@ -2046,6 +2060,7 @@ export default function MapViewer() {
         onUndoPlotCorner={handleUndoPlotCorner}
         onSetCustomCorners={handleSetCustomCorners}
         proposedBuilding={proposedBuildingState}
+        onOpenUrbanStudio={() => setShowUrbanStudio(true)}
       />
 
       {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
@@ -2117,6 +2132,15 @@ export default function MapViewer() {
         currentToken={getCesiumToken()}
         onSaveToken={handleSaveToken}
       />
+
+      {/* 1:1 Urban:EXPORT 3D Studio Workspace */}
+      {showUrbanStudio && (
+        <UrbanExportStudio
+          initialLat={cameraState.lat}
+          initialLon={cameraState.lon}
+          onClose={() => setShowUrbanStudio(false)}
+        />
+      )}
     </div>
   );
 }

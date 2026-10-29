@@ -65,6 +65,7 @@ interface SidebarProps {
     height: number;
     coordinates: [number, number][];
   } | null;
+  onOpenUrbanStudio?: () => void;
 }
 
 export default function Sidebar({
@@ -90,7 +91,8 @@ export default function Sidebar({
   onClearPlotCorners = () => {},
   onUndoPlotCorner = () => {},
   onSetCustomCorners = () => {},
-  proposedBuilding = null
+  proposedBuilding = null,
+  onOpenUrbanStudio
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<"build" | "urban3d" | "explore">("build");
@@ -234,6 +236,7 @@ export default function Sidebar({
               proposedBuilding={proposedBuilding}
               plotCorners={plotCorners}
               onFlyToPrecinct={(lat, lon) => onSelectLocation(lat, lon, 750, -35, 10)}
+              onOpenStudio={onOpenUrbanStudio}
             />
           )}
 

@@ -50,6 +50,7 @@ interface UrbanExportPanelProps {
   } | null;
   plotCorners?: [number, number][];
   onFlyToPrecinct?: (lat: number, lon: number) => void;
+  onOpenStudio?: () => void;
 }
 
 export default function UrbanExportPanel({
@@ -60,7 +61,8 @@ export default function UrbanExportPanel({
   show3DTrees,
   onToggle3DTrees,
   proposedBuilding,
-  plotCorners
+  plotCorners,
+  onOpenStudio
 }: UrbanExportPanelProps) {
   const [exportFormat, setExportFormat] = useState<"obj" | "stl" | "geojson">("obj");
   const [includeMetro, setIncludeMetro] = useState(true);
@@ -178,6 +180,22 @@ export default function UrbanExportPanel({
           architectural 3D city context, procedural vegetation, and exports CAD-ready 3D models.
         </p>
       </div>
+
+      {/* Launch Exact Urban:EXPORT Studio Banner */}
+      {onOpenStudio && (
+        <button
+          onClick={onOpenStudio}
+          className="w-full p-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 font-bold text-xs flex items-center justify-between shadow-lg shadow-emerald-500/20 transition group"
+        >
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-zinc-950 animate-ping" />
+            <span>Open urban:EXPORT 3D Studio</span>
+          </div>
+          <span className="text-[10px] font-mono bg-zinc-950/20 px-1.5 py-0.5 rounded">
+            Full 1:1 View &rarr;
+          </span>
+        </button>
+      )}
 
       {/* Step 1: 3D Architectural Shading Style */}
       <div className="p-3 rounded-xl bg-[#1c1c20] border border-[#2d2d33] space-y-2.5">
