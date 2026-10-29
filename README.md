@@ -1,67 +1,131 @@
-# Bengaluru 3D Digital Twin Map
+# 🌆 Bengaluru 3D Digital Twin
 
-An interactive, high-performance 3D map of Bengaluru built for the Bengaluru Digital Twin hackathon project using Next.js, React, TypeScript, and CesiumJS.
+[![Next.js 14](https://img.shields.io/badge/Next.js-14-black?style=flat&logo=next.js)](https://nextjs.org/)
+[![CesiumJS](https://img.shields.io/badge/CesiumJS-1.121-blue?style=flat&logo=cesium)](https://cesium.com/platform/cesiumjs/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=flat&logo=typescript)](https://www.typescriptlang.org/)
+[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=flat&logo=tailwind-css)](https://tailwindcss.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 
-The application features a minimalist, professional Google Earth / GIS-inspired dark interface with zero clutter.
+An enterprise-grade, high-performance **3D Digital Twin of Bengaluru** built with **Next.js, React, TypeScript, and CesiumJS**. 
+
+Engineered for city planners, builders, architects, and everyday citizens, the platform blends photorealistic satellite imagery, terrain elevation, 3D architectural extrusions, full Namma Metro network infrastructure, and an automated land due diligence engine integrated with Karnataka e-Governance platforms (**Bhoomi RTC, Kaveri 2.0 EC, BBMP e-Aasthi, and Bangalore One**).
 
 ---
 
-## 🌟 Key Features
+## 🌟 Key Highlights & Capabilities
 
-1. **3D Globe Centered on Bengaluru**:
-   - Initial camera coordinates centered on Bengaluru (Lat `12.9716° N`, Lon `77.5946° E`).
-   - Smooth camera controls: zoom, pan, tilt (2D/3D perspective), rotate, and reset North orientation.
+### 1. 🏗️ Interactive 4-Point Custom Plot Selection & Area Calculation
+- **Zero Fixed Plot Size Constraints**: Builders and landowners select any real parcel on the satellite map by dropping 4 pins (`Corner A, B, C, D`).
+- **Real-Time Geodesic Computations**:
+  - Automatically calculates exact parcel boundary surface area in both **Square Feet** (`sq.ft`) and **Square Meters** (`m²`).
+  - Computes edge lengths (frontage, rear, left, right depths) in feet and meters.
+  - Generates interactive glowing perimeter boundary lines and corner control anchors.
 
-2. **Terrain & 3D Buildings**:
-   - **3D Buildings Layer**: Includes extruded 3D architectural models of Bengaluru's central landmarks (Vidhana Soudha, High Court / Attara Kacheri, Vikas Soudha, UB City skyscraper towers, Chinnaswamy Stadium, Public Utility Building, Bangalore Palace, and World Trade Center Bengaluru).
-   - Seamless integration with **Cesium OSM 3D Buildings** (Ion Asset 96188) when an Ion access token is supplied.
-   - **Terrain Elevation**: Configured with Cesium World Terrain and Ellipsoid with 1-click toggle.
+### 2. 🏛️ Automated Land Due Diligence & Bangalore One Integration
+- **Plain-English Verdicts for Non-Technical Users**:
+  - Instant classification: `✅ Safe to Buy & Build` vs `🚫 Cannot Build Here: College / Institutional Land`.
+  - Automatically flags protected zones: Government/Institutional Campuses (e.g., Central College, UVCE, IISc), BDA greenbelts, lake buffer zones (30m buffer per NGT guidelines), and Rajakaluve stormwater drain offsets (50m primary / 25m secondary).
+- **Official Karnataka Citizen Portals Integrated**:
+  - **Bhoomi RTC**: Record of Rights, Tenancy, and Crops survey numbers, owner name, Kharab classification (A/B Kharab), and mutation status.
+  - **Kaveri 2.0**: Encumbrance Certificate (EC), 15-year non-encumbrance verification, registered mortgages, and gift deeds.
+  - **BBMP e-Aasthi**: Digital property tax ID (PID), Khata certificate verification (A-Khata vs B-Khata).
+  - **Bangalore One Citizen Portal**: Direct integration for certified khata extracts, revenue sketches, water supply (BWSSB) NOC, and electricity (BESCOM) clearances.
 
-3. **Curated Bengaluru Infrastructure Layers**:
-   - **3D Buildings**: Central business district & city structures.
-   - **Roads & Arterials**: Outer Ring Road (ORR), Electronic City Elevated Expressway / Hosur Road, Airport Road (NH 44), MG Road, and Old Airport Road.
-   - **Lakes & Water Bodies**: Bengaluru's major lakes including Ulsoor Lake, Sankey Tank, Bellandur Lake, Varthur Lake, Hebbal Lake, Agara Lake, and Madiwala Lake.
-   - **Stormwater Drains (Rajakaluves)**: Primary stormwater drainage networks covering Koramangala-Challaghatta (K&C) Valley, Hebbal Valley, and Vrishabhavathi Valley trunk drains.
+### 3. 📐 BBMP Building Bye-Laws & Feasibility Calculator
+- **Automated Zonal Master Plan (ZMP-2015 / Revised 2031) Compliance**:
+  - Computes **Base Floor Area Ratio (FAR)** and **Permissible Premium FAR** based on road width (9m, 12m, 18m, 24m+).
+  - Enforces **BBMP Table 5 Minimum Setbacks** (Front, Rear, Left, Right) dynamically adjusted for building height and plot dimensions.
+  - Calculates **Maximum Ground Coverage** and **Total Built-Up Area (BUA)**.
+  - Real-time warnings for High-Rise Fire NOC thresholds (>15m height) and airport height clearance zones.
 
-4. **KML & GeoJSON File Import**:
-   - Upload any `.geojson`, `.json`, `.kml`, or `.kmz` dataset via file picker or drag & drop.
-   - 1-click test sample loaders included:
-     - **Bengaluru Tech Parks** (`.geojson`)
-     - **Namma Metro Purple Line Alignment & Stations** (`.kml`)
-   - Interactive imported layer list with visibility toggles, auto bounding-sphere fly-to, and removal.
+### 4. 🏢 3D Architectural Hologram & Building Visualizer
+- Instant 3D extrusion of proposed construction inside the legal setbacks of the selected plot.
+- Dynamic storey and height controls (G+1 residential bungalow to multi-storey commercial towers).
+- Clean, non-technical click-to-inspect card displaying building usage, total storeys, height, and built-up area without 3D billboard clutter.
 
-5. **Location Search & Geocoding**:
-   - Quick autocomplete for major Bengaluru hubs and tech corridors (Vidhana Soudha, UB City, MG Road, Electronic City, Whitefield, Indiranagar, Koramangala, Kempegowda Airport, Lalbagh, Manyata, etc.).
-   - Live OpenStreetMap Nominatim search bounded directly to the Bengaluru metropolitan area with automated camera navigation and target marker pins.
+### 5. 🚇 Realistic 3D Namma Metro Network & Underground Stations
+- **Continuous 3D Viaduct Corridors**:
+  - High-precision curved 3D corridor geometry (`width: 8.4m`) with realistic rounded corners (`Cesium.CornerType.ROUNDED`), replacing disjointed line segments.
+  - Dual elevated rail guideways with glowing track lights along Purple, Green, Yellow, Pink, and Blue Lines.
+- **Stacked Cantilevered Concrete Piers**:
+  - Realistic structural pier spacing (30m intervals along elevated road medians).
+  - Exact elevation stacking: concrete piers terminate at 11m, cantilevered pier caps sit flush at 11.0m–12.2m, and the continuous deck sits cleanly above at 12.2m–14.0m without pillars piercing the roadbed.
+- **Elevated & Subterranean Stations**:
+  - Underground metro stations (Majestic Intermodal, Vidhana Soudha, Central College) modeled subterranean with realistic negative depths (`-8m to -14m`).
+  - Elevated stations rendered with platform levels and track access without visual clutter.
 
-6. **Google Earth-Style Minimal UI**:
-   - Clean dark palette (`#18181b`, `#222226`) with no distracting glows or neon gradients.
-   - Discreet floating camera controls (tilt, compass, zoom, reset to home).
-   - Live telemetry status bar displaying latitude, longitude, eye altitude, heading, and pitch.
-   - Smooth loading screen while Cesium assets initialize.
+### 6. 🗺️ Multi-Layer Civic Infrastructure & 243 BBMP Wards
+- **243 BBMP Administrative Wards**: Complete Karnataka K-GIS dataset rendered with terrain-clamped borders, distinct civic fills, and centroid labels.
+- **3D Buildings & Landmarks**: Photorealistic and OSM 3D buildings including Vidhana Soudha, High Court (Attara Kacheri), UB City, Chinnaswamy Stadium, Bangalore Palace, and World Trade Center.
+- **Lakes & Water Bodies**: Ulsoor Lake, Sankey Tank, Bellandur Lake, Varthur Lake, Hebbal Lake, and Agara Lake.
+- **Stormwater Drains (Rajakaluves)**: Primary and secondary flood-mitigation drainage corridors across Koramangala-Challaghatta, Hebbal, and Vrishabhavathi valleys.
+- **Road Network & Expressways**: Outer Ring Road (ORR), Electronic City Elevated Expressway, Airport Expressway (NH 44), and MG Road.
+
+### 7. 🎯 Non-Technical User Experience (Zero Clutter)
+- Default high-resolution Satellite basemap (Google Hybrid / Esri World Imagery).
+- Removed all floating 3D text billboards (Corner letters, edge dimensions, parcel badge, building telemetry badge, station signboards).
+- **1-Click Digital Twin Inspector**: Simply click any building, parcel, or metro line on the globe to open a crisp, plain-English details panel.
+- **4-Step Wizard**: 1) Select Area ➔ 2) Choose Your Plot ➔ 3) What to Build ➔ 4) Instant Plain-English Verdict.
+
+---
+
+## 🏗️ System Architecture
+
+```
+                                  USER INTERFACE (Next.js 14 + Tailwind)
+                  ┌─────────────────────────────────────────────────────────────┐
+                  │ • Google Earth-style Minimal Dark UI                        │
+                  │ • 4-Step Builder Due-Diligence Wizard                       │
+                  │ • Interactive Click-to-Inspect Asset Cards                  │
+                  │ • 2-Tab Navigation: [City Layers & GIS] [Plot Due Diligence]│
+                  └──────────────────────────────┬──────────────────────────────┘
+                                                 │
+                                                 ▼
+                                     CESIUM 3D GRAPHICS ENGINE
+                  ┌─────────────────────────────────────────────────────────────┐
+                  │ • Google Hybrid & Esri High-Res Satellite Basemap           │
+                  │ • Cesium World Terrain Elevation (Ellipsoid fallback)       │
+                  │ • Cesium OSM 3D Buildings & Landmark Extrusions             │
+                  │ • Continuous 3D Metro Viaducts & Underground Stations       │
+                  │ • Interactive 4-Point Polygon Plot Drawing System           │
+                  └──────────────────────────────┬──────────────────────────────┘
+                                                 │
+                                                 ▼
+                                  ANALYTICS & REGULATORY ENGINES
+                  ┌─────────────────────────────────────────────────────────────┐
+                  │ 1. Geodesic Geometry Engine (Area m²/sq.ft, Edge Lengths)   │
+                  │ 2. BBMP Bye-Laws Calculator (ZMP-2015 FAR, Setbacks Table 5)│
+                  │ 3. Land Due Diligence & Bangalore One Portal Integration   │
+                  │ 4. Institutional / Government Campus Verification Engine    │
+                  └─────────────────────────────────────────────────────────────┘
+```
 
 ---
 
 ## 🚀 Quick Start
 
 ### 1. Prerequisites
-- Node.js 18+ (tested on Node v20/v26)
-- npm 9+
+- **Node.js**: v18.0.0 or higher
+- **npm**: v9.0.0 or higher
 
 ### 2. Installation
 ```bash
+# Clone the repository
+git clone https://github.com/radheshpai87/bengaluru-3d-digital-twin.git
+cd bengaluru-3d-digital-twin
+
+# Install dependencies (automatically runs postinstall to set up Cesium static assets)
 npm install
 ```
-*(The `postinstall` script automatically sets up Cesium static assets under `public/cesium/`)*
 
-### 3. Running Locally
+### 3. Build & Run
 To run the production build:
 ```bash
 npm run build
 npm start
 ```
 
-Or for active development with hot-reloading:
+Or run the local development server with hot module replacement:
 ```bash
 npm run dev
 ```
@@ -72,55 +136,59 @@ Open [http://localhost:3000](http://localhost:3000) in your web browser.
 
 ## 🔑 Cesium Ion Access Token (Optional)
 
-The application works **completely out of the box** without any token using OpenStreetMap tile imagery and bundled 3D Bengaluru landmark models.
+The application works **completely out of the box** without any token using satellite tile imagery and bundled 3D Bengaluru landmark models.
 
 To unlock global **Cesium World Terrain** and worldwide **Cesium OSM Buildings**:
 1. Get a free token at [ion.cesium.com](https://ion.cesium.com/tokens).
-2. Either add it to your `.env.local` file:
+2. Create or update `.env.local`:
    ```env
    NEXT_PUBLIC_CESIUM_ION_TOKEN=your_token_here
    ```
-3. Or click the **Cesium Ion: Not configured** button at the bottom of the sidebar to paste your token directly into the browser with live local storage persistence!
+3. Or click the **Cesium Ion: Configure Token** badge in the sidebar to paste your token directly into the browser with instant local storage persistence.
 
 ---
 
-## 📁 Project Structure
+## 📂 Project Structure
 
 ```
 ├── public/
-│   ├── cesium/                 # Cesium static runtime assets (Assets, Widgets, Workers)
-│   ├── data/                   # Bundled Bengaluru GIS datasets
+│   ├── cesium/                           # Static Cesium runtime assets (Assets, Widgets, Workers)
+│   ├── data/                             # Curated Bengaluru GIS geojson datasets
 │   │   ├── bengaluru_lakes.geojson
 │   │   ├── bengaluru_roads.geojson
 │   │   └── bengaluru_stormwater_drains.geojson
-│   └── sample-data/            # Sample files for KML/GeoJSON import testing
-│       ├── bengaluru_tech_parks.geojson
-│       └── bengaluru_metro_purple_line.kml
+│   └── sample-data/                      # KML & GeoJSON sample datasets for testing
 ├── src/
-│   ├── app/                    # Next.js App Router (layout, page, globals.css)
+│   ├── app/                              # Next.js 14 App Router
+│   │   ├── globals.css                   # Tailwind styles and Cesium overrides
+│   │   ├── layout.tsx                    # Root layout
+│   │   └── page.tsx                      # Primary page container
 │   ├── components/
-│   │   ├── MapViewer.tsx       # Core Cesium 3D engine & layer manager
-│   │   ├── Sidebar.tsx         # Google Earth-style layer toggles & file importer
-│   │   ├── SearchBar.tsx       # Bengaluru geocoding & autocomplete search
-│   │   ├── NavigationControls.tsx # Floating tilt, zoom, compass, and home widgets
-│   │   ├── StatusBar.tsx       # Coordinate, elevation, and heading telemetry
-│   │   └── TokenModal.tsx      # Cesium Ion token configuration dialog
+│   │   ├── MapViewer.tsx                 # Core Cesium 3D engine, plot drawing, and click inspector
+│   │   ├── DueDiligencePanel.tsx         # 4-Step Builder Due Diligence & Bangalore One panel
+│   │   ├── Sidebar.tsx                   # Google Earth-style layer toggles and KML/GeoJSON importer
+│   │   ├── SearchBar.tsx                 # Bengaluru location autocomplete and Nominatim geocoder
+│   │   ├── NavigationControls.tsx        # Floating tilt, zoom, compass, and reset controls
+│   │   ├── StatusBar.tsx                 # Real-time coordinate, altitude, and heading telemetry
+│   │   └── TokenModal.tsx                # Cesium Ion token configuration dialog
 │   ├── data/
-│   │   ├── bengaluru-3d-landmarks.ts # Extruded 3D building geometry footprints
-│   │   └── bengaluru-locations.ts    # Curated Bengaluru navigation presets
-│   └── types/
-│       └── map.ts              # Layer, location, and import TypeScript interfaces
+│   │   ├── bengaluru-3d-landmarks.ts     # Curated 3D building coordinates & heights
+│   │   ├── bengaluru-metro-3d.ts         # BMRCL metro network alignments and stations
+│   │   ├── bengaluru-wards-kgis.ts       # 243 BBMP wards administrative boundaries
+│   │   └── bengaluru-locations.ts        # Bengaluru navigation landmarks & coordinates
+│   ├── types/
+│   │   ├── due-diligence.ts              # Due diligence, RTC, EC, e-Aasthi TypeScript types
+│   │   └── map.ts                        # Map layer, GIS, and camera TypeScript types
+│   └── utils/
+│       ├── land-due-diligence.ts         # Regulatory calculator, RTC checks, BBMP Table 5 setbacks
+│       └── metro-3d-builder.ts           # 3D continuous viaduct corridors, piers, and stations
+├── Bengaluru_3D_Digital_Twin_Architecture.drawio # System architecture source diagram
+├── Bengaluru_3D_Digital_Twin_Architecture.svg    # System architecture vector export
+└── Bengaluru_Digital_Twin_Judges_QA.pdf          # Hackathon evaluation & technical QA handbook
 ```
 
 ---
 
-## 🧪 Testing Checklist
-- [x] Next.js starts and compiles without errors.
-- [x] Initial camera flies to Bengaluru (Lat: 12.9716, Lon: 77.5946).
-- [x] Zoom, pan, tilt (2D/3D), and rotate controls respond smoothly.
-- [x] 3D buildings layer displays architectural models and landmarks.
-- [x] Layer toggles dynamically show/hide Roads, Lakes, Stormwater Drains, and Buildings.
-- [x] Uploading external GeoJSON and KML files works and auto-centers the view.
-- [x] Sample datasets load with 1-click.
-- [x] Search bar finds Bengaluru locations and centers camera.
-- [x] Clean dark theme matching Google Earth aesthetic.
+## 🛡️ License
+
+Distributed under the MIT License. See `LICENSE` for more information.
