@@ -173,12 +173,12 @@ export default function ArchiMapStudioOverlay({
   return (
     <div className="absolute inset-0 pointer-events-none z-30 flex flex-col font-sans select-none overflow-hidden">
       {/* ======================================================== */}
-      {/* 1. TOP NAVIGATION BAR (NagaraChitra Studio Minimalist Black) */}
+      {/* 1. TOP NAVIGATION BAR (Naksha Studio Minimalist Black) */}
       {/* ======================================================== */}
       <header className="h-11 bg-[#121214] border-b border-[#242428] px-3.5 flex items-center justify-between text-zinc-300 text-xs pointer-events-auto shadow-md">
         {/* Left: Brand Logo & Main Navigation Tabs */}
         <div className="flex items-center gap-6">
-          {/* NagaraChitra Logo */}
+          {/* Naksha Logo */}
           <div className="flex items-center gap-2 cursor-pointer group" onClick={() => onFlyToLocation(12.9791, 77.5856)}>
             <div className="w-5 h-5 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
               <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-zinc-950 fill-none stroke-current stroke-2">
@@ -186,9 +186,8 @@ export default function ArchiMapStudioOverlay({
               </svg>
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="font-extrabold text-white text-sm tracking-tight">Nagara</span>
-              <span className="font-light text-amber-400 text-sm tracking-tight">Chitra</span>
-              <span className="text-[10px] text-zinc-500 font-mono ml-0.5">3D</span>
+              <span className="font-extrabold text-white text-sm tracking-tight">naksha</span>
+              <span className="font-light text-amber-400 text-sm tracking-tight">3D</span>
             </div>
           </div>
 
@@ -303,7 +302,7 @@ export default function ArchiMapStudioOverlay({
             <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-500 flex items-center justify-center text-[9px] font-bold text-white">
               N
             </div>
-            <span className="tracking-wider">NAGARA_LABS</span>
+            <span className="tracking-wider">NAKSHA_LABS</span>
           </div>
 
           {/* Return to Classic Twin Button */}

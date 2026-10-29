@@ -577,7 +577,7 @@ export default function MapViewer() {
     }
   }, [builderFocusMode, focusRadiusM, siteCoordinates]);
 
-  // NagaraChitra 2D / 3D Mode Switcher (on the exact same map canvas)
+  // Naksha 2D / 3D Mode Switcher (on the exact same map canvas)
   const handleToggleViewMode = useCallback((mode: "2D" | "3D") => {
     setViewMode(mode);
     const viewer = viewerRef.current;
@@ -627,7 +627,7 @@ export default function MapViewer() {
     }
   }, [siteCoordinates, focusRadiusM]);
 
-  // NagaraChitra Solar Clock Synchronizer
+  // Naksha Solar Clock Synchronizer
   const handleSetSolarHour = useCallback((hour: number) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -1086,7 +1086,7 @@ export default function MapViewer() {
         }
       });
 
-      // Fly to initial camera target: Central Bengaluru 2D Top-Down View (NagaraChitra)
+      // Fly to initial camera target: Central Bengaluru 2D Top-Down View (Naksha)
       viewer.camera.flyTo({
         destination: Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 2400),
         orientation: {
@@ -2096,7 +2096,7 @@ export default function MapViewer() {
       {/* Main Cesium container */}
       <div ref={containerRef} className="w-full h-full" id="cesiumContainer" />
 
-      {/* 1:1 NagaraChitra Studio Full-Screen Layout Mode */}
+      {/* 1:1 Naksha Studio Full-Screen Layout Mode */}
       {studioMode ? (
         <ArchiMapStudioOverlay
           currentLat={siteCoordinates.lat}
@@ -2130,16 +2130,16 @@ export default function MapViewer() {
               <SearchBar onSelectLocation={flyToLocation} />
             </div>
 
-            {/* NagaraChitra Status Ribbon */}
+            {/* Naksha Status Ribbon */}
             <div className="hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-[#18181b]/90 backdrop-blur border border-[#2d2d33] text-zinc-300 text-xs shadow-xl pointer-events-auto">
-              {/* NagaraChitra Studio Switcher */}
+              {/* Naksha Studio Switcher */}
               <button
                 onClick={() => setStudioMode(true)}
                 className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs transition shadow-lg cursor-pointer"
-                title="Switch to 1:1 NagaraChitra Studio View"
+                title="Switch to 1:1 Naksha Studio View"
               >
                 <span>📐</span>
-                <span>NagaraChitra Studio</span>
+                <span>Naksha Studio</span>
               </button>
 
               <div className="h-3.5 w-px bg-zinc-700" />
@@ -2243,7 +2243,7 @@ export default function MapViewer() {
             <span>urban:EXPORT Studio</span>
           </button>
 
-          {/* NagaraChitra Due Diligence Inspector Trigger */}
+          {/* Naksha Due Diligence Inspector Trigger */}
           <button
             onClick={() => setShowArchiInspector((prev) => !prev)}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
@@ -2251,17 +2251,17 @@ export default function MapViewer() {
                 ? "bg-amber-400 text-zinc-950 ring-2 ring-amber-300"
                 : "bg-amber-500 hover:bg-amber-400 text-zinc-950"
             }`}
-            title="Open NagaraChitra site intelligence (coordinates, India/Karnataka locator map, site summary & transit access)"
+            title="Open Naksha site intelligence (coordinates, India/Karnataka locator map, site summary & transit access)"
           >
             <span>🗺️</span>
-            <span>NagaraChitra</span>
+            <span>Naksha</span>
           </button>
 
-          {/* NagaraChitra Site Environmental & Climate Analysis Trigger */}
+          {/* Naksha Site Environmental & Climate Analysis Trigger */}
           <button
             onClick={() => setShowArchiMap(true)}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/90 hover:bg-orange-400 text-zinc-950 font-bold text-xs transition shadow cursor-pointer"
-            title="Open NagaraChitra site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
+            title="Open Naksha site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
           >
             <span>☀️</span>
             <span>Solar &amp; Wind</span>
