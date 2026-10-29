@@ -13,6 +13,45 @@ import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 
+function loadCesium(): Promise<any> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  window.CESIUM_BASE_URL = "/cesium";
+
+  // Ensure widgets.css is linked
+  if (!document.querySelector('link[href="/cesium/Widgets/widgets.css"]')) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "/cesium/Widgets/widgets.css";
+    document.head.appendChild(link);
+  }
+
+  if (window.Cesium) return Promise.resolve(window.Cesium);
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="/cesium/Cesium.js"]');
+    if (existing) {
+      if (window.Cesium) {
+        resolve(window.Cesium);
+      } else {
+        existing.addEventListener("load", () => resolve(window.Cesium));
+        existing.addEventListener("error", reject);
+      }
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "/cesium/Cesium.js";
+    script.async = true;
+    script.onload = () => {
+      resolve(window.Cesium);
+    };
+    script.onerror = (err) => {
+      reject(new Error("Failed to load /cesium/Cesium.js: " + err));
+    };
+    document.body.appendChild(script);
+  });
+}
+
 export default function MapViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
@@ -105,9 +144,7 @@ export default function MapViewer() {
       if (!containerRef.current) return;
 
       setLoadingMessage("Configuring 3D environment & projection...");
-      (window as any).CESIUM_BASE_URL = "/cesium";
-
-      const Cesium = await import("cesium");
+      const Cesium = await loadCesium();
       cesiumRef.current = Cesium;
 
       if (!isMounted || !containerRef.current) return;
