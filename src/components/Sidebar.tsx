@@ -17,7 +17,7 @@ import {
   ChevronRight,
   FileCode
 } from "lucide-react";
-import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource } from "@/types/map";
+import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource, BuildingTextureMode } from "@/types/map";
 import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
 
 interface SidebarProps {
@@ -28,6 +28,8 @@ interface SidebarProps {
   onChangeBaseMap: (style: BaseMapStyle) => void;
   meshSource: Mesh3DSource;
   onSwitchMeshSource: (source: Mesh3DSource) => void;
+  buildingTextureMode: BuildingTextureMode;
+  onSwitchBuildingTextureMode: (mode: BuildingTextureMode) => void;
   importedLayers: ImportedLayer[];
   onToggleImportedLayer: (id: string) => void;
   onRemoveImportedLayer: (id: string) => void;
@@ -47,6 +49,8 @@ export default function Sidebar({
   onChangeBaseMap,
   meshSource,
   onSwitchMeshSource,
+  buildingTextureMode,
+  onSwitchBuildingTextureMode,
   importedLayers,
   onToggleImportedLayer,
   onRemoveImportedLayer,
@@ -400,6 +404,53 @@ export default function Sidebar({
                 </div>
                 <p className="text-[10px] text-zinc-500 mt-1.5 leading-relaxed">
                   Google 3D Tiles uses Google Earth global photogrammetry. Cesium OSM 3D provides building footprints & heights for all of Bengaluru.
+                </p>
+              </div>
+
+              {/* 3D Model Texture & Extrusion Mode */}
+              <div className="pt-2 border-t border-[#2d2d33]">
+                <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
+                  3D Building Texturing
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    onClick={() => onSwitchBuildingTextureMode("satellite")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      buildingTextureMode === "satellite"
+                        ? "bg-zinc-800 border-emerald-400 text-zinc-100 ring-1 ring-emerald-400/40"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] text-emerald-400 truncate">Satellite Extruded</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Actual Aerial Photo</div>
+                  </button>
+
+                  <button
+                    onClick={() => onSwitchBuildingTextureMode("pbr")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      buildingTextureMode === "pbr"
+                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] truncate">PBR Glass</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Architectural</div>
+                  </button>
+
+                  <button
+                    onClick={() => onSwitchBuildingTextureMode("clean")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      buildingTextureMode === "clean"
+                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] truncate">Neutral</div>
+                    <div className="text-[9px] text-zinc-400 truncate">GIS Solids</div>
+                  </button>
+                </div>
+                <p className="text-[10px] text-zinc-400 mt-1.5 leading-relaxed">
+                  <strong>Satellite Extruded</strong> projects the actual high-resolution satellite orthophoto directly onto the 3D model roofs and extruded facades.
                 </p>
               </div>
             </div>

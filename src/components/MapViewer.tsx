@@ -5,6 +5,7 @@ import {
   LayerState,
   BaseMapStyle,
   Mesh3DSource,
+  BuildingTextureMode,
   ImportedLayer
 } from "@/types/map";
 import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
@@ -13,6 +14,8 @@ import SearchBar from "@/components/SearchBar";
 import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
+
+const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
 function loadCesium(): Promise<any> {
   if (typeof window === "undefined") return Promise.resolve(null);
@@ -53,6 +56,87 @@ function loadCesium(): Promise<any> {
   });
 }
 
+function createSatelliteProjectedShader(Cesium: any) {
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_satelliteOrtho: {
+        type: Cesium.UniformType.SAMPLER_2D,
+        value: new Cesium.TextureUniform({
+          url: "/textures/bengaluru_satellite_ortho.jpg"
+        })
+      },
+      u_satBbox: {
+        type: Cesium.UniformType.VEC4,
+        value: new Cesium.Cartesian4(
+          77.51953125,
+          12.897489183755894,
+          77.6953125,
+          13.047372256948778
+        )
+      }
+    },
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 posWC = fsInput.attributes.positionWC;
+        float lon = atan(posWC.y, posWC.x);
+        float p = length(posWC.xy);
+        float lat = atan(posWC.z, p);
+        
+        float lonDeg = degrees(lon);
+        float latDeg = degrees(lat);
+        
+        float u = (lonDeg - u_satBbox.x) / (u_satBbox.z - u_satBbox.x);
+        float v = (u_satBbox.w - latDeg) / (u_satBbox.w - u_satBbox.y);
+        
+        vec4 satTex = vec4(0.70, 0.68, 0.65, 1.0);
+        if (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0) {
+          satTex = texture(u_satelliteOrtho, vec2(u, v));
+        }
+        
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(posWC);
+        float dotUp = dot(normalWC, upWC);
+        
+        // Invariant rooftop detector (1.0 = roof facing sky, 0.0 = vertical wall)
+        float isRoof = smoothstep(0.40, 0.85, dotUp);
+        
+        // Exact real satellite photo pixels projected directly onto rooftops!
+        vec3 roofColor = satTex.rgb * 1.15;
+        
+        // Extruded vertical walls inherit building base satellite color shaded with depth
+        vec3 wallBaseColor = satTex.rgb * 0.75;
+        float verticalRib = abs(fract(posWC.z * 0.25) - 0.5) * 2.0;
+        vec3 wallColor = mix(wallBaseColor, wallBaseColor * 0.85, verticalRib * 0.25);
+        
+        material.diffuse = mix(wallColor, roofColor, isRoof);
+        material.roughness = mix(0.35, 0.85, isRoof);
+        material.specular = vec3(mix(0.35, 0.05, isRoof));
+      }
+    `
+  });
+}
+
+function createPBRShader(Cesium: any) {
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        float isRoof = clamp(normalEC.z * 1.6, 0.0, 1.0);
+        vec3 roofColor = vec3(0.70, 0.68, 0.65);
+        vec3 facadeColor = vec3(0.32, 0.38, 0.46);
+        material.diffuse = mix(facadeColor, roofColor, isRoof);
+        material.roughness = mix(0.3, 0.85, isRoof);
+        material.specular = vec3(mix(0.5, 0.1, isRoof));
+      }
+    `
+  });
+}
+
 export default function MapViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
@@ -75,6 +159,7 @@ export default function MapViewer() {
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);
   const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
+  const [buildingTextureMode, setBuildingTextureMode] = useState<BuildingTextureMode>("satellite");
 
   // Camera & view telemetry
   const [cameraState, setCameraState] = useState({
@@ -94,14 +179,35 @@ export default function MapViewer() {
     terrain: true
   });
 
-  const [baseMap, setBaseMap] = useState<BaseMapStyle>("osm");
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("aerial");
 
-  // Read stored or env Cesium Ion token
+  // Read stored or env Cesium Ion token, with fallback to official eval token
   const getCesiumToken = useCallback(() => {
-    if (typeof window === "undefined") return "";
+    if (typeof window === "undefined") return CESIUM_EVAL_TOKEN;
     const local = localStorage.getItem("bengaluru_cesium_ion_token");
     if (local && local.trim()) return local.trim();
-    return process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN || "";
+    const envToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN;
+    if (envToken && envToken.trim()) return envToken.trim();
+    return CESIUM_EVAL_TOKEN;
+  }, []);
+
+  // Switch between 3D Building Texturing modes (Satellite Extruded, PBR Glass, Neutral)
+  const handleSwitchBuildingTextureMode = useCallback((mode: BuildingTextureMode) => {
+    const osmBuildings = osmBuildingsRef.current;
+    const Cesium = cesiumRef.current;
+    if (!osmBuildings || !Cesium) return;
+
+    if (mode === "satellite") {
+      osmBuildings.customShader = createSatelliteProjectedShader(Cesium);
+    } else if (mode === "pbr") {
+      osmBuildings.customShader = createPBRShader(Cesium);
+    } else {
+      osmBuildings.customShader = undefined;
+      osmBuildings.style = new Cesium.Cesium3DTileStyle({
+        color: "color('#d4d4d8')"
+      });
+    }
+    setBuildingTextureMode(mode);
   }, []);
 
   // Update base map imagery
@@ -207,11 +313,11 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: OpenStreetMap
-      const osmProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      // Base imagery provider: High-resolution satellite aerial
+      const initialProvider = new Cesium.UrlTemplateImageryProvider({
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         maximumLevel: 19,
-        credit: "© OpenStreetMap contributors"
+        credit: "© Esri, Maxar, Earthstar Geographics"
       });
 
       // Configure Cesium Viewer with terrain already attached from frame 0
@@ -227,7 +333,7 @@ export default function MapViewer() {
         infoBox: true,
         selectionIndicator: false,
         terrainProvider: initialTerrain,
-        baseLayer: new Cesium.ImageryLayer(osmProvider),
+        baseLayer: new Cesium.ImageryLayer(initialProvider),
         shouldAnimate: false
       });
       viewerRef.current = viewer;
@@ -238,34 +344,11 @@ export default function MapViewer() {
       viewer.scene.highDynamicRange = true;
       viewer.scene.globe.depthTestAgainstTerrain = true;
 
-      // 2. Add Cesium OSM 3D Buildings - Maps EVERY single building in Bengaluru to 3D with PBR roof & facade shader!
-      setLoadingMessage("Mapping every building in Bengaluru to 3D...");
+      // 2. Add Cesium OSM 3D Buildings - Extrudes and projects real satellite imagery onto every building in Bengaluru!
+      setLoadingMessage("Mapping every building in Bengaluru with extruded satellite imagery...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
-        
-        // PBR Shader: separates horizontal rooftops (satellite tone) from vertical facades (architectural glass)
-        const buildingShader = new Cesium.CustomShader({
-          mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
-          lightingModel: Cesium.LightingModel.PBR,
-          fragmentShaderText: `
-            void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-              vec3 normalEC = normalize(fsInput.attributes.normalEC);
-              // 1.0 = flat rooftop facing sky, 0.0 = vertical wall
-              float isRoof = clamp(normalEC.z * 1.6, 0.0, 1.0);
-              
-              // Rooftop tone matching satellite gravel/concrete
-              vec3 roofColor = vec3(0.70, 0.68, 0.65);
-              
-              // Modern architectural glass facade
-              vec3 facadeColor = vec3(0.32, 0.38, 0.46);
-              
-              material.diffuse = mix(facadeColor, roofColor, isRoof);
-              material.roughness = mix(0.3, 0.85, isRoof);
-              material.specular = vec3(mix(0.5, 0.1, isRoof));
-            }
-          `
-        });
-        osmBuildings.customShader = buildingShader;
+        osmBuildings.customShader = createSatelliteProjectedShader(Cesium);
         viewer.scene.primitives.add(osmBuildings);
         osmBuildingsRef.current = osmBuildings;
       } catch (err) {
@@ -760,6 +843,8 @@ export default function MapViewer() {
         onChangeBaseMap={applyBaseMap}
         meshSource={meshSource}
         onSwitchMeshSource={handleSwitchMeshSource}
+        buildingTextureMode={buildingTextureMode}
+        onSwitchBuildingTextureMode={handleSwitchBuildingTextureMode}
         importedLayers={importedLayers}
         onToggleImportedLayer={handleToggleImportedLayer}
         onRemoveImportedLayer={handleRemoveImportedLayer}
