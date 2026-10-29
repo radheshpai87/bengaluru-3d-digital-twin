@@ -16,8 +16,7 @@ import {
   CheckCircle2,
   Trash2,
   Sparkles,
-  Info,
-  Landmark
+  Info
 } from "lucide-react";
 import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
 import { evaluateSite, createRectangularCorners } from "@/utils/land-due-diligence";
@@ -42,6 +41,7 @@ interface DueDiligencePanelProps {
 
 const POPULAR_AREAS = [
   { name: "Indiranagar (100ft Rd)", lat: 12.9637, lon: 77.6362 },
+  { name: "St. Mark's Rd (Bishop Cotton & College Precinct)", lat: 12.9720, lon: 77.6018 },
   { name: "Koramangala (4th Block)", lat: 12.9346, lon: 77.6278 },
   { name: "HSR Layout (Sector 1)", lat: 12.8904, lon: 77.6432 },
   { name: "Whitefield (ITPB Zone)", lat: 12.9700, lon: 77.7330 },
@@ -157,15 +157,20 @@ export default function DueDiligencePanel({
 
   const has4Corners = plotCorners.length === 4;
 
-  // Determine simple safety status
-  const isSafe =
-    evaluation &&
-    evaluation.lakeBufferStatus === "pass" &&
-    evaluation.drainBufferStatus === "pass";
+  // Determine safety & building feasibility status
+  const isProhibited =
+    evaluation !== null &&
+    (evaluation.isBuildingPermitted === false ||
+      evaluation.ownership.isGovernmentLand ||
+      evaluation.lakeBufferStatus === "violation" ||
+      evaluation.drainBufferStatus === "violation");
 
   const hasWarning =
-    evaluation &&
+    !isProhibited &&
+    evaluation !== null &&
     (evaluation.lakeBufferStatus === "warning" || evaluation.drainBufferStatus === "warning");
+
+  const isSafe = !isProhibited && !hasWarning && evaluation !== null;
 
   return (
     <div className="space-y-3.5 text-xs select-none">
@@ -363,149 +368,19 @@ export default function DueDiligencePanel({
         </div>
       </div>
 
-      {/* STEP 4: LAND OWNERSHIP & GOVERNMENT VERIFICATION (BANGALORE ONE) */}
-      {evaluation && evaluation.ownership && (
-        <div
-          className={`rounded-xl p-3 border space-y-2.5 transition ${
-            evaluation.ownership.isGovernmentLand
-              ? "bg-red-950/30 border-red-500/50"
-              : "bg-[#1f1f23] border-[#2e2e34]"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-zinc-100 flex items-center gap-1.5 text-xs">
-              <Landmark className="w-4 h-4 text-amber-400" />
-              4. Land Ownership &amp; Govt Check
-            </span>
-            <span
-              className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-                evaluation.ownership.isGovernmentLand
-                  ? "bg-red-900/50 text-red-300 border-red-500/50"
-                  : "bg-emerald-950/80 text-emerald-300 border-emerald-500/40"
-              }`}
-            >
-              {evaluation.ownership.isGovernmentLand
-                ? "Government Property"
-                : "Private / Purchased Land"}
-            </span>
-          </div>
-
-          {/* Ownership Breakdown */}
-          <div className="bg-[#161618] rounded-lg p-2.5 space-y-1.5 text-[11px]">
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Ownership Title:</span>
-              <span className="font-semibold text-zinc-200">
-                {evaluation.ownership.ownershipTitle}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Purchase / Sale Status:</span>
-              <span
-                className={`font-semibold ${
-                  evaluation.ownership.isGovernmentLand
-                    ? "text-red-400"
-                    : "text-emerald-400"
-                }`}
-              >
-                {evaluation.ownership.purchaseEligibility}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">BBMP e-Khata Eligibility:</span>
-              <span className="font-medium text-zinc-300">
-                {evaluation.ownership.khataStatus}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Kharab Classification:</span>
-              <span className="font-medium text-zinc-300">
-                {evaluation.ownership.kharabClassification}
-              </span>
-            </div>
-          </div>
-
-          {/* Primary Legal Note */}
-          <p className="text-[11px] text-zinc-300 leading-relaxed bg-[#161618]/60 p-2 rounded border border-zinc-800">
-            {evaluation.ownership.dueDiligenceNotes[0]}
-          </p>
-
-          {/* Bangalore One Integrated Citizen Verification Portals */}
-          <div className="pt-1.5 border-t border-zinc-800/80 space-y-1.5">
-            <span className="text-[10px] text-zinc-400 uppercase font-semibold block flex items-center justify-between">
-              <span>Verify on Bangalore One &amp; Karnataka Portals</span>
-              <span className="text-amber-400 font-mono text-[9px]">Official GoK Portals</span>
-            </span>
-
-            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-              <a
-                href={evaluation.ownership.bangaloreOneServices.kaveriEcUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
-              >
-                <div className="truncate mr-1">
-                  <div className="font-medium text-zinc-200 group-hover:text-amber-300 truncate">Kaveri 2.0 (EC)</div>
-                  <div className="text-[9px] text-zinc-500 truncate">Check past 30y sales</div>
-                </div>
-                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-amber-400 shrink-0" />
-              </a>
-
-              <a
-                href={evaluation.ownership.bangaloreOneServices.bhoomiRtcUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
-              >
-                <div className="truncate mr-1">
-                  <div className="font-medium text-zinc-200 group-hover:text-emerald-300 truncate">Bhoomi RTC (Pahani)</div>
-                  <div className="text-[9px] text-zinc-500 truncate">Govt owner check</div>
-                </div>
-                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-emerald-400 shrink-0" />
-              </a>
-
-              <a
-                href={evaluation.ownership.bangaloreOneServices.eAasthiKhataUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
-              >
-                <div className="truncate mr-1">
-                  <div className="font-medium text-zinc-200 group-hover:text-sky-300 truncate">BBMP e-Aasthi</div>
-                  <div className="text-[9px] text-zinc-500 truncate">Digital e-Khata status</div>
-                </div>
-                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-sky-400 shrink-0" />
-              </a>
-
-              <a
-                href={evaluation.ownership.bangaloreOneServices.bangaloreOnePortalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
-              >
-                <div className="truncate mr-1">
-                  <div className="font-medium text-zinc-200 group-hover:text-indigo-300 truncate">Bangalore One</div>
-                  <div className="text-[9px] text-zinc-500 truncate">Citizen services portal</div>
-                </div>
-                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-indigo-400 shrink-0" />
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 5: BUILDING FEASIBILITY & SAFETY VERDICT */}
+      {/* STEP 4: INSTANT VERDICT & SAFETY STATUS */}
       {evaluation && (
         <div
-          className={`rounded-xl p-3 border space-y-2.5 transition ${
+          className={`rounded-xl p-3.5 border space-y-2.5 transition shadow-md ${
             isSafe
               ? "bg-emerald-950/30 border-emerald-500/40"
               : hasWarning
               ? "bg-amber-950/30 border-amber-500/40"
-              : "bg-red-950/40 border-red-500/50"
+              : "bg-red-950/40 border-red-500/60 shadow-red-950/30"
           }`}
         >
           {/* Header Status */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             {isSafe ? (
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
             ) : hasWarning ? (
@@ -516,58 +391,100 @@ export default function DueDiligencePanel({
             <div>
               <div className="font-bold text-zinc-100 text-xs">
                 {isSafe
-                  ? "Safe to Build: Plot Approved"
+                  ? "✅ Safe to Buy & Build"
                   : hasWarning
-                  ? "Caution: Near Environmental Buffer"
-                  : "Critical Risk: Buffer Zone Violation"}
+                  ? "⚠️ Caution: Near Water Buffer"
+                  : evaluation.zoning?.zoneCode === "P&SP"
+                  ? "🚫 Cannot Build: College / Institutional Land"
+                  : "🚫 Construction Prohibited"}
               </div>
-              <div className="text-[10px] text-zinc-400">
+              <div className="text-[11px] text-zinc-300 mt-0.5">
                 {isSafe
-                  ? "Plot is clear of lakes, stormwater drains, and flight height limits."
-                  : "Please review buffer clearances before purchase or construction."}
+                  ? "Private purchased land. Clear for residential building."
+                  : hasWarning
+                  ? "Plot is close to a lake or drain. Requires buffer clearance."
+                  : evaluation.zoning?.institutionName
+                  ? `Inside ${evaluation.zoning.institutionName}. Private buildings barred by city zoning.`
+                  : "Government or restricted property. Cannot construct private building."}
               </div>
             </div>
           </div>
 
-          {/* Key Simple Answers */}
-          <div className="bg-[#161618]/80 rounded-lg p-2.5 space-y-1.5 text-[11px]">
+          {/* Key Summary in Plain English */}
+          <div className="bg-[#161618]/90 rounded-lg p-2.5 space-y-1.5 text-[11px]">
             <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Max Built-Up Area:</span>
+              <span className="text-zinc-400">Ownership:</span>
+              <span className={`font-semibold ${evaluation.ownership.isGovernmentLand ? "text-red-400" : "text-emerald-400"}`}>
+                {evaluation.ownership.isGovernmentLand ? "Government / Institutional Property" : "Private Land"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Zoning:</span>
+              <span className="font-medium text-zinc-200">
+                {evaluation.zoning?.zoneName || "Residential"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Allowed Floors:</span>
+              <span className="font-medium text-zinc-200">
+                Up to {config.floors} Floors (max {evaluation.maxPermissibleHeightM}m)
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Max Usable Area:</span>
               <span className="font-semibold text-zinc-100">
                 {evaluation.maxBuiltUpAreaSqFt.toLocaleString()} sq ft
               </span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Max Height Allowed:</span>
-              <span className="font-semibold text-zinc-100">
-                Up to {evaluation.maxPermissibleHeightM} meters
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Distance to Lake:</span>
-              <span className={evaluation.lakeBufferStatus === "pass" ? "text-emerald-400 font-medium" : "text-amber-400 font-medium"}>
-                {evaluation.nearestLakeDistanceM}m ({evaluation.lakeBufferStatus === "pass" ? "Safe" : "Near 75m buffer"})
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-zinc-400">Distance to Storm Drain:</span>
-              <span className={evaluation.drainBufferStatus === "pass" ? "text-emerald-400 font-medium" : "text-amber-400 font-medium"}>
-                {evaluation.nearestDrainDistanceM}m ({evaluation.drainBufferStatus === "pass" ? "Safe" : "Near buffer"})
-              </span>
-            </div>
           </div>
 
-          {/* 3D Hologram Toggle Button */}
+          {/* Institutional / Zoning Alert Banner if Prohibited */}
+          {isProhibited && (
+            <div className="bg-red-900/30 border border-red-500/40 rounded-lg p-2.5 space-y-1.5 text-[11px] text-red-200">
+              <div className="font-semibold text-red-300 flex items-center gap-1">
+                <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
+                Why This Location Will Not Work:
+              </div>
+              <ul className="space-y-1 text-[10.5px] text-zinc-300 list-disc list-inside">
+                {evaluation.zoning?.institutionName && (
+                  <li>
+                    <strong className="text-red-200">Campus:</strong>{" "}
+                    {evaluation.zoning.institutionName}
+                  </li>
+                )}
+                <li>
+                  <strong className="text-red-200">Master Plan Zoning:</strong>{" "}
+                  {evaluation.zoning?.zoneName} ({evaluation.zoning?.zoneCode || "P&SP"})
+                </li>
+                <li>
+                  <strong className="text-red-200">BBMP Plan Approval:</strong>{" "}
+                  Strictly barred under Section 14-A Karnataka Town &amp; Country Planning (KTCP) Act. Change of Land Use (CLU) is not permitted.
+                </li>
+                <li>
+                  <strong className="text-red-200">Ownership:</strong>{" "}
+                  {evaluation.ownership.ownershipTitle} ({evaluation.ownership.purchaseEligibility})
+                </li>
+              </ul>
+            </div>
+          )}
+
+{/* 3D Hologram Toggle Button */}
           <button
             onClick={handleTogglePreview}
             className={`w-full py-2.5 px-3 rounded-lg font-semibold text-xs flex items-center justify-center gap-2 border transition shadow-lg ${
               isPreviewActive
                 ? "bg-red-500/20 border-red-500/50 text-red-200 hover:bg-red-500/30"
+                : isProhibited
+                ? "bg-red-800/80 hover:bg-red-700/80 border-red-500/60 text-white"
                 : "bg-emerald-600 hover:bg-emerald-500 border-emerald-400/40 text-white"
             }`}
           >
             <Building className="w-4 h-4" />
-            {isPreviewActive ? "Remove 3D Building Preview" : "Show 3D Building on Map"}
+            {isPreviewActive
+              ? "Remove 3D Building Preview"
+              : isProhibited
+              ? "Show 3D Simulation (Violation Overlay)"
+              : "Show 3D Building on Map"}
           </button>
         </div>
       )}

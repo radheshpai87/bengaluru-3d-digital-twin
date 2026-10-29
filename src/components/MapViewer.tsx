@@ -12,6 +12,7 @@ import {
 import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
 import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
 import { BENGALURU_METRO_LINES } from "@/data/bengaluru-metro-3d";
+import { construct3DMetroNetwork } from "@/utils/metro-3d-builder";
 import { BENGALURU_FLYOVERS_3D } from "@/data/bengaluru-flyovers-3d";
 import Sidebar from "@/components/Sidebar";
 import SearchBar from "@/components/SearchBar";
@@ -271,7 +272,7 @@ export default function MapViewer() {
     layersRef.current = layers;
   }, [layers]);
 
-  const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-streets");
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-hybrid");
 
   // Read stored or env Cesium Ion token
   const getCesiumToken = useCallback(() => {
@@ -422,12 +423,12 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Google Maps Complete Street & Road Network
+      // Base imagery provider: Google Satellite (Hybrid with road network & street labels)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+        url: "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
         subdomains: ["0", "1", "2", "3"],
         maximumLevel: 20,
-        credit: "© Google Maps"
+        credit: "© Google Maps, Maxar"
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
@@ -467,101 +468,10 @@ export default function MapViewer() {
         console.warn("Cesium OSM Buildings load failed:", err);
       }
 
-      // 3. Add 3D Elevated Namma Metro Viaducts, Pillars & Stations
-      setLoadingMessage("Constructing 3D elevated Namma Metro viaducts & stations...");
+      // 3. Add 3D Elevated Namma Metro Viaducts, Tracks, Pillars, Stations & Trains
+      setLoadingMessage("Constructing 3D elevated Namma Metro viaducts, tracks, stations & trainsets...");
       const metroDS = new Cesium.CustomDataSource("bengaluru-3d-metro");
-      BENGALURU_METRO_LINES.forEach((line) => {
-        const coords = line.coordinates;
-        const positions = Cesium.Cartesian3.fromDegreesArray(
-          coords.flatMap(([lon, lat]) => [lon, lat])
-        );
-
-        // 3D Elevated Viaduct Corridor Box Girder
-        metroDS.entities.add({
-          name: line.name,
-          properties: {
-            category: "Namma Metro",
-            deckHeight: line.deckHeight,
-            description: `${line.name} elevated transit corridor running across Bengaluru.`
-          },
-          corridor: {
-            positions,
-            width: line.deckWidth,
-            cornerType: Cesium.CornerType.ROUNDED,
-            height: line.deckHeight,
-            extrudedHeight: line.deckHeight - 1.8,
-            material: Cesium.Color.fromCssColorString(line.color),
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-          }
-        });
-
-        // Median road-level transit track footprint (matching Google Maps alignment)
-        metroDS.entities.add({
-          name: `${line.name} Surface Alignment`,
-          polyline: {
-            positions: Cesium.Cartesian3.fromDegreesArray(
-              coords.flatMap(([lon, lat]) => [lon, lat])
-            ),
-            width: 3.5,
-            material: Cesium.Color.fromCssColorString(line.color),
-            clampToGround: true,
-            classificationType: Cesium.ClassificationType.TERRAIN
-          }
-        });
-
-        // Elevated support piers along line
-        generateSupportPillars(
-          Cesium,
-          metroDS,
-          coords,
-          line.deckHeight,
-          80,
-          1.2,
-          "#52525b"
-        );
-
-        // 3D Elevated Stations
-        line.stations.forEach((stn) => {
-          metroDS.entities.add({
-            name: `${stn.name} Metro Station`,
-            position: Cesium.Cartesian3.fromDegrees(stn.lon, stn.lat, stn.height),
-            properties: {
-              category: "Metro Station",
-              height: stn.height,
-              stationCode: stn.code,
-              metroLine: line.name,
-              description: `Elevated station along ${line.name}. Station Code: ${stn.code}`
-            },
-            box: {
-              dimensions: new Cesium.Cartesian3(24, 65, 8.5),
-              material: Cesium.Color.fromCssColorString(line.color).withAlpha(0.95),
-              outline: true,
-              outlineColor: Cesium.Color.WHITE,
-              heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-            },
-            point: {
-              pixelSize: 8,
-              color: Cesium.Color.fromCssColorString(line.color),
-              outlineColor: Cesium.Color.WHITE,
-              outlineWidth: 2,
-              heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-            },
-            label: {
-              text: `🚇 ${stn.name}`,
-              font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
-              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-              fillColor: Cesium.Color.WHITE,
-              outlineColor: Cesium.Color.BLACK,
-              outlineWidth: 2,
-              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-              pixelOffset: new Cesium.Cartesian2(0, -18),
-              heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 7500)
-            }
-          });
-        });
-      });
+      construct3DMetroNetwork(Cesium, metroDS, BENGALURU_METRO_LINES);
       await viewer.dataSources.add(metroDS);
       metroDataSourceRef.current = metroDS;
 
@@ -1219,7 +1129,7 @@ export default function MapViewer() {
     if (layerKey === "buildings") {
       flyToLocation(12.9720, 77.5907, 1400, -28, 35);
     } else if (layerKey === "metro") {
-      flyToLocation(12.9780, 77.6385, 750, -28, 260); // Indiranagar Metro Viaduct
+      flyToLocation(12.9782, 77.6375, 450, -20, 265); // Indiranagar Metro Viaduct, Pillars & Train
     } else if (layerKey === "flyovers") {
       flyToLocation(12.9175, 77.6228, 900, -32, 340); // Central Silk Board & Elevated Tollway
     } else if (layerKey === "roads") {
@@ -1450,19 +1360,6 @@ export default function MapViewer() {
   }, []);
 
   // Land Due Diligence & 4-Corner Plot Handlers
-  const haversineDistanceM = (lon1: number, lat1: number, lon2: number, lat2: number): number => {
-    const R = 6371000;
-    const dLat = ((lat2 - lat1) * Math.PI) / 180;
-    const dLon = ((lon2 - lon1) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((lat1 * Math.PI) / 180) *
-        Math.cos((lat2 * Math.PI) / 180) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return Math.round(R * c * 10) / 10;
-  };
 
   const renderPlotVisuals = useCallback((corners: [number, number][]) => {
     const viewer = viewerRef.current;
@@ -1480,70 +1377,42 @@ export default function MapViewer() {
 
     const cornerLetters = ["A", "B", "C", "D"];
 
-    // 1. Pins and labels for each corner
+    // 1. Pins for each corner (Clean Glowing Pins, no floating text billboard clutter)
     corners.forEach((pt, idx) => {
       const letter = cornerLetters[idx] || `${idx + 1}`;
       ds.entities.add({
-        name: `Corner ${letter}`,
+        name: `Plot Corner ${letter}`,
         position: Cesium.Cartesian3.fromDegrees(pt[0], pt[1]),
+        properties: {
+          category: "Plot Boundary",
+          corner: letter,
+          coordinates: `${pt[1].toFixed(5)}°N, ${pt[0].toFixed(5)}°E`
+        },
         point: {
-          pixelSize: 13,
+          pixelSize: 10,
           color: Cesium.Color.fromCssColorString("#10b981"),
           outlineColor: Cesium.Color.WHITE,
-          outlineWidth: 2.5,
-          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
-        },
-        label: {
-          text: `Corner ${letter}`,
-          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          fillColor: Cesium.Color.WHITE,
-          outlineColor: Cesium.Color.BLACK,
-          outlineWidth: 2.5,
-          showBackground: true,
-          backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.9),
-          backgroundPadding: new Cesium.Cartesian2(6, 4),
-          pixelOffset: new Cesium.Cartesian2(0, -18),
-          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          outlineWidth: 2,
           heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
         }
       });
     });
 
-    // 2. Connecting Lines & Midpoint Badges
+    // 2. Connecting Lines
     if (corners.length >= 2) {
       for (let i = 0; i < corners.length - 1; i++) {
         const p1 = corners[i];
         const p2 = corners[i + 1];
         ds.entities.add({
-          name: `Edge ${cornerLetters[i]}–${cornerLetters[i + 1]}`,
+          name: `Plot Boundary Side ${i + 1}`,
           polyline: {
             positions: Cesium.Cartesian3.fromDegreesArray([p1[0], p1[1], p2[0], p2[1]]),
-            width: 3.5,
+            width: 3.0,
             material: new Cesium.PolylineGlowMaterialProperty({
-              glowPower: 0.2,
+              glowPower: 0.25,
               color: Cesium.Color.fromCssColorString("#10b981")
             }),
             clampToGround: true
-          }
-        });
-
-        const midLon = (p1[0] + p2[0]) / 2;
-        const midLat = (p1[1] + p2[1]) / 2;
-        const dM = haversineDistanceM(p1[0], p1[1], p2[0], p2[1]);
-        const dFt = dM * 3.28084;
-
-        ds.entities.add({
-          name: `Edge Dimension ${cornerLetters[i]}–${cornerLetters[i + 1]}`,
-          position: Cesium.Cartesian3.fromDegrees(midLon, midLat),
-          label: {
-            text: `${dFt.toFixed(1)} ft (${dM.toFixed(1)}m)`,
-            font: "bold 10px monospace",
-            fillColor: Cesium.Color.fromCssColorString("#a7f3d0"),
-            showBackground: true,
-            backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.85),
-            backgroundPadding: new Cesium.Cartesian2(4, 3),
-            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
           }
         });
       }
@@ -1555,66 +1424,33 @@ export default function MapViewer() {
       const pFirst = corners[0];
 
       ds.entities.add({
-        name: `Edge D–A`,
+        name: `Plot Boundary Side 4`,
         polyline: {
           positions: Cesium.Cartesian3.fromDegreesArray([pLast[0], pLast[1], pFirst[0], pFirst[1]]),
-          width: 3.5,
+          width: 3.0,
           material: new Cesium.PolylineGlowMaterialProperty({
-            glowPower: 0.2,
+            glowPower: 0.25,
             color: Cesium.Color.fromCssColorString("#10b981")
           }),
           clampToGround: true
         }
       });
 
-      const midLon = (pLast[0] + pFirst[0]) / 2;
-      const midLat = (pLast[1] + pFirst[1]) / 2;
-      const dM = haversineDistanceM(pLast[0], pLast[1], pFirst[0], pFirst[1]);
-      const dFt = dM * 3.28084;
-
-      ds.entities.add({
-        name: `Edge Dimension D–A`,
-        position: Cesium.Cartesian3.fromDegrees(midLon, midLat),
-        label: {
-          text: `${dFt.toFixed(1)} ft (${dM.toFixed(1)}m)`,
-          font: "bold 10px monospace",
-          fillColor: Cesium.Color.fromCssColorString("#a7f3d0"),
-          showBackground: true,
-          backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.85),
-          backgroundPadding: new Cesium.Cartesian2(4, 3),
-          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
-        }
-      });
-
-      // Ground Parcel Polygon
+      // Ground Parcel Polygon (Clean, translucent civic green)
       const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
+      const poly = calculatePolygonAreaAndLengths(corners);
       ds.entities.add({
-        name: "Plot Parcel Area",
+        name: "Land Parcel",
+        properties: {
+          category: "Custom Plot Parcel",
+          plotArea: `${poly.areaSqFt.toLocaleString()} sq ft (~${(poly.areaSqFt / 1089).toFixed(1)} Gunta)`,
+          metricArea: `${poly.areaSqM.toLocaleString()} m²`,
+          status: "Plot Boundary Defined"
+        },
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.20),
           classificationType: Cesium.ClassificationType.TERRAIN
-        }
-      });
-
-      // Centroid Area Badge
-      const poly = calculatePolygonAreaAndLengths(corners);
-      const cLon = corners.reduce((s, c) => s + c[0], 0) / 4;
-      const cLat = corners.reduce((s, c) => s + c[1], 0) / 4;
-      ds.entities.add({
-        name: "Parcel Area Badge",
-        position: Cesium.Cartesian3.fromDegrees(cLon, cLat),
-        label: {
-          text: `📐 Land Parcel Area\n${poly.areaSqFt.toLocaleString()} sq.ft (${poly.areaSqM} m²)`,
-          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          fillColor: Cesium.Color.WHITE,
-          outlineColor: Cesium.Color.fromCssColorString("#064e3b"),
-          outlineWidth: 2,
-          showBackground: true,
-          backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.92),
-          backgroundPadding: new Cesium.Cartesian2(8, 6),
-          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
         }
       });
     }
@@ -1711,25 +1547,51 @@ export default function MapViewer() {
       const centroidLat = corners.reduce((s, c) => s + c[1], 0) / corners.length;
       const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
 
+      const isPermitted =
+        result.isBuildingPermitted !== false && !result.ownership.isGovernmentLand;
+      const bldgMaterial = isPermitted
+        ? Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.68)
+        : Cesium.Color.fromCssColorString("#dc2626").withAlpha(0.75);
+      const bldgOutlineColor = isPermitted
+        ? Cesium.Color.WHITE
+        : Cesium.Color.fromCssColorString("#fca5a5");
+
       // 1. Plot boundary ground parcel
       ds.entities.add({
         name: `Land Parcel (${result.plotAreaSqFt.toLocaleString()} sq.ft)`,
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+          material: isPermitted
+            ? Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22)
+            : Cesium.Color.fromCssColorString("#ef4444").withAlpha(0.32),
           classificationType: Cesium.ClassificationType.TERRAIN
         }
       });
 
-      // 2. Extruded 3D Proposed Building Polygon
+      // 2. Extruded 3D Proposed Building Polygon (Clean Hologram without floating text clutter)
       ds.entities.add({
-        name: `Proposed Building (${config.floors} Floors)`,
+        name: isPermitted
+          ? `Proposed Building (${config.floors} Floors)`
+          : `Restricted Property: ${result.zoning?.institutionName || "College / Govt Land"}`,
+        properties: {
+          category: isPermitted ? "Proposed Building" : "Restricted Property",
+          "Building Status": isPermitted ? "✅ Permitted to Build" : "🚫 Construction Prohibited",
+          "Plot Size": `${result.plotAreaSqFt.toLocaleString()} sq.ft (~${((result.plotAreaSqFt || 0) / 1089).toFixed(1)} Gunta)`,
+          "Height": `${config.floors} Floors (${bldgHeightM.toFixed(1)}m)`,
+          "Land Type": result.ownership.isGovernmentLand ? "Government Property" : "Private Land",
+          "Permitted Use": result.zoning?.zoneName || "Residential Zone",
+          "Summary": isPermitted
+            ? "Private purchased land. Ready for construction."
+            : result.zoning?.institutionName
+            ? `Inside ${result.zoning.institutionName}. Private residential building is prohibited.`
+            : "Government or lake buffer property. Cannot build."
+        },
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
           extrudedHeight: bldgHeightM,
-          material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.68),
+          material: bldgMaterial,
           outline: true,
-          outlineColor: Cesium.Color.WHITE,
+          outlineColor: bldgOutlineColor,
           outlineWidth: 2,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
           extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
@@ -1747,30 +1609,13 @@ export default function MapViewer() {
           polyline: {
             positions: slabPositions,
             width: 3.0,
-            material: Cesium.Color.WHITE.withAlpha(0.85),
+            material: isPermitted
+              ? Cesium.Color.WHITE.withAlpha(0.85)
+              : Cesium.Color.fromCssColorString("#fca5a5").withAlpha(0.85),
             heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
           }
         });
       }
-
-      // 4. Centroid Telemetry Badge
-      ds.entities.add({
-        name: "Building Telemetry Badge",
-        position: Cesium.Cartesian3.fromDegrees(centroidLon, centroidLat, bldgHeightM + 4.0),
-        label: {
-          text: `🏡 Proposed Building (${config.buildingType.toUpperCase()})\nCustom 4-Point Parcel: ${result.plotAreaSqFt.toLocaleString()} sq.ft (${result.plotAreaSqM} m²)\n${config.floors} Storeys (${bldgHeightM.toFixed(1)}m) • FAR: ${result.permissibleFar.toFixed(2)} • BUA: ${result.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft`,
-          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          fillColor: Cesium.Color.WHITE,
-          outlineColor: Cesium.Color.fromCssColorString("#18181b"),
-          outlineWidth: 3,
-          showBackground: true,
-          backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.92),
-          backgroundPadding: new Cesium.Cartesian2(8, 6),
-          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-        }
-      });
 
       // Fly camera safely above ground
       const targetCartesian = Cesium.Cartesian3.fromDegrees(centroidLon, centroidLat, 920);
@@ -1791,6 +1636,15 @@ export default function MapViewer() {
 
       const halfW = (plotWidthM / 2) / 108000;
       const halfD = (plotDepthM / 2) / 111000;
+      const isPermitted =
+        result.isBuildingPermitted !== false && !result.ownership.isGovernmentLand;
+      const bldgMaterial = isPermitted
+        ? Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.72)
+        : Cesium.Color.fromCssColorString("#dc2626").withAlpha(0.75);
+      const bldgOutlineColor = isPermitted
+        ? Cesium.Color.WHITE
+        : Cesium.Color.fromCssColorString("#fca5a5");
+
       ds.entities.add({
         name: `Plot Boundary`,
         rectangle: {
@@ -1800,19 +1654,35 @@ export default function MapViewer() {
             Cesium.Math.toRadians(lon + halfW),
             Cesium.Math.toRadians(lat + halfD)
           ),
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+          material: isPermitted
+            ? Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22)
+            : Cesium.Color.fromCssColorString("#ef4444").withAlpha(0.32),
           classificationType: Cesium.ClassificationType.TERRAIN
         }
       });
 
       ds.entities.add({
-        name: `Proposed Building (${config.floors} Floors)`,
+        name: isPermitted
+          ? `Proposed Building (${config.floors} Floors)`
+          : `Restricted Property: ${result.zoning?.institutionName || "College / Govt Land"}`,
+        properties: {
+          category: isPermitted ? "Proposed Building" : "Restricted Property",
+          "Building Status": isPermitted ? "✅ Permitted to Build" : "🚫 Construction Prohibited",
+          "Plot Size": `${result.plotAreaSqFt.toLocaleString()} sq.ft (~${((result.plotAreaSqFt || 0) / 1089).toFixed(1)} Gunta)`,
+          "Height": `${config.floors} Floors (${bldgHeightM.toFixed(1)}m)`,
+          "Land Type": result.ownership.isGovernmentLand ? "Government Property" : "Private Land",
+          "Summary": isPermitted
+            ? "Private purchased land. Ready for construction."
+            : result.zoning?.institutionName
+            ? `Inside ${result.zoning.institutionName}. Private residential building is prohibited.`
+            : "Government or lake buffer property. Cannot build."
+        },
         position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM / 2),
         box: {
           dimensions: new Cesium.Cartesian3(bldgWidthM, bldgDepthM, bldgHeightM),
-          material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.72),
+          material: bldgMaterial,
           outline: true,
-          outlineColor: Cesium.Color.WHITE,
+          outlineColor: bldgOutlineColor,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
         }
       });
@@ -1824,29 +1694,13 @@ export default function MapViewer() {
           position: Cesium.Cartesian3.fromDegrees(lon, lat, slabH),
           box: {
             dimensions: new Cesium.Cartesian3(bldgWidthM + 0.3, bldgDepthM + 0.3, 0.25),
-            material: Cesium.Color.WHITE.withAlpha(0.85),
+            material: isPermitted
+              ? Cesium.Color.WHITE.withAlpha(0.85)
+              : Cesium.Color.fromCssColorString("#fca5a5").withAlpha(0.85),
             heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
           }
         });
       }
-
-      ds.entities.add({
-        name: "Building Telemetry Badge",
-        position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM + 3.5),
-        label: {
-          text: `🏡 Proposed House (${result.plotAreaSqFt.toLocaleString()} sq.ft)\n${config.floors} Storeys (${bldgHeightM.toFixed(1)}m) • FAR: ${result.permissibleFar.toFixed(2)}\nBUA: ${result.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft`,
-          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
-          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-          fillColor: Cesium.Color.WHITE,
-          outlineColor: Cesium.Color.fromCssColorString("#18181b"),
-          outlineWidth: 3,
-          showBackground: true,
-          backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.9),
-          backgroundPadding: new Cesium.Cartesian2(8, 6),
-          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-        }
-      });
 
       const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, 920);
       const bSphere = new Cesium.BoundingSphere(targetCartesian, 60);
