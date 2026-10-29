@@ -244,7 +244,7 @@ export default function MapViewer() {
     terrain: true
   });
 
-  const [baseMap, setBaseMap] = useState<BaseMapStyle>("dark");
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-streets");
 
   // Read stored or env Cesium Ion token
   const getCesiumToken = useCallback(() => {
@@ -265,7 +265,23 @@ export default function MapViewer() {
     try {
       viewer.imageryLayers.removeAll();
 
-      if (style === "aerial") {
+      if (style === "google-streets") {
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+          subdomains: ["0", "1", "2", "3"],
+          maximumLevel: 20,
+          credit: "© Google Maps"
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+      } else if (style === "google-hybrid") {
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
+          subdomains: ["0", "1", "2", "3"],
+          maximumLevel: 20,
+          credit: "© Google Maps, Maxar"
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+      } else if (style === "aerial") {
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
@@ -273,7 +289,6 @@ export default function MapViewer() {
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "dark") {
-        // High-contrast dark digital twin base map
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
           maximumLevel: 19,
@@ -281,7 +296,6 @@ export default function MapViewer() {
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else {
-        // OpenStreetMap Standard tiles
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
           maximumLevel: 19,
@@ -381,11 +395,12 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Dark Digital Twin
-      const darkProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-        maximumLevel: 19,
-        credit: "© CartoDB, © OpenStreetMap"
+      // Base imagery provider: Google Maps Complete Street & Road Network
+      const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
+        url: "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
+        subdomains: ["0", "1", "2", "3"],
+        maximumLevel: 20,
+        credit: "© Google Maps"
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
@@ -400,7 +415,7 @@ export default function MapViewer() {
         infoBox: false,
         selectionIndicator: false,
         terrainProvider: initialTerrain,
-        baseLayer: new Cesium.ImageryLayer(darkProvider),
+        baseLayer: new Cesium.ImageryLayer(initialBaseProvider),
         shouldAnimate: false
       });
       viewerRef.current = viewer;

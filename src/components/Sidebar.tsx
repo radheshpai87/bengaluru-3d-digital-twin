@@ -526,29 +526,29 @@ export default function Sidebar({
                 <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
                   Base Map Cartography
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <button
-                    onClick={() => onChangeBaseMap("dark")}
+                    onClick={() => onChangeBaseMap("google-streets")}
                     className={`p-1.5 rounded border text-left transition ${
-                      baseMap === "dark"
+                      baseMap === "google-streets"
                         ? "bg-zinc-800 border-zinc-300 text-zinc-100 ring-1 ring-zinc-300/40"
                         : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <div className="font-medium text-[11px] truncate">Dark Twin</div>
-                    <div className="text-[9px] text-zinc-400 truncate">High Contrast</div>
+                    <div className="font-medium text-[11px] truncate">Google Streets</div>
+                    <div className="text-[9px] text-zinc-400 truncate">All Roads & Lanes</div>
                   </button>
 
                   <button
-                    onClick={() => onChangeBaseMap("aerial")}
+                    onClick={() => onChangeBaseMap("google-hybrid")}
                     className={`p-1.5 rounded border text-left transition ${
-                      baseMap === "aerial"
+                      baseMap === "google-hybrid"
                         ? "bg-zinc-800 border-zinc-300 text-zinc-100 ring-1 ring-zinc-300/40"
                         : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <div className="font-medium text-[11px] truncate">Satellite</div>
-                    <div className="text-[9px] text-zinc-400 truncate">High-Res Aerial</div>
+                    <div className="font-medium text-[11px] truncate">Google Hybrid</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Satellite + Roads</div>
                   </button>
 
                   <button
@@ -559,8 +559,20 @@ export default function Sidebar({
                         : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <div className="font-medium text-[11px] truncate">Street Map</div>
-                    <div className="text-[9px] text-zinc-400 truncate">Standard OSM</div>
+                    <div className="font-medium text-[11px] truncate">OpenStreetMap</div>
+                    <div className="text-[9px] text-zinc-400 truncate">OSM Global Tiles</div>
+                  </button>
+
+                  <button
+                    onClick={() => onChangeBaseMap("dark")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      baseMap === "dark"
+                        ? "bg-zinc-800 border-zinc-300 text-zinc-100 ring-1 ring-zinc-300/40"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] truncate">Dark Twin</div>
+                    <div className="text-[9px] text-zinc-400 truncate">High Contrast</div>
                   </button>
                 </div>
               </div>

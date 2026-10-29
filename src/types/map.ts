@@ -10,7 +10,7 @@ export interface LayerState {
   terrain: boolean;
 }
 
-export type BaseMapStyle = "osm" | "aerial" | "dark";
+export type BaseMapStyle = "google-streets" | "google-hybrid" | "osm" | "aerial" | "dark";
 export type Mesh3DSource = "osm" | "google";
 export type DigitalTwinStyle = "architectural" | "height-coded" | "cyber-dark";
 
