@@ -1,11 +1,102 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import {
+  LayerState,
+  BaseMapStyle,
+  ImportedLayer
+} from "@/types/map";
+import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
+import Sidebar from "@/components/Sidebar";
+import SearchBar from "@/components/SearchBar";
+import NavigationControls from "@/components/NavigationControls";
+import StatusBar from "@/components/StatusBar";
+import TokenModal from "@/components/TokenModal";
 
 export default function MapViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [loading, setLoading] = useState(true);
+  const viewerRef = useRef<any>(null);
+  const cesiumRef = useRef<any>(null);
 
+  // Data source & primitive references for layers
+  const osmBuildingsRef = useRef<any>(null);
+  const custom3DBuildingsDataSourceRef = useRef<any>(null);
+  const lakesDataSourceRef = useRef<any>(null);
+  const roadsDataSourceRef = useRef<any>(null);
+  const drainsDataSourceRef = useRef<any>(null);
+  const pinDataSourceRef = useRef<any>(null);
+  const baseImageryLayerRef = useRef<any>(null);
+
+  // Component state
+  const [loading, setLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState("Initializing Cesium 3D Engine...");
+  const [hasIonToken, setHasIonToken] = useState(false);
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);
+
+  // Camera & view telemetry
+  const [cameraState, setCameraState] = useState({
+    lat: 12.9716,
+    lon: 77.5946,
+    height: 2500,
+    heading: 15,
+    pitch: -35
+  });
+
+  // Layer toggles state
+  const [layers, setLayers] = useState<LayerState>({
+    buildings: true,
+    roads: true,
+    lakes: true,
+    drains: true,
+    terrain: true
+  });
+
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("osm");
+
+  // Read stored or env Cesium Ion token
+  const getCesiumToken = useCallback(() => {
+    if (typeof window === "undefined") return "";
+    const local = localStorage.getItem("bengaluru_cesium_ion_token");
+    if (local && local.trim()) return local.trim();
+    return process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN || "";
+  }, []);
+
+  // Update base map imagery
+  const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (baseImageryLayerRef.current) {
+      viewer.imageryLayers.remove(baseImageryLayerRef.current);
+      baseImageryLayerRef.current = null;
+    }
+
+    try {
+      if (style === "aerial") {
+        // High-resolution satellite imagery (Esri World Imagery or Cesium World Imagery)
+        const provider = new Cesium.ArcGisMapServerImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+          enablePickFeatures: false
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.addImageryProvider(provider, 0);
+      } else {
+        // OpenStreetMap Standard tiles
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          maximumLevel: 19,
+          credit: "© OpenStreetMap contributors"
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.addImageryProvider(provider, 0);
+      }
+      setBaseMap(style);
+    } catch (err) {
+      console.warn("Failed to switch base map imagery:", err);
+    }
+  }, []);
+
+  // Initialize Cesium
   useEffect(() => {
     let viewer: any = null;
     let isMounted = true;
@@ -13,25 +104,30 @@ export default function MapViewer() {
     async function initCesium() {
       if (!containerRef.current) return;
 
-      // Set Cesium base URL for static assets (Workers, Assets, Widgets)
+      setLoadingMessage("Configuring 3D environment & projection...");
       (window as any).CESIUM_BASE_URL = "/cesium";
 
       const Cesium = await import("cesium");
+      cesiumRef.current = Cesium;
 
       if (!isMounted || !containerRef.current) return;
 
-      const ionToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN || "";
-      if (ionToken) {
-        Cesium.Ion.defaultAccessToken = ionToken;
+      const token = getCesiumToken();
+      if (token) {
+        Cesium.Ion.defaultAccessToken = token;
+        setHasIonToken(true);
+      } else {
+        setHasIonToken(false);
       }
 
-      // Default OpenStreetMap imagery provider
+      // Base imagery provider: OpenStreetMap
       const osmProvider = new Cesium.UrlTemplateImageryProvider({
         url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
         maximumLevel: 19,
         credit: "© OpenStreetMap contributors"
       });
 
+      // Configure Cesium Viewer
       viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
         timeline: false,
@@ -43,21 +139,158 @@ export default function MapViewer() {
         baseLayerPicker: false,
         infoBox: true,
         selectionIndicator: false,
-        baseLayer: new Cesium.ImageryLayer(osmProvider)
+        baseLayer: new Cesium.ImageryLayer(osmProvider),
+        shouldAnimate: true
+      });
+      viewerRef.current = viewer;
+      baseImageryLayerRef.current = viewer.imageryLayers.get(0);
+
+      // Disable default lighting darkness for clear inspection
+      viewer.scene.globe.enableLighting = false;
+      viewer.scene.highDynamicRange = true;
+      viewer.scene.globe.depthTestAgainstTerrain = true;
+
+      // 1. Configure Terrain
+      setLoadingMessage("Configuring terrain & elevation model...");
+      try {
+        if (token) {
+          const worldTerrain = await Cesium.createWorldTerrainAsync({
+            requestWaterMask: true,
+            requestVertexNormals: true
+          });
+          viewer.terrainProvider = worldTerrain;
+        } else {
+          viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+        }
+      } catch (err) {
+        console.warn("World terrain not accessible, falling back to ellipsoid:", err);
+        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+      }
+
+      // 2. Add Cesium OSM 3D Buildings (Asset 96188) if Ion token available
+      setLoadingMessage("Loading Bengaluru 3D Buildings & Landmarks...");
+      if (token) {
+        try {
+          const osmBuildings = await Cesium.createOsmBuildingsAsync();
+          viewer.scene.primitives.add(osmBuildings);
+          osmBuildingsRef.current = osmBuildings;
+        } catch (err) {
+          console.warn("Cesium OSM Buildings load failed:", err);
+        }
+      }
+
+      // 3. Add Procedural Extruded 3D Landmark Models for Bengaluru (Vidhana Soudha, High Court, UB City, etc.)
+      const customBuildingsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
+      BENGALURU_3D_LANDMARKS.forEach((item) => {
+        const hierarchy = Cesium.Cartesian3.fromDegreesArray(
+          item.coordinates.flat()
+        );
+        customBuildingsDS.entities.add({
+          name: item.name,
+          description: `<div style="font-family: sans-serif; font-size: 13px; line-height: 1.5; color: #222;">
+            <p><strong>Type:</strong> ${item.type}</p>
+            <p><strong>Height:</strong> ${item.extrudedHeight} meters</p>
+            <p>${item.description || ""}</p>
+          </div>`,
+          polygon: {
+            hierarchy: hierarchy,
+            height: item.height,
+            extrudedHeight: item.extrudedHeight,
+            material: new Cesium.Color(
+              item.color[0],
+              item.color[1],
+              item.color[2],
+              item.color[3]
+            ),
+            outline: true,
+            outlineColor: Cesium.Color.BLACK.withAlpha(0.5)
+          }
+        });
+      });
+      await viewer.dataSources.add(customBuildingsDS);
+      custom3DBuildingsDataSourceRef.current = customBuildingsDS;
+
+      // 4. Load Bengaluru Lakes
+      setLoadingMessage("Loading lakes and water bodies...");
+      try {
+        const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_lakes.geojson", {
+          stroke: Cesium.Color.fromCssColorString("#38bdf8"),
+          fill: Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.65),
+          strokeWidth: 2,
+          clampToGround: true
+        });
+        await viewer.dataSources.add(lakesDS);
+        lakesDataSourceRef.current = lakesDS;
+      } catch (err) {
+        console.warn("Failed to load lakes geojson:", err);
+      }
+
+      // 5. Load Bengaluru Stormwater Drains (Rajakaluves)
+      setLoadingMessage("Loading stormwater drain networks...");
+      try {
+        const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
+          stroke: Cesium.Color.fromCssColorString("#22d3ee"),
+          strokeWidth: 4,
+          clampToGround: true
+        });
+        await viewer.dataSources.add(drainsDS);
+        drainsDataSourceRef.current = drainsDS;
+      } catch (err) {
+        console.warn("Failed to load stormwater drains geojson:", err);
+      }
+
+      // 6. Load Bengaluru Roads
+      setLoadingMessage("Loading arterial road networks...");
+      try {
+        const roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads.geojson", {
+          stroke: Cesium.Color.fromCssColorString("#fb923c"),
+          strokeWidth: 3,
+          clampToGround: true
+        });
+        await viewer.dataSources.add(roadsDS);
+        roadsDataSourceRef.current = roadsDS;
+      } catch (err) {
+        console.warn("Failed to load roads geojson:", err);
+      }
+
+      // 7. Pin data source for search selections
+      const pinDS = new Cesium.CustomDataSource("search-pins");
+      await viewer.dataSources.add(pinDS);
+      pinDataSourceRef.current = pinDS;
+
+      // Camera telemetry listener
+      viewer.camera.changed.addEventListener(() => {
+        try {
+          const carto = viewer.scene.globe.ellipsoid.cartesianToCartographic(
+            viewer.camera.position
+          );
+          if (carto) {
+            setCameraState({
+              lat: Cesium.Math.toDegrees(carto.latitude),
+              lon: Cesium.Math.toDegrees(carto.longitude),
+              height: carto.height,
+              heading: Cesium.Math.toDegrees(viewer.camera.heading),
+              pitch: Cesium.Math.toDegrees(viewer.camera.pitch)
+            });
+          }
+        } catch {
+          // ignore transient math errors during fast drag
+        }
       });
 
-      // Fly to Bengaluru coordinates: Lat 12.9716, Lon 77.5946
+      // Fly to initial camera target: Central Bengaluru (Vidhana Soudha area)
       viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(77.5946, 12.9716, 2800),
+        destination: Cesium.Cartesian3.fromDegrees(77.5946, 12.9716, 2600),
         orientation: {
-          heading: Cesium.Math.toRadians(0.0),
+          heading: Cesium.Math.toRadians(15.0),
           pitch: Cesium.Math.toRadians(-35.0),
           roll: 0.0
         },
-        duration: 1.5
+        duration: 2.0,
+        complete: () => {
+          if (isMounted) setLoading(false);
+        }
       });
-
-      setLoading(false);
     }
 
     initCesium();
@@ -68,16 +301,378 @@ export default function MapViewer() {
         viewer.destroy();
       }
     };
+  }, [getCesiumToken]);
+
+  // Handle Layer Visibility Toggles
+  const handleToggleLayer = useCallback(async (layerKey: keyof LayerState) => {
+    const nextState = !layers[layerKey];
+    setLayers((prev) => ({ ...prev, [layerKey]: nextState }));
+
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (layerKey === "buildings") {
+      if (osmBuildingsRef.current) {
+        osmBuildingsRef.current.show = nextState;
+      }
+      if (custom3DBuildingsDataSourceRef.current) {
+        custom3DBuildingsDataSourceRef.current.show = nextState;
+      }
+    } else if (layerKey === "lakes") {
+      if (lakesDataSourceRef.current) {
+        lakesDataSourceRef.current.show = nextState;
+      }
+    } else if (layerKey === "roads") {
+      if (roadsDataSourceRef.current) {
+        roadsDataSourceRef.current.show = nextState;
+      }
+    } else if (layerKey === "drains") {
+      if (drainsDataSourceRef.current) {
+        drainsDataSourceRef.current.show = nextState;
+      }
+    } else if (layerKey === "terrain") {
+      if (nextState) {
+        const token = getCesiumToken();
+        if (token) {
+          try {
+            const worldTerrain = await Cesium.createWorldTerrainAsync({
+              requestWaterMask: true,
+              requestVertexNormals: true
+            });
+            viewer.terrainProvider = worldTerrain;
+          } catch {
+            viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+          }
+        }
+      } else {
+        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+      }
+    }
+  }, [layers, getCesiumToken]);
+
+  // Camera Fly-To function
+  const flyToLocation = useCallback((
+    lat: number,
+    lon: number,
+    height = 1500,
+    pitch = -35,
+    heading = 0
+  ) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    // Place indicator pin on location
+    if (pinDataSourceRef.current) {
+      pinDataSourceRef.current.entities.removeAll();
+      pinDataSourceRef.current.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
+        point: {
+          pixelSize: 10,
+          color: Cesium.Color.fromCssColorString("#ef4444"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+    }
+
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(lon, lat, height),
+      orientation: {
+        heading: Cesium.Math.toRadians(heading),
+        pitch: Cesium.Math.toRadians(pitch),
+        roll: 0.0
+      },
+      duration: 1.8
+    });
+  }, []);
+
+  // Navigation controls callbacks
+  const handleZoomIn = useCallback(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const altitude = viewer.camera.positionCartographic?.height || 2000;
+    viewer.camera.zoomIn(Math.max(altitude * 0.35, 100));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const altitude = viewer.camera.positionCartographic?.height || 2000;
+    viewer.camera.zoomOut(Math.max(altitude * 0.35, 100));
+  }, []);
+
+  const handleResetNorth = useCallback(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    viewer.camera.flyTo({
+      destination: viewer.camera.position,
+      orientation: {
+        heading: 0.0,
+        pitch: viewer.camera.pitch,
+        roll: 0.0
+      },
+      duration: 0.8
+    });
+  }, []);
+
+  const handleToggleTilt = useCallback(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    const currentPitchDeg = Cesium.Math.toDegrees(viewer.camera.pitch);
+    const targetPitchDeg = currentPitchDeg < -55 ? -35 : -88;
+
+    viewer.camera.flyTo({
+      destination: viewer.camera.position,
+      orientation: {
+        heading: viewer.camera.heading,
+        pitch: Cesium.Math.toRadians(targetPitchDeg),
+        roll: 0.0
+      },
+      duration: 1.0
+    });
+  }, []);
+
+  const handleFlyToHome = useCallback(() => {
+    flyToLocation(12.9716, 77.5946, 2600, -35, 15);
+  }, [flyToLocation]);
+
+  // GIS File Import (GeoJSON, KML, KMZ)
+  const handleFileUpload = useCallback(async (file: File) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    const name = file.name;
+    const lower = name.toLowerCase();
+    const id = `layer-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+
+    try {
+      let ds: any = null;
+      let type: "geojson" | "kml" = "geojson";
+
+      if (lower.endsWith(".kml") || lower.endsWith(".kmz")) {
+        type = "kml";
+        const blobUrl = URL.createObjectURL(file);
+        ds = await Cesium.KmlDataSource.load(blobUrl, {
+          camera: viewer.scene.camera,
+          canvas: viewer.scene.canvas,
+          clampToGround: true
+        });
+        URL.revokeObjectURL(blobUrl);
+      } else {
+        // GeoJSON or JSON
+        type = "geojson";
+        const text = await file.text();
+        const json = JSON.parse(text);
+        ds = await Cesium.GeoJsonDataSource.load(json, {
+          clampToGround: true,
+          stroke: Cesium.Color.fromCssColorString("#a855f7"),
+          fill: Cesium.Color.fromCssColorString("#c084fc").withAlpha(0.5),
+          strokeWidth: 3
+        });
+      }
+
+      await viewer.dataSources.add(ds);
+
+      const featureCount = ds.entities.values.length;
+      const newLayer: ImportedLayer = {
+        id,
+        name,
+        type,
+        dataSource: ds,
+        visible: true,
+        featureCount
+      };
+
+      setImportedLayers((prev) => [newLayer, ...prev]);
+
+      // Automatically fly camera to uploaded layer
+      viewer.flyTo(ds, {
+        duration: 1.5,
+        offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 0)
+      });
+    } catch (err) {
+      console.error("Failed to load GIS file:", err);
+      alert(`Could not load ${name}. Please verify that the file format is valid GeoJSON or KML.`);
+    }
+  }, []);
+
+  // Load pre-configured sample files
+  const handleLoadSample = useCallback(async (type: "geojson" | "kml") => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    const id = `sample-${Date.now()}`;
+
+    try {
+      let ds: any = null;
+      let name = "";
+      if (type === "geojson") {
+        name = "Bengaluru Tech Parks (Sample GeoJSON)";
+        ds = await Cesium.GeoJsonDataSource.load("/sample-data/bengaluru_tech_parks.geojson", {
+          clampToGround: true,
+          stroke: Cesium.Color.fromCssColorString("#10b981"),
+          fill: Cesium.Color.fromCssColorString("#34d399").withAlpha(0.45),
+          strokeWidth: 3
+        });
+      } else {
+        name = "Namma Metro Purple Line (Sample KML)";
+        ds = await Cesium.KmlDataSource.load("/sample-data/bengaluru_metro_purple_line.kml", {
+          camera: viewer.scene.camera,
+          canvas: viewer.scene.canvas,
+          clampToGround: true
+        });
+      }
+
+      await viewer.dataSources.add(ds);
+      const featureCount = ds.entities.values.length;
+
+      const newLayer: ImportedLayer = {
+        id,
+        name,
+        type,
+        dataSource: ds,
+        visible: true,
+        featureCount
+      };
+
+      setImportedLayers((prev) => [newLayer, ...prev]);
+
+      viewer.flyTo(ds, {
+        duration: 1.8,
+        offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-40), 0)
+      });
+    } catch (err) {
+      console.error("Failed to load sample data:", err);
+    }
+  }, []);
+
+  const handleToggleImportedLayer = useCallback((id: string) => {
+    setImportedLayers((prev) =>
+      prev.map((layer) => {
+        if (layer.id === id) {
+          const nextVis = !layer.visible;
+          if (layer.dataSource) {
+            layer.dataSource.show = nextVis;
+          }
+          return { ...layer, visible: nextVis };
+        }
+        return layer;
+      })
+    );
+  }, []);
+
+  const handleRemoveImportedLayer = useCallback((id: string) => {
+    const layer = importedLayers.find((l) => l.id === id);
+    if (layer && viewerRef.current && layer.dataSource) {
+      viewerRef.current.dataSources.remove(layer.dataSource, true);
+    }
+    setImportedLayers((prev) => prev.filter((l) => l.id !== id));
+  }, [importedLayers]);
+
+  const handleFlyToImportedLayer = useCallback((layer: ImportedLayer) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium || !layer.dataSource) return;
+
+    viewer.flyTo(layer.dataSource, {
+      duration: 1.5,
+      offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-40), 0)
+    });
+  }, []);
+
+  const handleSaveToken = useCallback((newToken: string) => {
+    if (typeof window !== "undefined") {
+      if (newToken) {
+        localStorage.setItem("bengaluru_cesium_ion_token", newToken);
+        setHasIonToken(true);
+      } else {
+        localStorage.removeItem("bengaluru_cesium_ion_token");
+        setHasIonToken(false);
+      }
+    }
   }, []);
 
   return (
-    <div className="relative w-full h-full overflow-hidden">
+    <div className="relative w-full h-full overflow-hidden select-none bg-[#121214]">
+      {/* Loading overlay */}
       {loading && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#121214]">
-          <div className="text-zinc-300">Loading Bengaluru 3D Map...</div>
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#121214] text-zinc-300">
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-700 border-t-zinc-200" />
+            <div className="text-sm font-medium tracking-wide text-zinc-200">
+              Bengaluru 3D Digital Twin
+            </div>
+            <div className="text-xs text-zinc-500">{loadingMessage}</div>
+          </div>
         </div>
       )}
+
+      {/* Main Cesium container */}
       <div ref={containerRef} className="w-full h-full" id="cesiumContainer" />
+
+      {/* Floating Top Bar (Search + Title) */}
+      <div className="absolute top-4 left-4 sm:left-88 z-30 flex items-center gap-3">
+        <SearchBar onSelectLocation={flyToLocation} />
+      </div>
+
+      {/* Sidebar with GIS layer toggles and file import */}
+      <Sidebar
+        layers={layers}
+        onToggleLayer={handleToggleLayer}
+        baseMap={baseMap}
+        onChangeBaseMap={applyBaseMap}
+        importedLayers={importedLayers}
+        onToggleImportedLayer={handleToggleImportedLayer}
+        onRemoveImportedLayer={handleRemoveImportedLayer}
+        onFlyToImportedLayer={handleFlyToImportedLayer}
+        onFileUpload={handleFileUpload}
+        onLoadSample={handleLoadSample}
+        onSelectLocation={flyToLocation}
+        onOpenTokenModal={() => setTokenModalOpen(true)}
+        hasIonToken={hasIonToken}
+      />
+
+      {/* Navigation Controls (Google Earth style floating widgets) */}
+      <div className="absolute right-4 bottom-12 z-30">
+        <NavigationControls
+          onZoomIn={handleZoomIn}
+          onZoomOut={handleZoomOut}
+          onResetNorth={handleResetNorth}
+          onToggleTilt={handleToggleTilt}
+          onFlyToHome={handleFlyToHome}
+          heading={cameraState.heading}
+          pitch={cameraState.pitch}
+        />
+      </div>
+
+      {/* Bottom Status Telemetry Bar */}
+      <div className="absolute right-4 bottom-2 z-30 hidden md:block">
+        <StatusBar
+          lat={cameraState.lat}
+          lon={cameraState.lon}
+          height={cameraState.height}
+          heading={cameraState.heading}
+          pitch={cameraState.pitch}
+          terrainActive={layers.terrain}
+        />
+      </div>
+
+      {/* Cesium Ion Token Modal */}
+      <TokenModal
+        isOpen={tokenModalOpen}
+        onClose={() => setTokenModalOpen(false)}
+        currentToken={getCesiumToken()}
+        onSaveToken={handleSaveToken}
+      />
     </div>
   );
 }
