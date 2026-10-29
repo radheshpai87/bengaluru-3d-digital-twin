@@ -107,19 +107,17 @@ export default function MapViewer() {
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
 
-    if (baseImageryLayerRef.current) {
-      viewer.imageryLayers.remove(baseImageryLayerRef.current);
-      baseImageryLayerRef.current = null;
-    }
-
     try {
+      viewer.imageryLayers.removeAll();
+
       if (style === "aerial") {
-        // High-resolution satellite imagery (Esri World Imagery or Cesium World Imagery)
-        const provider = new Cesium.ArcGisMapServerImageryProvider({
-          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
-          enablePickFeatures: false
+        // High-resolution Esri World Imagery (reliable satellite tile service)
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          maximumLevel: 19,
+          credit: "© Esri, Maxar, Earthstar Geographics"
         });
-        baseImageryLayerRef.current = viewer.imageryLayers.addImageryProvider(provider, 0);
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else {
         // OpenStreetMap Standard tiles
         const provider = new Cesium.UrlTemplateImageryProvider({
@@ -127,7 +125,7 @@ export default function MapViewer() {
           maximumLevel: 19,
           credit: "© OpenStreetMap contributors"
         });
-        baseImageryLayerRef.current = viewer.imageryLayers.addImageryProvider(provider, 0);
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       }
       setBaseMap(style);
     } catch (err) {
@@ -149,13 +147,11 @@ export default function MapViewer() {
 
       if (!isMounted || !containerRef.current) return;
 
-      const token = getCesiumToken();
-      if (token) {
-        Cesium.Ion.defaultAccessToken = token;
-        setHasIonToken(true);
-      } else {
-        setHasIonToken(false);
+      const userToken = getCesiumToken();
+      if (userToken) {
+        Cesium.Ion.defaultAccessToken = userToken;
       }
+      setHasIonToken(Boolean(Cesium.Ion.defaultAccessToken));
 
       // Base imagery provider: OpenStreetMap
       const osmProvider = new Cesium.UrlTemplateImageryProvider({
@@ -190,33 +186,38 @@ export default function MapViewer() {
       // 1. Configure Terrain
       setLoadingMessage("Configuring terrain & elevation model...");
       try {
-        if (token) {
-          const worldTerrain = await Cesium.createWorldTerrainAsync({
-            requestWaterMask: true,
-            requestVertexNormals: true
-          });
-          viewer.terrainProvider = worldTerrain;
-        } else {
-          viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
-        }
+        const worldTerrain = await Cesium.createWorldTerrainAsync({
+          requestWaterMask: true,
+          requestVertexNormals: true
+        });
+        viewer.terrainProvider = worldTerrain;
       } catch (err) {
-        console.warn("World terrain not accessible, falling back to ellipsoid:", err);
+        console.warn("World terrain fallback to ellipsoid:", err);
         viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // 2. Add Cesium OSM 3D Buildings (Asset 96188) if Ion token available
-      setLoadingMessage("Loading Bengaluru 3D Buildings & Landmarks...");
-      if (token) {
-        try {
-          const osmBuildings = await Cesium.createOsmBuildingsAsync();
-          viewer.scene.primitives.add(osmBuildings);
-          osmBuildingsRef.current = osmBuildings;
-        } catch (err) {
-          console.warn("Cesium OSM Buildings load failed:", err);
-        }
+      // 2. Add Cesium OSM 3D Buildings - Maps EVERY single building in Bengaluru to 3D!
+      setLoadingMessage("Mapping every building in Bengaluru to 3D...");
+      try {
+        const osmBuildings = await Cesium.createOsmBuildingsAsync();
+        // Style buildings with clean Google Earth / GIS tones
+        osmBuildings.style = new Cesium.Cesium3DTileStyle({
+          color: {
+            conditions: [
+              ["${feature['cesium#estimatedHeight']} > 50", "color('#f4f4f5')"],
+              ["${feature['cesium#estimatedHeight']} > 25", "color('#e4e4e7')"],
+              ["${feature['building']} === 'commercial' || ${feature['building']} === 'office'", "color('#e4e4e7')"],
+              ["true", "color('#d4d4d8')"]
+            ]
+          }
+        });
+        viewer.scene.primitives.add(osmBuildings);
+        osmBuildingsRef.current = osmBuildings;
+      } catch (err) {
+        console.warn("Cesium OSM Buildings load failed:", err);
       }
 
-      // 3. Add Procedural Extruded 3D Landmark Models for Bengaluru (Vidhana Soudha, High Court, UB City, etc.)
+      // 3. Add Extruded 3D Landmark Structures clamped to ground
       const customBuildingsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
       BENGALURU_3D_LANDMARKS.forEach((item) => {
         const hierarchy = Cesium.Cartesian3.fromDegreesArray(
@@ -231,7 +232,8 @@ export default function MapViewer() {
           </div>`,
           polygon: {
             hierarchy: hierarchy,
-            height: item.height,
+            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+            extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
             extrudedHeight: item.extrudedHeight,
             material: new Cesium.Color(
               item.color[0],
@@ -240,7 +242,7 @@ export default function MapViewer() {
               item.color[3]
             ),
             outline: true,
-            outlineColor: Cesium.Color.BLACK.withAlpha(0.5)
+            outlineColor: Cesium.Color.BLACK.withAlpha(0.6)
           }
         });
       });
@@ -315,12 +317,12 @@ export default function MapViewer() {
         }
       });
 
-      // Fly to initial camera target: Central Bengaluru (Vidhana Soudha area)
+      // Fly to initial camera target: Central Bengaluru (Vidhana Soudha / CBD area)
       viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(77.5946, 12.9716, 2600),
+        destination: Cesium.Cartesian3.fromDegrees(77.5907, 12.9720, 1600),
         orientation: {
-          heading: Cesium.Math.toRadians(15.0),
-          pitch: Cesium.Math.toRadians(-35.0),
+          heading: Cesium.Math.toRadians(35.0),
+          pitch: Cesium.Math.toRadians(-28.0),
           roll: 0.0
         },
         duration: 2.0,
@@ -370,23 +372,20 @@ export default function MapViewer() {
       }
     } else if (layerKey === "terrain") {
       if (nextState) {
-        const token = getCesiumToken();
-        if (token) {
-          try {
-            const worldTerrain = await Cesium.createWorldTerrainAsync({
-              requestWaterMask: true,
-              requestVertexNormals: true
-            });
-            viewer.terrainProvider = worldTerrain;
-          } catch {
-            viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
-          }
+        try {
+          const worldTerrain = await Cesium.createWorldTerrainAsync({
+            requestWaterMask: true,
+            requestVertexNormals: true
+          });
+          viewer.terrainProvider = worldTerrain;
+        } catch {
+          viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
         }
       } else {
         viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
       }
     }
-  }, [layers, getCesiumToken]);
+  }, [layers]);
 
   // Camera Fly-To function
   const flyToLocation = useCallback((
