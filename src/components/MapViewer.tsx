@@ -1945,25 +1945,25 @@ export default function MapViewer() {
       {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
       {isDrawingPlot && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-zinc-900/95 border border-emerald-500/60 rounded-xl px-5 py-3 shadow-2xl backdrop-blur-md flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-200">
-          <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center shrink-0">
             <PenTool className="w-4 h-4 text-emerald-400 animate-pulse" />
           </div>
           <div>
-            <div className="font-semibold text-zinc-100 text-xs flex items-center gap-2">
-              <span>Land Parcel Drawing Mode</span>
-              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-mono">
-                Point {plotCorners.length + 1} / 4
+            <div className="font-bold text-zinc-100 text-xs flex items-center gap-2">
+              <span>Outlining Your Plot</span>
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">
+                Step {plotCorners.length + 1} of 4
               </span>
             </div>
-            <p className="text-[11px] text-zinc-400">
-              Click {["Corner A (Front-Left)", "Corner B (Front-Right)", "Corner C (Rear-Right)", "Corner D (Rear-Left)"][plotCorners.length]} on the 3D map...
+            <p className="text-[11px] text-zinc-300 mt-0.5">
+              Click the {["1st (Front-Left)", "2nd (Front-Right)", "3rd (Rear-Right)", "4th (Rear-Left)"][plotCorners.length]} corner on the 3D map
             </p>
           </div>
-          <div className="flex items-center gap-2 pl-2 border-l border-zinc-700">
+          <div className="flex items-center gap-2 pl-3 border-l border-zinc-700">
             {plotCorners.length > 0 && (
               <button
                 onClick={handleUndoPlotCorner}
-                className="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-600 flex items-center gap-1 transition"
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-600 flex items-center gap-1 transition"
               >
                 <RotateCcw className="w-3 h-3" />
                 Undo
@@ -1971,7 +1971,7 @@ export default function MapViewer() {
             )}
             <button
               onClick={handleToggleDrawPlot}
-              className="px-2.5 py-1.5 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 text-xs font-medium border border-red-500/40 transition"
+              className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white text-xs font-medium border border-zinc-700 transition"
             >
               Cancel
             </button>
