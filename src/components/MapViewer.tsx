@@ -200,6 +200,7 @@ export default function MapViewer() {
   // Data source & primitive references for layers
   const osmBuildingsRef = useRef<any>(null);
   const metroDataSourceRef = useRef<any>(null);
+  const overtureMetroDataSourceRef = useRef<any>(null);
   const flyoversDataSourceRef = useRef<any>(null);
   const roadsDataSourceRef = useRef<any>(null);
   const parksDataSourceRef = useRef<any>(null);
@@ -515,6 +516,30 @@ export default function MapViewer() {
       });
       await viewer.dataSources.add(metroDS);
       metroDataSourceRef.current = metroDS;
+
+      // 3b. Load Overture Maps Subway Railway Segments
+      try {
+        const overtureMetroDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_metro.geojson", {
+          clampToGround: true
+        });
+        overtureMetroDS.entities.values.forEach((entity: any) => {
+          if (entity.polyline) {
+            entity.polyline.clampToGround = true;
+            entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+            const name = (entity.name || "").toLowerCase();
+            let col = "#a855f7";
+            if (name.includes("yellow") || name.includes("bommasandra")) col = "#eab308";
+            else if (name.includes("reach 4") || name.includes("green")) col = "#22c55e";
+            else if (name.includes("blue") || name.includes("silkboard")) col = "#0284c7";
+            entity.polyline.material = Cesium.Color.fromCssColorString(col).brighten(0.35, new Cesium.Color());
+            entity.polyline.width = 4.0;
+          }
+        });
+        await viewer.dataSources.add(overtureMetroDS);
+        overtureMetroDataSourceRef.current = overtureMetroDS;
+      } catch (err) {
+        console.warn("Failed to load Overture metro segments:", err);
+      }
 
       // 4. Add 3D Elevated Flyovers, Expressways & Interchanges
       setLoadingMessage("Erecting 3D elevated flyovers & expressways with support pillars...");
@@ -884,6 +909,7 @@ export default function MapViewer() {
       if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = nextState;
     } else if (layerKey === "metro") {
       if (metroDataSourceRef.current) metroDataSourceRef.current.show = nextState;
+      if (overtureMetroDataSourceRef.current) overtureMetroDataSourceRef.current.show = nextState;
     } else if (layerKey === "flyovers") {
       if (flyoversDataSourceRef.current) flyoversDataSourceRef.current.show = nextState;
     } else if (layerKey === "parks") {
