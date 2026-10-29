@@ -122,7 +122,7 @@ export default function DigitalTwinInspector({
 
       {/* Actions */}
       <button
-        onClick={() => onFocus(data.lat, data.lon, 600)}
+        onClick={() => onFocus(data.lat, data.lon, Math.max(500, (data.height || 25) * 4))}
         className="w-full flex items-center justify-center gap-1.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-[#3f3f46] text-xs font-medium text-zinc-100 rounded transition"
       >
         <Navigation className="w-3.5 h-3.5 text-sky-400" />

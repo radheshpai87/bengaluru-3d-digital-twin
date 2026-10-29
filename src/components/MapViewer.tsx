@@ -1122,41 +1122,62 @@ export default function MapViewer() {
     }
   }, [layers]);
 
-  // Camera Fly-To function
+  // Camera Fly-To function (frames target safely above ground without clipping terrain)
   const flyToLocation = useCallback((
     lat: number,
     lon: number,
-    height = 1500,
-    pitch = -35,
+    rangeOrHeight = 1200,
+    pitch = -30,
     heading = 0
   ) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
 
+    // Determine terrain elevation at target coordinates
+    let groundElevation = 920;
+    try {
+      const carto = Cesium.Cartographic.fromDegrees(lon, lat);
+      const h = viewer.scene.globe.getHeight(carto);
+      if (typeof h === "number" && !isNaN(h) && h > 0) {
+        groundElevation = h;
+      }
+    } catch {
+      groundElevation = 920;
+    }
+
+    // Drop location pin clamped to terrain
     if (pinDataSourceRef.current) {
       pinDataSourceRef.current.entities.removeAll();
       pinDataSourceRef.current.entities.add({
-        position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, groundElevation),
         point: {
           pixelSize: 10,
           color: Cesium.Color.fromCssColorString("#ef4444"),
           outlineColor: Cesium.Color.WHITE,
           outlineWidth: 2,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         }
       });
     }
 
-    viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(lon, lat, height),
-      orientation: {
-        heading: Cesium.Math.toRadians(heading),
-        pitch: Cesium.Math.toRadians(pitch),
-        roll: 0.0
-      },
-      duration: 1.8
-    });
+    // Ensure viewing range is at least 400m so camera is safely in the air above terrain
+    const safeRange = Math.max(rangeOrHeight, 400);
+    const safePitch = Math.min(pitch, -18); // ensure negative pitch looking downward from sky
+    const targetCenter = Cesium.Cartesian3.fromDegrees(lon, lat, groundElevation + 12);
+
+    viewer.camera.flyToBoundingSphere(
+      new Cesium.BoundingSphere(targetCenter, 20),
+      {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(heading),
+          Cesium.Math.toRadians(safePitch),
+          safeRange
+        ),
+        duration: 1.8
+      }
+    );
   }, []);
 
   // Quick camera focus on specific infrastructure layer
