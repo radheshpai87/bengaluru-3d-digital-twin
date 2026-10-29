@@ -26,6 +26,7 @@ import { create3DTreePrimitives, generateBengaluruUrbanTrees } from "@/utils/urb
 import UrbanExportStudio from "@/components/UrbanExportStudio";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
+import ArchiMapStudioOverlay from "@/components/ArchiMapStudioOverlay";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -370,6 +371,7 @@ export default function MapViewer() {
   const [showUrbanStudio, setShowUrbanStudio] = useState(false);
   const [showArchiMap, setShowArchiMap] = useState(false);
   const [showArchiInspector, setShowArchiInspector] = useState(false);
+  const [studioMode, setStudioMode] = useState<boolean>(true);
   const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
@@ -573,6 +575,34 @@ export default function MapViewer() {
       });
     }
   }, [builderFocusMode, focusRadiusM, siteCoordinates]);
+
+  // archiMap Studio Camera Pitch Switcher (2D top-down vs 3D axonometric)
+  const handleSetCameraPitch = useCallback((pitchDeg: number) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+    const camera = viewer.camera;
+    viewer.camera.flyTo({
+      destination: camera.position,
+      orientation: {
+        heading: camera.heading,
+        pitch: Cesium.Math.toRadians(pitchDeg),
+        roll: 0
+      },
+      duration: 1.0
+    });
+  }, []);
+
+  // archiMap Solar Clock Synchronizer
+  const handleSetSolarHour = useCallback((hour: number) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+    const date = new Date();
+    date.setHours(hour);
+    date.setMinutes(10);
+    viewer.clock.currentTime = Cesium.JulianDate.fromDate(date);
+  }, []);
 
   // Switch between Cesium OSM 3D Buildings and Google Photorealistic 3D Tiles
   const handleSwitchMeshSource = useCallback(async (source: Mesh3DSource) => {
@@ -2027,14 +2057,50 @@ export default function MapViewer() {
       {/* Main Cesium container */}
       <div ref={containerRef} className="w-full h-full" id="cesiumContainer" />
 
-      {/* Floating Top Bar (Search + UrbanExport Telemetry & Quick Mode Toggles) */}
-      <div className="absolute top-4 left-4 sm:left-[350px] right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="flex items-center gap-2 pointer-events-auto">
-          <SearchBar onSelectLocation={flyToLocation} />
-        </div>
+      {/* 1:1 archiMap Studio Full-Screen Layout Mode */}
+      {studioMode ? (
+        <ArchiMapStudioOverlay
+          currentLat={siteCoordinates.lat}
+          currentLon={siteCoordinates.lon}
+          focusRadiusM={focusRadiusM}
+          onSetFocusRadiusM={(radiusM) => {
+            setFocusRadiusM(radiusM);
+            handleToggleBuilderFocus(true, radiusM);
+          }}
+          onFlyToLocation={(lat, lon, height, pitch, heading) => {
+            setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
+            flyToLocation(lat, lon, height || 750, pitch || -35, heading || 10);
+          }}
+          onOpen3DModeling={() => setShowUrbanStudio(true)}
+          onOpenArchiInspector={() => setShowArchiInspector(true)}
+          onOpenSolarClimate={() => setShowArchiMap(true)}
+          onCloseStudio={() => setStudioMode(false)}
+          onToggleLayer={handleToggleLayer}
+          layers={layers}
+          onSetCameraPitch={handleSetCameraPitch}
+          onSetSolarHour={handleSetSolarHour}
+        />
+      ) : (
+        <>
+          {/* Floating Top Bar (Search + UrbanExport Telemetry & Quick Mode Toggles) */}
+          <div className="absolute top-4 left-4 sm:left-[350px] right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <SearchBar onSelectLocation={flyToLocation} />
+            </div>
 
-        {/* Urban:Export Live Status Ribbon (matching uploaded reference) */}
-        <div className="hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-[#18181b]/90 backdrop-blur border border-[#2d2d33] text-zinc-300 text-xs shadow-xl pointer-events-auto">
+            {/* Urban:Export Live Status Ribbon (matching uploaded reference) */}
+            <div className="hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-[#18181b]/90 backdrop-blur border border-[#2d2d33] text-zinc-300 text-xs shadow-xl pointer-events-auto">
+              {/* archiMap Studio Switcher */}
+              <button
+                onClick={() => setStudioMode(true)}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs transition shadow-lg cursor-pointer"
+                title="Switch to 1:1 archiMap Studio View"
+              >
+                <span>📐</span>
+                <span>archiMap Studio</span>
+              </button>
+
+              <div className="h-3.5 w-px bg-zinc-700" />
           <div className="flex items-center gap-1.5 font-medium text-white">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span>60 FPS Turbo Engine</span>
@@ -2235,6 +2301,8 @@ export default function MapViewer() {
         onOpenArchiMap={() => setShowArchiMap(true)}
         onOpenArchiInspector={() => setShowArchiInspector(true)}
       />
+        </>
+      )}
 
       {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
       {isDrawingPlot && (

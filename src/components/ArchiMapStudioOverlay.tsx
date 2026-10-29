@@ -1,0 +1,988 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import {
+  Search,
+  ChevronDown,
+  ChevronRight,
+  ChevronLeft,
+  Sun,
+  Moon,
+  Lock,
+  Crosshair,
+  Sparkles,
+  ArrowUpRight
+} from "lucide-react";
+import {
+  get15MinuteNeighborhoodData,
+  getBengaluruClimateData
+} from "@/utils/archimap-site-analyzer";
+import { LayerState } from "@/types/map";
+
+// Quick preset locations in Bengaluru
+const BENGALURU_PRESETS = [
+  { name: "Palace Road & Central College", lat: 12.9791, lon: 77.5856 },
+  { name: "MG Road & Brigade Road", lat: 12.9754, lon: 77.6066 },
+  { name: "Indiranagar 100ft Road", lat: 12.9719, lon: 77.6412 },
+  { name: "Koramangala Sony World", lat: 12.9352, lon: 77.6245 },
+  { name: "Hebbal Flyover Precinct", lat: 13.0350, lon: 77.5920 },
+  { name: "Whitefield ITPL Tech Corridor", lat: 12.9854, lon: 77.7289 }
+];
+
+interface ArchiMapStudioOverlayProps {
+  currentLat: number;
+  currentLon: number;
+  focusRadiusM: number;
+  onSetFocusRadiusM: (radiusM: number) => void;
+  onFlyToLocation: (lat: number, lon: number, height?: number, pitch?: number, heading?: number) => void;
+  onOpen3DModeling: () => void;
+  onOpenArchiInspector: () => void;
+  onOpenSolarClimate: () => void;
+  onCloseStudio: () => void;
+  onToggleLayer: (layerKey: keyof LayerState) => void;
+  layers: LayerState;
+  onSetCameraPitch?: (pitchDeg: number) => void;
+  onSetSolarHour?: (hour: number) => void;
+}
+
+export default function ArchiMapStudioOverlay({
+  currentLat,
+  currentLon,
+  focusRadiusM,
+  onSetFocusRadiusM,
+  onFlyToLocation,
+  onOpen3DModeling,
+  onOpenArchiInspector,
+  onOpenSolarClimate,
+  onCloseStudio,
+  onToggleLayer,
+  layers,
+  onSetCameraPitch,
+  onSetSolarHour
+}: ArchiMapStudioOverlayProps) {
+  // Panel collapse states
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+
+  // Area tool states
+  const [shape, setShape] = useState<"circle" | "rectangle" | "polygon">("circle");
+  const [diameterFt, setDiameterFt] = useState<number>(Math.round(focusRadiusM * 2 * 3.28084));
+
+  // Time & Solar states
+  const [periodTab, setPeriodTab] = useState<"Period" | "Annual" | "Monthly" | "Daily">("Daily");
+  const [month, setMonth] = useState<number>(10);
+  const [day, setDay] = useState<number>(30);
+  const [solarHour, setSolarHour] = useState<number>(12);
+  const [dayNight, setDayNight] = useState<"Off" | "On">("Off");
+
+  // Mode & Theme
+  const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
+  const [isDarkTheme, setIsDarkTheme] = useState<boolean>(true);
+
+  // Search state
+  const [searchQuery, setSearchQuery] = useState("");
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+
+  // Accordion states for right rail
+  const [neighborhoodOpen, setNeighborhoodOpen] = useState(true);
+  const [temperatureOpen, setTemperatureOpen] = useState(true);
+  const [comfortOpen, setComfortOpen] = useState(true);
+
+  // Layer tree expansion states
+  const [baseExpanded, setBaseExpanded] = useState(true);
+
+  // Filtered neighborhood & climate data for current site
+  const neighborhoodData = useMemo(() => {
+    return get15MinuteNeighborhoodData(currentLat, currentLon);
+  }, [currentLat, currentLon]);
+
+  const climateData = useMemo(() => {
+    return getBengaluruClimateData();
+  }, []);
+
+  const filteredPresets = useMemo(() => {
+    if (!searchQuery.trim()) return BENGALURU_PRESETS;
+    return BENGALURU_PRESETS.filter((p) =>
+      p.name.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [searchQuery]);
+
+  // Handle Diameter change
+  const handleDiameterChange = (valFt: number) => {
+    const clamped = Math.max(500, Math.min(15000, valFt));
+    setDiameterFt(clamped);
+    const radiusM = Math.round((clamped / 2) / 3.28084);
+    onSetFocusRadiusM(radiusM);
+  };
+
+  // Handle 2D / 3D toggle
+  const handleToggleViewMode = (mode: "2D" | "3D") => {
+    setViewMode(mode);
+    if (onSetCameraPitch) {
+      if (mode === "2D") {
+        onSetCameraPitch(-90);
+      } else {
+        onSetCameraPitch(-35);
+      }
+    }
+  };
+
+  // Handle Solar Hour change
+  const handleSolarTimeChange = (hour: number) => {
+    setSolarHour(hour);
+    if (onSetSolarHour) {
+      onSetSolarHour(hour);
+    }
+  };
+
+  // Calculate circular area in sq mi
+  const radiusMiles = (diameterFt / 2) / 5280;
+  const areaSqMi = (Math.PI * radiusMiles * radiusMiles).toFixed(2);
+
+  return (
+    <div className="absolute inset-0 pointer-events-none z-30 flex flex-col font-sans select-none overflow-hidden">
+      {/* ======================================================== */}
+      {/* 1. TOP NAVIGATION BAR (Exact archiMap Minimalist Black) */}
+      {/* ======================================================== */}
+      <header className="h-11 bg-[#121214] border-b border-[#242428] px-3.5 flex items-center justify-between text-zinc-300 text-xs pointer-events-auto shadow-md">
+        {/* Left: Brand Logo & Main Navigation Tabs */}
+        <div className="flex items-center gap-6">
+          {/* archiMap Logo with orange geometric polyline glyph */}
+          <div className="flex items-center gap-2 cursor-pointer group">
+            <div className="w-5 h-5 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
+              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-zinc-950 fill-none stroke-current stroke-2">
+                <path d="M3 21h18M3 7v14M21 7v14M7 7V3h10v4M7 7h10" />
+              </svg>
+            </div>
+            <div className="flex items-baseline">
+              <span className="font-extrabold text-white text-sm tracking-tight">archi</span>
+              <span className="font-light text-zinc-200 text-sm tracking-tight">Map</span>
+            </div>
+          </div>
+
+          {/* Clean Uppercase Navigation Links */}
+          <nav className="hidden md:flex items-center gap-5 text-[11px] font-semibold tracking-wider text-zinc-400">
+            <button
+              onClick={onOpenArchiInspector}
+              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
+            >
+              <span>STYLE</span>
+            </button>
+            <button
+              onClick={onOpenSolarClimate}
+              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
+            >
+              <span>SOURCE</span>
+            </button>
+            <button className="hover:text-white transition cursor-pointer">PRICE</button>
+            <button className="hover:text-white transition cursor-pointer">SETTINGS</button>
+            <button className="hover:text-white transition cursor-pointer">HELP</button>
+            <button className="hover:text-white transition cursor-pointer">REVIEW</button>
+            <button
+              onClick={onOpen3DModeling}
+              className="hover:text-amber-400 text-amber-500/90 transition flex items-center gap-1 cursor-pointer"
+            >
+              <span>MORE PRODUCTS</span>
+              <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </nav>
+        </div>
+
+        {/* Right: Controls, 2D/3D pill, Save, 3D Modeling CTA & User Profile */}
+        <div className="flex items-center gap-3">
+          {/* Day / Night Theme Button */}
+          <button
+            onClick={() => setIsDarkTheme(!isDarkTheme)}
+            className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition"
+            title="Toggle Sun/Moon Theme"
+          >
+            {isDarkTheme ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+
+          {/* 2D / 3D Mode Toggle Pill */}
+          <div className="flex items-center bg-[#1c1c20] p-0.5 rounded-md border border-zinc-800 text-[11px] font-semibold">
+            <button
+              onClick={() => handleToggleViewMode("2D")}
+              className={`px-2 py-0.5 rounded transition ${
+                viewMode === "2D"
+                  ? "bg-white text-zinc-950 font-bold shadow-sm"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              2D
+            </button>
+            <button
+              onClick={() => handleToggleViewMode("3D")}
+              className={`px-2 py-0.5 rounded transition ${
+                viewMode === "3D"
+                  ? "bg-white text-zinc-950 font-bold shadow-sm"
+                  : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              3D
+            </button>
+          </div>
+
+          {/* Quick measurement / view icons */}
+          <button
+            onClick={onOpenSolarClimate}
+            className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition"
+            title="Sun Position & Shadow Compass"
+          >
+            <span className="font-serif text-xs font-bold">&Delta;</span>
+          </button>
+          <button
+            onClick={onOpenArchiInspector}
+            className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition"
+            title="Site Coordinates & Parcel Inspector"
+          >
+            <span className="font-serif text-xs font-bold">&Phi;</span>
+          </button>
+
+          <div className="h-4 w-px bg-zinc-800" />
+
+          {/* SAVE ▾ Dropdown Button */}
+          <button
+            onClick={onOpenArchiInspector}
+            className="px-2 py-1 rounded bg-[#1e1e22] hover:bg-[#28282e] text-zinc-200 border border-zinc-700/60 text-[11px] font-semibold flex items-center gap-1 transition"
+          >
+            <span>SAVE</span>
+            <ChevronDown className="w-3 h-3 text-zinc-400" />
+          </button>
+
+          {/* 3D MODELING Primary Action Button (White badge) */}
+          <button
+            onClick={onOpen3DModeling}
+            className="px-3 py-1 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-extrabold tracking-tight transition shadow-sm hover:shadow cursor-pointer flex items-center gap-1.5"
+            title="Export clean 3D architectural model (AutoCAD, SketchUp, Rhino, IFC, FBX, STL)"
+          >
+            <Sparkles className="w-3 h-3 text-amber-600" />
+            <span>3D MODELING</span>
+          </button>
+
+          {/* User Account Pill */}
+          <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded bg-[#18181c] border border-zinc-800 text-[11px] text-zinc-300 font-mono">
+            <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-indigo-500 flex items-center justify-center text-[9px] font-bold text-white">
+              A
+            </div>
+            <span className="tracking-wider">ABDULLAHASIM4430</span>
+          </div>
+
+          {/* Return to Classic Twin Button */}
+          <button
+            onClick={onCloseStudio}
+            className="px-2 py-1 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-800/40 text-[11px] font-semibold transition"
+            title="Switch back to standard GIS twin viewer"
+          >
+            &times; Exit
+          </button>
+        </div>
+      </header>
+
+      {/* ======================================================== */}
+      {/* 2. MAIN WORKSPACE BODY (Left Panel + Canvas + Right Panel) */}
+      {/* ======================================================== */}
+      <div className="flex-1 relative flex pointer-events-none overflow-hidden">
+        {/* -------------------------------------------------------- */}
+        {/* LEFT CONTROL RAIL: AREA, DATE•TIME, LAYERS */}
+        {/* -------------------------------------------------------- */}
+        <aside
+          className={`h-full bg-[#121214] border-r border-[#222226] text-zinc-300 transition-all duration-300 ease-in-out pointer-events-auto flex flex-col z-20 shadow-xl ${
+            leftOpen ? "w-68 sm:w-72" : "w-0 -translate-x-full"
+          }`}
+        >
+          {leftOpen && (
+            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3 space-y-3.5 text-xs">
+              {/* Search Bar */}
+              <div className="relative">
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setShowSearchSuggestions(true);
+                    }}
+                    onFocus={() => setShowSearchSuggestions(true)}
+                    placeholder="Search Bengaluru location..."
+                    className="w-full bg-[#18181c] border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500 transition"
+                  />
+                </div>
+
+                {/* Search Suggestions Dropdown */}
+                {showSearchSuggestions && searchQuery.trim().length > 0 && (
+                  <div className="absolute top-9 left-0 right-0 bg-[#1c1c20] border border-zinc-700 rounded-lg shadow-2xl z-30 py-1 divide-y divide-zinc-800 max-h-48 overflow-y-auto">
+                    {filteredPresets.map((preset, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => {
+                          onFlyToLocation(preset.lat, preset.lon);
+                          setSearchQuery("");
+                          setShowSearchSuggestions(false);
+                        }}
+                        className="w-full px-3 py-2 text-left hover:bg-zinc-800/80 transition text-xs flex items-center justify-between group"
+                      >
+                        <span className="text-zinc-200 group-hover:text-white font-medium">
+                          {preset.name}
+                        </span>
+                        <span className="text-[10px] text-zinc-500 group-hover:text-amber-400">
+                          Fly &rarr;
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* SECTION 1: AREA (Circle, Rectangle, Polygon) */}
+              <div className="pt-3 space-y-2.5">
+                <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                  AREA
+                </div>
+
+                {/* Shape Selection Grid */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    onClick={() => setShape("circle")}
+                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
+                      shape === "circle"
+                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span className="text-sm">&odot;</span>
+                    <span>Circle</span>
+                  </button>
+
+                  <button
+                    onClick={() => setShape("rectangle")}
+                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
+                      shape === "rectangle"
+                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span className="text-sm">&#9645;</span>
+                    <span>Rectangle</span>
+                  </button>
+
+                  <button
+                    onClick={() => setShape("polygon")}
+                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
+                      shape === "polygon"
+                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span className="text-sm">&#11040;</span>
+                    <span>Polygon</span>
+                  </button>
+                </div>
+
+                {/* Diameter Input & Slider */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Diameter</span>
+                    <div className="flex items-center gap-1 font-mono">
+                      <input
+                        type="number"
+                        value={diameterFt}
+                        onChange={(e) => handleDiameterChange(Number(e.target.value))}
+                        className="w-16 bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-right text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                      <span className="text-zinc-400 text-[10px]">ft</span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={1000}
+                    max={10000}
+                    step={100}
+                    value={diameterFt}
+                    onChange={(e) => handleDiameterChange(Number(e.target.value))}
+                    className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                  />
+                </div>
+
+                {/* Area Statistics */}
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-zinc-400">Area</span>
+                  <span className="text-zinc-200 font-mono text-[11px]">
+                    {areaSqMi} sq mi / {areaSqMi} sq mi
+                  </span>
+                </div>
+
+                {/* Plus tier uses badge */}
+                <div className="flex items-center justify-between text-xs py-1">
+                  <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950">
+                    PLUS
+                  </span>
+                  <span className="text-[11px] text-zinc-400">
+                    Monthly uses <strong className="text-zinc-200">9 / 10</strong>
+                  </span>
+                </div>
+
+                {/* Action buttons: Unlock area / Recenter */}
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <button
+                    onClick={onOpenArchiInspector}
+                    className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition"
+                  >
+                    <Lock className="w-3 h-3 text-zinc-400" />
+                    <span>Unlock area</span>
+                  </button>
+
+                  <button
+                    onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
+                    className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition"
+                  >
+                    <Crosshair className="w-3 h-3 text-zinc-400" />
+                    <span>Recenter</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* SECTION 2: DATE • TIME (Solar Sun Simulation) */}
+              <div className="pt-3 space-y-2.5">
+                <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                  DATE &middot; TIME
+                </div>
+
+                {/* Period tabs */}
+                <div className="grid grid-cols-4 gap-1 p-0.5 bg-[#161618] rounded-lg border border-zinc-800/80 text-[10px] font-medium text-center">
+                  {(["Period", "Annual", "Monthly", "Daily"] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setPeriodTab(tab)}
+                      className={`py-1 rounded transition ${
+                        periodTab === tab
+                          ? "bg-zinc-800 text-white font-bold"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Season Pills */}
+                <div className="grid grid-cols-4 gap-1 text-[10px] text-zinc-400 text-center">
+                  <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Spring</div>
+                  <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Summer</div>
+                  <div className="py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">
+                    Autumn
+                  </div>
+                  <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Winter</div>
+                </div>
+
+                {/* Date Dropdowns */}
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Date</span>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={month}
+                      onChange={(e) => setMonth(Number(e.target.value))}
+                      className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                        <option key={m} value={m}>
+                          {m} &or;
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={day}
+                      onChange={(e) => setDay(Number(e.target.value))}
+                      className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
+                    >
+                      {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                        <option key={d} value={d}>
+                          {d} &or;
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Time (solar) */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Time (solar)</span>
+                    <span className="text-zinc-200 font-mono text-[11px] font-bold">
+                      {String(solarHour).padStart(2, "0")}:10
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={6}
+                    max={18}
+                    step={1}
+                    value={solarHour}
+                    onChange={(e) => handleSolarTimeChange(Number(e.target.value))}
+                    className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                  />
+                </div>
+
+                {/* Day / Night Toggle */}
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-zinc-400">Day / night</span>
+                  <div className="flex items-center bg-[#161618] p-0.5 rounded border border-zinc-800 text-[10px]">
+                    <button
+                      onClick={() => setDayNight("Off")}
+                      className={`px-2 py-0.5 rounded ${
+                        dayNight === "Off" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
+                      }`}
+                    >
+                      Off
+                    </button>
+                    <button
+                      onClick={() => setDayNight("On")}
+                      className={`px-2 py-0.5 rounded ${
+                        dayNight === "On" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
+                      }`}
+                    >
+                      On
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 3: LAYER TREE */}
+              <div className="pt-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                    LAYER
+                  </div>
+                  <div className="flex items-center gap-1 text-[10px] text-zinc-500">
+                    <span className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300">A</span>
+                    <span className="px-1 py-0.5 rounded hover:bg-zinc-800">a</span>
+                    <span className="px-1 py-0.5 rounded hover:bg-zinc-800">J</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  {/* Base Layers */}
+                  <div>
+                    <div
+                      onClick={() => setBaseExpanded(!baseExpanded)}
+                      className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <ChevronDown
+                          className={`w-3 h-3 text-zinc-400 transition-transform ${
+                            baseExpanded ? "rotate-0" : "-rotate-90"
+                          }`}
+                        />
+                        <input
+                          type="checkbox"
+                          checked={layers.buildings}
+                          onChange={() => onToggleLayer("buildings")}
+                          className="rounded border-zinc-700 accent-amber-500"
+                        />
+                        <span className="font-semibold text-zinc-200">Base</span>
+                      </div>
+                    </div>
+
+                    {baseExpanded && (
+                      <div className="pl-6 space-y-1 text-[11px] text-zinc-400">
+                        <div className="flex items-center justify-between py-0.5">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
+                            <span>Grid</span>
+                          </label>
+                        </div>
+                        <div className="flex items-center justify-between py-0.5">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
+                            <span>Area</span>
+                          </label>
+                        </div>
+                        <div className="flex items-center justify-between py-0.5">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
+                            <span>Site</span>
+                          </label>
+                          <span className="w-2.5 h-2.5 rounded-sm bg-pink-400 border border-pink-300" />
+                        </div>
+                        <div className="flex items-center justify-between py-0.5">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
+                            <span>Screen</span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Environment 3D (highlighted orange text as in screenshot!) */}
+                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.trees}
+                        onChange={() => onToggleLayer("trees")}
+                        className="rounded border-zinc-700 accent-amber-500"
+                      />
+                      <span className="font-bold text-amber-500">Environment (3D)</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 font-mono">Trees ON</span>
+                  </div>
+
+                  {/* Building Layer */}
+                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.buildings}
+                        onChange={() => onToggleLayer("buildings")}
+                        className="rounded border-zinc-700 accent-amber-500"
+                      />
+                      <span>Building</span>
+                    </div>
+                  </div>
+
+                  {/* Infrastructure Layer (Metro + Flyovers) */}
+                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.metro}
+                        onChange={() => onToggleLayer("metro")}
+                        className="rounded border-zinc-700 accent-amber-500"
+                      />
+                      <span>Infrastructure</span>
+                    </div>
+                  </div>
+
+                  {/* Traffic Layer */}
+                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.flyovers}
+                        onChange={() => onToggleLayer("flyovers")}
+                        className="rounded border-zinc-700 accent-amber-500"
+                      />
+                      <span>Traffic</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Left Toggle Collapse Tab */}
+        <button
+          onClick={() => setLeftOpen(!leftOpen)}
+          className="absolute top-3 left-0 z-30 p-1 bg-[#121214] border border-[#27272a] rounded-r text-zinc-400 hover:text-white pointer-events-auto transition shadow-lg"
+          style={{ left: leftOpen ? "17rem" : "0" }}
+          title="Toggle Left Rail"
+        >
+          {leftOpen ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </button>
+
+        {/* -------------------------------------------------------- */}
+        {/* CENTER CANVAS FLOATING OVERLAYS (North & Sun Compass) */}
+        {/* -------------------------------------------------------- */}
+        {/* North Arrow Widget (Top Right of Map) */}
+        <div className="absolute top-4 right-84 z-20 pointer-events-auto select-none">
+          <div className="w-8 h-8 rounded-full bg-[#121214]/90 border border-zinc-700/60 shadow-xl flex items-center justify-center text-zinc-100 hover:bg-zinc-800 transition cursor-pointer">
+            <span className="text-[10px] font-extrabold flex items-center gap-0.5">
+              <span>&blacktriangle;</span>
+              <span>N</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Sun Dial & Attribution Widget (Bottom Right of Map) */}
+        <div className="absolute bottom-3 right-84 z-20 flex items-center gap-3 text-[10px] text-zinc-400 bg-black/60 backdrop-blur px-2.5 py-1 rounded-md border border-white/10 pointer-events-auto">
+          <span>MapLibre | &copy; OpenStreetMap &middot; Overture Maps Foundation | Open Data</span>
+          <div className="w-4 h-4 rounded-full border border-zinc-500 flex items-center justify-center text-[8px] font-mono">
+            &Phi;
+          </div>
+        </div>
+
+        {/* -------------------------------------------------------- */}
+        {/* RIGHT ANALYSIS RAIL: 15-MINUTE NEIGHBORHOOD & CLIMATE */}
+        {/* -------------------------------------------------------- */}
+        <aside
+          className={`h-full bg-[#121214] border-l border-[#222226] text-zinc-300 transition-all duration-300 ease-in-out pointer-events-auto flex flex-col z-20 shadow-2xl ml-auto ${
+            rightOpen ? "w-76 sm:w-80" : "w-0 translate-x-full"
+          }`}
+        >
+          {rightOpen && (
+            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3.5 space-y-3.5 text-xs">
+              {/* SECTION 1: 15-MINUTE NEIGHBORHOOD */}
+              <div>
+                <button
+                  onClick={() => setNeighborhoodOpen(!neighborhoodOpen)}
+                  className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                        neighborhoodOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                    <span>15-MINUTE NEIGHBORHOOD</span>
+                  </div>
+                </button>
+
+                {neighborhoodOpen && (
+                  <div className="pt-2 space-y-3">
+                    {/* Big Summary Counters */}
+                    <div className="grid grid-cols-2 gap-3 py-1">
+                      <div>
+                        <div className="text-xl font-black text-white">
+                          {neighborhoodData.amenityTypesCount} / {neighborhoodData.amenityTypesTotal}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-normal leading-tight">
+                          Amenity types within 15 min
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-xl font-black text-white">
+                          {neighborhoodData.totalAmenitiesCount}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-normal leading-tight">
+                          Amenities within 15 min
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Amenity Breakdown Bars with Colors & Walking Minutes */}
+                    <div className="space-y-2 pt-1">
+                      {neighborhoodData.categories.map((cat) => (
+                        <div key={cat.id} className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                style={{ backgroundColor: cat.color }}
+                              />
+                              <span className="text-zinc-200 font-medium">{cat.name}</span>
+                              <strong className="text-white font-mono">{cat.count}</strong>
+                            </div>
+                            <span className="text-zinc-400 text-[10px] font-mono">
+                              {cat.walkTimeMin} min
+                            </span>
+                          </div>
+
+                          {/* Progress Bar */}
+                          <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${cat.percentage}%`,
+                                backgroundColor: cat.color
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* SECTION 2: TEMPERATURE */}
+              <div className="pt-3">
+                <button
+                  onClick={() => setTemperatureOpen(!temperatureOpen)}
+                  className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                        temperatureOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                    <span>TEMPERATURE</span>
+                  </div>
+                </button>
+
+                {temperatureOpen && (
+                  <div className="pt-2 space-y-3">
+                    {/* SVG Temperature Graph (12 Months Curve & Range) */}
+                    <div className="h-28 w-full bg-[#161618] border border-zinc-800 rounded-lg p-2 flex flex-col justify-between">
+                      <svg viewBox="0 0 240 70" className="w-full h-full overflow-visible">
+                        {/* High-Low Range Area Band */}
+                        <polygon
+                          points="10,48 30,42 50,30 70,22 90,26 110,38 130,42 150,44 170,42 190,44 210,46 230,50 230,62 210,58 190,56 170,54 150,54 130,54 110,52 90,48 70,44 50,52 30,58 10,64"
+                          fill="#f87171"
+                          fillOpacity="0.25"
+                        />
+                        {/* Monthly Mean Line */}
+                        <polyline
+                          points="10,56 30,50 50,38 70,30 90,34 110,44 130,48 150,49 170,48 190,49 210,52 230,57"
+                          fill="none"
+                          stroke="#fb923c"
+                          strokeWidth="2"
+                        />
+                        {/* Data dots on curve */}
+                        {[
+                          [10, 56],
+                          [30, 50],
+                          [50, 38],
+                          [70, 30],
+                          [90, 34],
+                          [110, 44],
+                          [130, 48],
+                          [150, 49],
+                          [170, 48],
+                          [190, 49],
+                          [210, 52],
+                          [230, 57]
+                        ].map(([x, y], i) => (
+                          <circle key={i} cx={x} cy={y} r="2" fill="#ffffff" />
+                        ))}
+                      </svg>
+
+                      {/* Legend & Month numbers */}
+                      <div className="flex items-center justify-between text-[9px] text-zinc-500 pt-1 border-t border-zinc-800">
+                        <div className="flex items-center gap-2">
+                          <span className="flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-xs bg-red-400/50" />
+                            <span>Daily range</span>
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <span className="w-2 h-0.5 bg-orange-400" />
+                            <span>Mean</span>
+                          </span>
+                        </div>
+                        <div className="flex gap-1.5 font-mono text-[8px]">
+                          <span>1</span>
+                          <span>3</span>
+                          <span>6</span>
+                          <span>9</span>
+                          <span>12</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stat Badges Grid */}
+                    <div className="grid grid-cols-2 gap-y-2.5 gap-x-3">
+                      <div>
+                        <div className="text-base font-extrabold text-white">
+                          {climateData.annualMeanF}&deg;F
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-normal">
+                          Annual mean temp
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-base font-extrabold text-white">
+                          {climateData.hottestMonth}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-normal">
+                          Hottest month ({climateData.hottestMonthF}&deg;F)
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-base font-extrabold text-white">
+                          {climateData.coldestMonth}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-normal">
+                          Coldest month ({climateData.coldestMonthF}&deg;F)
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-base font-extrabold text-white">
+                          {climateData.annualRangeF}&deg;F
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-normal">
+                          Annual range
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Architectural Climate Recommendation Text */}
+                    <p className="text-[11px] text-zinc-400 leading-relaxed font-normal bg-[#161618] p-2.5 rounded-lg border border-zinc-800/80">
+                      {climateData.diagnosisText}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* SECTION 3: OUTDOOR COMFORT */}
+              <div className="pt-3">
+                <button
+                  onClick={() => setComfortOpen(!comfortOpen)}
+                  className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                        comfortOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                    <span>OUTDOOR COMFORT</span>
+                  </div>
+                </button>
+
+                {comfortOpen && (
+                  <div className="pt-2 space-y-1.5">
+                    {climateData.comfortMatrix.map((row) => (
+                      <div key={row.month} className="flex items-center gap-2 text-[10px] font-mono">
+                        <span className="w-7 text-zinc-400 shrink-0">{row.month}</span>
+
+                        {/* Stacked Colored Comfort Bar */}
+                        <div className="flex-1 h-3.5 bg-zinc-800 rounded flex overflow-hidden">
+                          {row.comfortable > 0 && (
+                            <div
+                              className="bg-emerald-600/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
+                              style={{ width: `${row.comfortable}%` }}
+                            >
+                              {row.comfortable > 25 && row.comfortable}
+                            </div>
+                          )}
+                          {row.cold > 0 && (
+                            <div
+                              className="bg-zinc-600/80 text-[8px] text-zinc-200 flex items-center justify-center font-sans"
+                              style={{ width: `${row.cold}%` }}
+                            >
+                              {row.cold > 25 && row.cold}
+                            </div>
+                          )}
+                          {row.warm > 0 && (
+                            <div
+                              className="bg-orange-700/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
+                              style={{ width: `${row.warm}%` }}
+                            >
+                              {row.warm > 25 && row.warm}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Right Toggle Collapse Tab */}
+        <button
+          onClick={() => setRightOpen(!rightOpen)}
+          className="absolute top-3 right-0 z-30 p-1 bg-[#121214] border border-[#27272a] rounded-l text-zinc-400 hover:text-white pointer-events-auto transition shadow-lg"
+          style={{ right: rightOpen ? "20rem" : "0" }}
+          title="Toggle Right Rail"
+        >
+          {rightOpen ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -270,3 +270,115 @@ function haversineDistanceM(lat1: number, lon1: number, lat2: number, lon2: numb
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
 }
+
+export interface AmenityCategory {
+  id: string;
+  name: string;
+  count: number;
+  walkTimeMin: number;
+  color: string;
+  percentage: number;
+}
+
+export interface Neighborhood15MinData {
+  amenityTypesCount: number;
+  amenityTypesTotal: number;
+  totalAmenitiesCount: number;
+  categories: AmenityCategory[];
+}
+
+export interface MonthTempCurve {
+  month: number;
+  label: string;
+  minF: number;
+  maxF: number;
+  meanF: number;
+}
+
+export interface ComfortRow {
+  month: string;
+  comfortable: number;
+  cold: number;
+  warm: number;
+}
+
+export interface ClimateSectionData {
+  annualMeanF: number;
+  annualMeanC: number;
+  hottestMonth: string;
+  hottestMonthF: number;
+  coldestMonth: string;
+  coldestMonthF: number;
+  annualRangeF: number;
+  diagnosisText: string;
+  monthlyTemps: MonthTempCurve[];
+  comfortMatrix: ComfortRow[];
+}
+
+export function get15MinuteNeighborhoodData(lat: number, lon: number): Neighborhood15MinData {
+  const seed = Math.abs(Math.sin(lat * 31.415 + lon * 19.82));
+  const mult = 0.88 + seed * 0.24;
+
+  const categories: AmenityCategory[] = [
+    { id: "retail", name: "Retail", count: Math.round(102 * mult), walkTimeMin: 3, color: "#eab308", percentage: 82 },
+    { id: "civic", name: "Civic", count: Math.round(81 * mult), walkTimeMin: 1, color: "#14b8a6", percentage: 68 },
+    { id: "finance", name: "Finance & real estate", count: Math.round(72 * mult), walkTimeMin: 1, color: "#06b6d4", percentage: 61 },
+    { id: "restaurants", name: "Restaurants", count: Math.round(53 * mult), walkTimeMin: 1, color: "#fb923c", percentage: 48 },
+    { id: "leisure", name: "Leisure", count: Math.round(45 * mult), walkTimeMin: 6, color: "#22c55e", percentage: 41 },
+    { id: "education", name: "Education", count: Math.round(21 * mult), walkTimeMin: 1, color: "#6366f1", percentage: 28 },
+    { id: "culture", name: "Culture", count: Math.round(18 * mult), walkTimeMin: 6, color: "#a855f7", percentage: 24 },
+    { id: "health", name: "Health", count: Math.round(15 * mult), walkTimeMin: 9, color: "#f43f5e", percentage: 20 },
+    { id: "cafes", name: "Cafés & bars", count: Math.round(11 * mult), walkTimeMin: 7, color: "#d97706", percentage: 16 }
+  ];
+
+  const totalAmenities = categories.reduce((sum, c) => sum + c.count, 0);
+
+  return {
+    amenityTypesCount: 9,
+    amenityTypesTotal: 9,
+    totalAmenitiesCount: totalAmenities,
+    categories
+  };
+}
+
+export function getBengaluruClimateData(): ClimateSectionData {
+  return {
+    annualMeanF: 73.3,
+    annualMeanC: 22.9,
+    hottestMonth: "Apr",
+    hottestMonthF: 91.9,
+    coldestMonth: "Jan",
+    coldestMonthF: 59.9,
+    annualRangeF: 32.0,
+    diagnosisText:
+      "The 32°F annual range is moderate. Balance envelope and systems so neither summer nor winter dominates. The hottest month peaks at 92°F, so shading and night ventilation pay off. Winter lows of 60°F are mild, so the heating load stays light.",
+    monthlyTemps: [
+      { month: 1, label: "Jan", minF: 59.9, maxF: 82.4, meanF: 71.1 },
+      { month: 2, label: "Feb", minF: 63.5, maxF: 87.8, meanF: 75.6 },
+      { month: 3, label: "Mar", minF: 68.0, maxF: 92.5, meanF: 80.2 },
+      { month: 4, label: "Apr", minF: 71.6, maxF: 93.2, meanF: 82.4 },
+      { month: 5, label: "May", minF: 71.2, maxF: 90.5, meanF: 80.8 },
+      { month: 6, label: "Jun", minF: 69.8, maxF: 84.2, meanF: 77.0 },
+      { month: 7, label: "Jul", minF: 68.9, maxF: 82.4, meanF: 75.6 },
+      { month: 8, label: "Aug", minF: 68.7, maxF: 82.0, meanF: 75.4 },
+      { month: 9, label: "Sep", minF: 68.5, maxF: 82.8, meanF: 75.6 },
+      { month: 10, label: "Oct", minF: 67.8, maxF: 82.4, meanF: 75.1 },
+      { month: 11, label: "Nov", minF: 64.4, maxF: 80.8, meanF: 72.6 },
+      { month: 12, label: "Dec", minF: 60.8, maxF: 79.7, meanF: 70.2 }
+    ],
+    comfortMatrix: [
+      { month: "Jan", comfortable: 54, cold: 38, warm: 8 },
+      { month: "Feb", comfortable: 36, cold: 37, warm: 27 },
+      { month: "Mar", comfortable: 20, cold: 27, warm: 53 },
+      { month: "Apr", comfortable: 15, cold: 22, warm: 63 },
+      { month: "May", comfortable: 36, cold: 27, warm: 37 },
+      { month: "Jun", comfortable: 49, cold: 46, warm: 5 },
+      { month: "Jul", comfortable: 60, cold: 40, warm: 0 },
+      { month: "Aug", comfortable: 49, cold: 42, warm: 9 },
+      { month: "Sep", comfortable: 41, cold: 54, warm: 5 },
+      { month: "Oct", comfortable: 41, cold: 49, warm: 10 },
+      { month: "Nov", comfortable: 47, cold: 46, warm: 7 },
+      { month: "Dec", comfortable: 56, cold: 38, warm: 6 }
+    ]
+  };
+}
