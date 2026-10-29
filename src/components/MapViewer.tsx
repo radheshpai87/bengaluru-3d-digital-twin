@@ -166,6 +166,7 @@ function generateSupportPillars(
   radius = 1.35,
   color = "#71717a"
 ) {
+  let accumulatedDist = 0;
   for (let i = 0; i < coordinates.length - 1; i++) {
     const p1 = coordinates[i];
     const p2 = coordinates[i + 1];
@@ -173,15 +174,12 @@ function generateSupportPillars(
     const dx = (p2[0] - p1[0]) * 108000;
     const dy = (p2[1] - p1[1]) * 111000;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    const steps = Math.max(1, Math.floor(dist / spacingMeters));
+    accumulatedDist += dist;
     
-    for (let s = 1; s <= steps; s++) {
-      const t = s / steps;
-      const lon = p1[0] + (p2[0] - p1[0]) * t;
-      const lat = p1[1] + (p2[1] - p1[1]) * t;
-      
+    if (accumulatedDist >= spacingMeters) {
+      accumulatedDist = 0;
       dataSource.entities.add({
-        position: Cesium.Cartesian3.fromDegrees(lon, lat, deckHeight / 2),
+        position: Cesium.Cartesian3.fromDegrees(p2[0], p2[1], deckHeight / 2),
         cylinder: {
           length: deckHeight,
           topRadius: radius,
@@ -446,6 +444,20 @@ export default function MapViewer() {
             material: Cesium.Color.fromCssColorString(line.color),
             heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
             extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+
+        // Median road-level transit track footprint (matching Google Maps alignment)
+        metroDS.entities.add({
+          name: `${line.name} Surface Alignment`,
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArray(
+              coords.flatMap(([lon, lat]) => [lon, lat])
+            ),
+            width: 3.5,
+            material: Cesium.Color.fromCssColorString(line.color),
+            clampToGround: true,
+            classificationType: Cesium.ClassificationType.TERRAIN
           }
         });
 

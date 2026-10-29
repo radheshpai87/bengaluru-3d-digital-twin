@@ -220,7 +220,7 @@ export default function Sidebar({
                       <div className="min-w-0 flex-1 overflow-hidden">
                         <div className="font-medium text-zinc-200 truncate">3D Namma Metro Lines</div>
                         <div className="text-[10px] text-zinc-400 truncate">
-                          Elevated viaducts, pillars & stations
+                          Surveyed alignments • 4 lines & 69 stations
                         </div>
                       </div>
                     </div>
@@ -287,7 +287,7 @@ export default function Sidebar({
                       <Route className="w-4 h-4 text-amber-500 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
                         <div className="font-medium text-zinc-200 truncate">Roads & Arterials</div>
-                        <div className="text-[10px] text-zinc-400 truncate">Overture Maps transportation corridors</div>
+                        <div className="text-[10px] text-zinc-400 truncate">6,101 corridors from Overture Maps</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
