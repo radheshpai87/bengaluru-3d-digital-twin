@@ -206,6 +206,7 @@ export default function MapViewer() {
   const parksDataSourceRef = useRef<any>(null);
   const lakesDataSourceRef = useRef<any>(null);
   const drainsDataSourceRef = useRef<any>(null);
+  const wardsDataSourceRef = useRef<any>(null);
   const landmarksDataSourceRef = useRef<any>(null);
   const pinDataSourceRef = useRef<any>(null);
   const baseImageryLayerRef = useRef<any>(null);
@@ -239,6 +240,7 @@ export default function MapViewer() {
     parks: true,
     lakes: true,
     drains: true,
+    wards: true,
     terrain: true
   });
 
@@ -754,6 +756,28 @@ export default function MapViewer() {
         console.warn("Failed to load roads geojson:", err);
       }
 
+      // 10. Load Official Karnataka Govt K-GIS 243 BBMP Municipal Wards
+      setLoadingMessage("Mapping Karnataka K-GIS BBMP 243 municipal wards...");
+      try {
+        const wardsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_bbmp_wards.geojson", {
+          clampToGround: true
+        });
+        wardsDS.entities.values.forEach((entity: any) => {
+          if (entity.polygon) {
+            entity.polygon.classificationType = Cesium.ClassificationType.TERRAIN;
+            entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+            entity.polygon.material = Cesium.Color.fromCssColorString("#6366f1").withAlpha(0.06);
+            entity.polygon.outline = true;
+            entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#818cf8").withAlpha(0.75);
+            entity.polygon.outlineWidth = 2.0;
+          }
+        });
+        await viewer.dataSources.add(wardsDS);
+        wardsDataSourceRef.current = wardsDS;
+      } catch (err) {
+        console.warn("Failed to load BBMP wards geojson:", err);
+      }
+
       // Pin data source for search selections
       const pinDS = new Cesium.CustomDataSource("search-pins");
       await viewer.dataSources.add(pinDS);
@@ -779,12 +803,24 @@ export default function MapViewer() {
 
         if (picked.id) {
           const entity = picked.id;
-          const name = entity.name || "Infrastructure Asset";
+          const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+          const wardTitle = props.KGISWardName ? `${props.KGISWardName} (Ward ${props.KGISWardNo})` : null;
+          const name = wardTitle || entity.name || "Infrastructure Asset";
           const lowerName = name.toLowerCase();
           let category = "Urban Infrastructure";
           let details: Record<string, string> | undefined = undefined;
 
-          if (name.includes("Metro")) {
+          if (props.KGISWardName || props.KGISWardNo) {
+            category = "Municipal Ward";
+            details = {
+              "Administrative Body": "BBMP (Bruhat Bengaluru Mahanagara Palike)",
+              "Data Source": "Govt of Karnataka K-GIS (KSRSAC)",
+              "Ward Number": `Ward ${props.KGISWardNo}`,
+              "KGIS Ward Code": String(props.KGISWardCode || "N/A"),
+              "LGD Code (India)": String(props.LGD_WardCode || "N/A"),
+              "Jurisdiction": "Bengaluru Urban (Town Code: 2003)"
+            };
+          } else if (name.includes("Metro")) {
             category = "Namma Metro";
           } else if (name.includes("Flyover") || name.includes("Expressway") || name.includes("Interchange")) {
             category = "Elevated Expressway";
@@ -817,7 +853,6 @@ export default function MapViewer() {
             };
           }
 
-          const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
           setInspectorData({
             title: name,
             category: props.category || category,
@@ -920,6 +955,8 @@ export default function MapViewer() {
       if (roadsDataSourceRef.current) roadsDataSourceRef.current.show = nextState;
     } else if (layerKey === "drains") {
       if (drainsDataSourceRef.current) drainsDataSourceRef.current.show = nextState;
+    } else if (layerKey === "wards") {
+      if (wardsDataSourceRef.current) wardsDataSourceRef.current.show = nextState;
     } else if (layerKey === "terrain") {
       if (nextState) {
         try {
@@ -990,6 +1027,8 @@ export default function MapViewer() {
       flyToLocation(12.9835, 77.6210, 1600, -35, 45); // Ulsoor Lake Reservoir
     } else if (layerKey === "drains") {
       flyToLocation(12.9450, 77.6440, 2200, -38, 30);
+    } else if (layerKey === "wards") {
+      flyToLocation(12.9716, 77.5946, 12500, -55, 0); // Overview of BBMP Administrative Wards
     } else if (layerKey === "terrain") {
       flyToLocation(12.9716, 77.5946, 4200, -25, 20);
     }

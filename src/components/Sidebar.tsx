@@ -9,6 +9,7 @@ import {
   Mountain,
   TrainFront,
   Trees,
+  Landmark,
   Upload,
   Eye,
   EyeOff,
@@ -403,6 +404,38 @@ export default function Sidebar({
                         type="checkbox"
                         checked={layers.drains}
                         onChange={() => onToggleLayer("drains")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* BBMP Municipal Wards (K-GIS / Govt of Karnataka) */}
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("wards")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Landmark className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">BBMP Municipal Wards</div>
+                        <div className="text-[10px] text-zinc-400 truncate">243 wards from Karnataka K-GIS</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("wards");
+                        }}
+                        title="Focus on BBMP Administrative Wards"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.wards}
+                        onChange={() => onToggleLayer("wards")}
                         className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
                       />
                     </div>

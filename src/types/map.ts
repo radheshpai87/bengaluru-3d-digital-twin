@@ -6,6 +6,7 @@ export interface LayerState {
   parks: boolean;
   lakes: boolean;
   drains: boolean;
+  wards: boolean;
   terrain: boolean;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { X, Navigation, Building2, Route, Droplets, Network, TrainFront, Trees } from "lucide-react";
+import { X, Navigation, Building2, Route, Droplets, Network, TrainFront, Trees, Landmark } from "lucide-react";
 import { InspectorData } from "@/types/map";
 
 interface DigitalTwinInspectorProps {
@@ -38,6 +38,9 @@ export default function DigitalTwinInspector({
         return <Droplets className="w-4 h-4 text-sky-400" />;
       case "Stormwater Drain":
         return <Network className="w-4 h-4 text-cyan-400" />;
+      case "Municipal Ward":
+      case "BBMP Ward":
+        return <Landmark className="w-4 h-4 text-indigo-400" />;
       default:
         return <Building2 className="w-4 h-4 text-zinc-400" />;
     }
