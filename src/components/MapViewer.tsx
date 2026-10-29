@@ -238,21 +238,34 @@ export default function MapViewer() {
       viewer.scene.highDynamicRange = true;
       viewer.scene.globe.depthTestAgainstTerrain = true;
 
-      // 2. Add Cesium OSM 3D Buildings - Maps EVERY single building in Bengaluru to 3D!
+      // 2. Add Cesium OSM 3D Buildings - Maps EVERY single building in Bengaluru to 3D with PBR roof & facade shader!
       setLoadingMessage("Mapping every building in Bengaluru to 3D...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
-        // Style buildings with clean Google Earth / GIS tones
-        osmBuildings.style = new Cesium.Cesium3DTileStyle({
-          color: {
-            conditions: [
-              ["${feature['cesium#estimatedHeight']} > 50", "color('#f4f4f5')"],
-              ["${feature['cesium#estimatedHeight']} > 25", "color('#e4e4e7')"],
-              ["${feature['building']} === 'commercial' || ${feature['building']} === 'office'", "color('#e4e4e7')"],
-              ["true", "color('#d4d4d8')"]
-            ]
-          }
+        
+        // PBR Shader: separates horizontal rooftops (satellite tone) from vertical facades (architectural glass)
+        const buildingShader = new Cesium.CustomShader({
+          mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+          lightingModel: Cesium.LightingModel.PBR,
+          fragmentShaderText: `
+            void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+              vec3 normalEC = normalize(fsInput.attributes.normalEC);
+              // 1.0 = flat rooftop facing sky, 0.0 = vertical wall
+              float isRoof = clamp(normalEC.z * 1.6, 0.0, 1.0);
+              
+              // Rooftop tone matching satellite gravel/concrete
+              vec3 roofColor = vec3(0.70, 0.68, 0.65);
+              
+              // Modern architectural glass facade
+              vec3 facadeColor = vec3(0.32, 0.38, 0.46);
+              
+              material.diffuse = mix(facadeColor, roofColor, isRoof);
+              material.roughness = mix(0.3, 0.85, isRoof);
+              material.specular = vec3(mix(0.5, 0.1, isRoof));
+            }
+          `
         });
+        osmBuildings.customShader = buildingShader;
         viewer.scene.primitives.add(osmBuildings);
         osmBuildingsRef.current = osmBuildings;
       } catch (err) {
