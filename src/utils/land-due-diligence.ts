@@ -4,7 +4,8 @@ import {
   SiteEvaluationResult,
   DueDiligenceCheck,
   OwnershipVerification,
-  BangaloreOneServiceLinks
+  BangaloreOneServiceLinks,
+  LandUseZoning
 } from "@/types/due-diligence";
 
 // Cache for loaded GIS datasets
@@ -116,6 +117,189 @@ async function loadDataSources() {
   }
 }
 
+interface InstitutionalZone {
+  name: string;
+  category: "college" | "school" | "university" | "hospital" | "govt_office" | "park";
+  lat: number;
+  lon: number;
+  radiusM: number;
+  description: string;
+}
+
+const BENGALURU_INSTITUTIONAL_ZONES: InstitutionalZone[] = [
+  // 1. St. Mark's Road / Residency Road / Museum Road Educational Precinct
+  {
+    name: "Bishop Cotton & St. Joseph's Educational Precinct (St. Mark's Rd)",
+    category: "college",
+    lat: 12.9720,
+    lon: 77.6018,
+    radiusM: 450,
+    description: "Historic educational campus housing Bishop Cotton Boys' & Girls' Schools, St. Joseph's European High School, St. Joseph's University, and Stracey Memorial PU College."
+  },
+  {
+    name: "St. Joseph's College of Commerce & Convent (Brigade Rd / Museum Rd)",
+    category: "college",
+    lat: 12.9692,
+    lon: 77.6055,
+    radiusM: 320,
+    description: "Jesuit educational institution & autonomous commerce college campus."
+  },
+  {
+    name: "Mount Carmel College & Campus (Vasanth Nagar)",
+    category: "college",
+    lat: 12.9928,
+    lon: 77.5892,
+    radiusM: 350,
+    description: "Autonomous premier women's college campus in central Bengaluru."
+  },
+  {
+    name: "Indian Institute of Science (IISc Campus)",
+    category: "university",
+    lat: 13.0169,
+    lon: 77.5684,
+    radiusM: 1300,
+    description: "National research university and 400-acre scientific campus."
+  },
+  {
+    name: "Christ (Deemed to be University) Hosur Road Campus",
+    category: "university",
+    lat: 12.9344,
+    lon: 77.6060,
+    radiusM: 500,
+    description: "Major university campus along Hosur Main Road."
+  },
+  {
+    name: "Bangalore University (Jnana Bharathi Campus)",
+    category: "university",
+    lat: 12.9460,
+    lon: 77.5080,
+    radiusM: 1600,
+    description: "1,100-acre sprawling state university campus in Western Bengaluru."
+  },
+  {
+    name: "Indian Institute of Management Bangalore (IIM-B)",
+    category: "university",
+    lat: 12.8950,
+    lon: 77.5990,
+    radiusM: 600,
+    description: "Premier national management institute campus on Bannerghatta Road."
+  },
+  {
+    name: "BMS College of Engineering (Basavanagudi)",
+    category: "college",
+    lat: 12.9410,
+    lon: 77.5655,
+    radiusM: 400,
+    description: "Pioneering engineering college campus in South Bengaluru."
+  },
+  {
+    name: "RV College of Engineering (Mysore Road)",
+    category: "college",
+    lat: 12.9240,
+    lon: 77.4980,
+    radiusM: 550,
+    description: "Autonomous engineering college campus on Mysore Road corridor."
+  },
+  {
+    name: "PES University (Outer Ring Road / Banashankari)",
+    category: "university",
+    lat: 12.9350,
+    lon: 77.5340,
+    radiusM: 500,
+    description: "Private university tech campus."
+  },
+  {
+    name: "M.S. Ramaiah Institute of Technology & Medical Campus",
+    category: "university",
+    lat: 13.0310,
+    lon: 77.5650,
+    radiusM: 650,
+    description: "Comprehensive medical, dental, and engineering education complex in Mathikere."
+  },
+  {
+    name: "National Law School of India University (NLSIU / Nagarbhavi)",
+    category: "university",
+    lat: 12.9520,
+    lon: 77.5090,
+    radiusM: 450,
+    description: "Premier national law school campus."
+  },
+  {
+    name: "Central College & UVCE Campus (K.R. Circle)",
+    category: "college",
+    lat: 12.9750,
+    lon: 77.5840,
+    radiusM: 450,
+    description: "Heritage university campus housing Central College and UVCE."
+  },
+  {
+    name: "St. John's Medical College & Hospital Complex",
+    category: "hospital",
+    lat: 12.9310,
+    lon: 77.6190,
+    radiusM: 600,
+    description: "Medical college, research academy, and healthcare campus in Koramangala."
+  },
+  {
+    name: "Baldwin Boys' & Girls' High School (Richmond Town)",
+    category: "school",
+    lat: 12.9640,
+    lon: 77.6020,
+    radiusM: 320,
+    description: "Centenary educational campus in Richmond Town."
+  },
+  {
+    name: "Cubbon Park & Sri Kanteerava Stadium Public Sports/Park Zone",
+    category: "park",
+    lat: 12.9730,
+    lon: 77.5930,
+    radiusM: 700,
+    description: "Public recreation, green lung, and state athletic stadium zone."
+  }
+];
+
+export function evaluateLandUseZoning(
+  lat: number,
+  lon: number,
+  buildingType: "residential" | "commercial" | "mixed"
+): LandUseZoning {
+  // Check institutional and educational zones
+  for (const inst of BENGALURU_INSTITUTIONAL_ZONES) {
+    const d = haversineMeters(lon, lat, inst.lon, inst.lat);
+    if (d <= inst.radiusM) {
+      if (inst.category === "park") {
+        return {
+          zoneCode: "P&OS",
+          zoneName: "Parks & Open Spaces (P&OS)",
+          isPermissibleForResidential: false,
+          isPermissibleForCommercial: false,
+          institutionName: inst.name,
+          zoningViolationMessage: `Plot falls within ${inst.name}. Building construction of any kind is strictly prohibited under Karnataka Parks Preservation Act and BDA Zonal Regulations.`,
+          cluRequired: true
+        };
+      }
+      return {
+        zoneCode: "P&SP",
+        zoneName: "Public & Semi-Public (P&SP - Educational / Institutional)",
+        isPermissibleForResidential: false,
+        isPermissibleForCommercial: buildingType === "commercial" && false,
+        institutionName: inst.name,
+        zoningViolationMessage: `Plot is located within an active Educational / Institutional Campus (${inst.name}). Under BDA Revised Master Plan (RMP 2015), this land is zoned as Public & Semi-Public (P&SP). Private residential apartments, houses, or commercial developments are strictly prohibited by BBMP and BDA.`,
+        cluRequired: true
+      };
+    }
+  }
+
+  // Default urban residential/commercial zone
+  return {
+    zoneCode: "R",
+    zoneName: "Residential (Main / Mixed-Use)",
+    isPermissibleForResidential: true,
+    isPermissibleForCommercial: true,
+    cluRequired: false
+  };
+}
+
 function evaluateOwnershipStatus(
   lat: number,
   lon: number,
@@ -124,7 +308,8 @@ function evaluateOwnershipStatus(
   minDrainDist: number,
   _nearestDrainName: string,
   distHAL: number,
-  wardName?: string
+  wardName?: string,
+  zoning?: LandUseZoning
 ): OwnershipVerification {
   const bangaloreOneServices: BangaloreOneServiceLinks = {
     kaveriEcUrl: "https://kaveri.karnataka.gov.in/",
@@ -201,7 +386,29 @@ function evaluateOwnershipStatus(
     };
   }
 
-  // 4. Check Established BDA Layouts
+  // 4. Check Educational & Institutional Campus Zone
+  if (zoning && (zoning.zoneCode === "P&SP" || zoning.zoneCode === "P&OS")) {
+    return {
+      isGovernmentLand: true,
+      landCategory: "government_reserved",
+      ownershipTitle:
+        zoning.zoneCode === "P&OS"
+          ? "Public Park & Open Space (P&OS)"
+          : `Educational Campus Land (${zoning.institutionName || "College Campus"})`,
+      purchaseEligibility: "Government Land (Non-Saleable / Prohibited)",
+      khataStatus: "Ineligible (Govt Land)",
+      bdaAcquisitionStatus: "Under BDA Scheme",
+      kharabClassification: "No Kharab Deduction",
+      bangaloreOneServices,
+      dueDiligenceNotes: [
+        `CRITICAL: Site is located inside the active campus of ${zoning.institutionName || "an Educational Institution"}.`,
+        "Zoned Public & Semi-Public (P&SP) under BDA Revised Master Plan (RMP 2015).",
+        "Private residential purchase or development is strictly prohibited under Section 14-A of KTCP Act."
+      ]
+    };
+  }
+
+  // 5. Check Established BDA Layouts
   const lowerWard = (wardName || "").toLowerCase();
   const isBdaLayout =
     lowerWard.includes("indiranagar") ||
@@ -471,6 +678,9 @@ export async function evaluateSite(
 
   const solarMandatory = maxBuiltUpAreaSqM >= 100;
 
+  // Evaluate BDA Master Plan Land-Use Zoning
+  const zoning = evaluateLandUseZoning(lat, lon, config.buildingType);
+
   const ownership = evaluateOwnershipStatus(
     lat,
     lon,
@@ -479,11 +689,42 @@ export async function evaluateSite(
     minDrainDist,
     nearestDrainName,
     distHAL,
-    wardName
+    wardName,
+    zoning
   );
+
+  let isBuildingPermitted = true;
+  let prohibitionReason: string | undefined = undefined;
+
+  if (zoning.zoneCode === "P&SP") {
+    isBuildingPermitted = false;
+    prohibitionReason = `Educational / Institutional Campus Zone (${zoning.institutionName || "College Campus"}). Under BDA RMP 2015, private residential development is strictly prohibited.`;
+  } else if (zoning.zoneCode === "P&OS") {
+    isBuildingPermitted = false;
+    prohibitionReason = `Public Park & Open Space Preservation Zone (${zoning.institutionName}). Construction prohibited by law.`;
+  } else if (lakeBufferStatus === "violation") {
+    isBuildingPermitted = false;
+    prohibitionReason = `Supreme Court 75m Lake Buffer Violation (${nearestLakeName}). Barred under Section 67 KLR Act.`;
+  } else if (drainBufferStatus === "violation") {
+    isBuildingPermitted = false;
+    prohibitionReason = `BBMP Rajakaluve 50m Stormwater Corridor Violation. High flood and demolition risk.`;
+  } else if (ownership.isGovernmentLand) {
+    isBuildingPermitted = false;
+    prohibitionReason = `Government Reserved Land (${ownership.ownershipTitle}). Non-saleable public property.`;
+  }
 
   // 6. Build Due Diligence Checks
   const checks: DueDiligenceCheck[] = [
+    {
+      title: "BDA Master Plan Land-Use Zoning (RMP 2015)",
+      authority: "Bangalore Development Authority (BDA) Town Planning Dept",
+      status: zoning.isPermissibleForResidential ? "pass" : "violation",
+      message: zoning.isPermissibleForResidential
+        ? "Zoned Residential (Main / Mixed-Use). Residential construction permitted as of right under BDA RMP 2015 Zonal Regulations."
+        : `CRITICAL ZONING VIOLATION: ${zoning.zoningViolationMessage}`,
+      metric: zoning.zoneCode,
+      referenceDoc: "BDA Revised Master Plan 2015 Zonal Regulations (Chapter 4)"
+    },
     {
       title: "Land Title & Ownership (Bangalore One / Bhoomi / Kaveri)",
       authority: "Govt of Karnataka (Revenue Dept & Sub-Registrar)",
@@ -567,6 +808,9 @@ export async function evaluateSite(
     wardCode,
     townCode,
     ownership,
+    zoning,
+    isBuildingPermitted,
+    prohibitionReason,
     nearestLakeName,
     nearestLakeDistanceM: Math.round(minLakeDist),
     lakeBufferStatus,

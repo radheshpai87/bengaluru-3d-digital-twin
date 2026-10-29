@@ -45,6 +45,16 @@ export interface OwnershipVerification {
   dueDiligenceNotes: string[];
 }
 
+export interface LandUseZoning {
+  zoneCode: "P&SP" | "R" | "C" | "I" | "P&OS" | "AG";
+  zoneName: string;
+  isPermissibleForResidential: boolean;
+  isPermissibleForCommercial: boolean;
+  institutionName?: string;
+  zoningViolationMessage?: string;
+  cluRequired: boolean;
+}
+
 export interface SiteEvaluationResult {
   lat: number;
   lon: number;
@@ -59,6 +69,11 @@ export interface SiteEvaluationResult {
   
   // Ownership & Government Land Verification (Bangalore One)
   ownership: OwnershipVerification;
+  
+  // BDA Master Plan Land-Use Zoning
+  zoning: LandUseZoning;
+  isBuildingPermitted: boolean;
+  prohibitionReason?: string;
   
   // NGT & Environmental Buffers
   nearestLakeName: string;
