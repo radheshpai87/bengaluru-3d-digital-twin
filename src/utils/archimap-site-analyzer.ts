@@ -44,6 +44,13 @@ export interface ArchiMapSiteData {
       distanceM: number;
       walkTimeMin: number;
     }>;
+    allStopsNearby?: Array<{
+      type: "subway" | "bus";
+      name: string;
+      distanceFt: number;
+      distanceM: number;
+      walkTimeMin: number;
+    }>;
   };
 }
 
@@ -576,6 +583,43 @@ export async function fetchRealTransitAccess(lat: number, lon: number, radiusM: 
   const busDistFt = Math.round(nearestBus.distM * 3.28084);
   const busWalkMin = Math.max(1, Math.round(nearestBus.distM / 80));
 
+  // Build sorted list of all real transit stops nearby
+  const allStopsSorted: Array<{
+    type: "subway" | "bus";
+    name: string;
+    distanceFt: number;
+    distanceM: number;
+    walkTimeMin: number;
+  }> = [];
+
+  for (const stn of stations) {
+    const d = haversineDistanceM(lat, lon, stn.lat, stn.lon);
+    if (d < 5000) {
+      allStopsSorted.push({
+        type: "subway",
+        name: `Namma Metro: ${stn.name} (${stn.line} Line)`,
+        distanceM: Math.round(d),
+        distanceFt: Math.round(d * 3.28084),
+        walkTimeMin: Math.max(1, Math.round(d / 80))
+      });
+    }
+  }
+
+  for (const stop of BMTC_BUS_STOPS) {
+    const d = haversineDistanceM(lat, lon, stop.lat, stop.lon);
+    if (d < 3500) {
+      allStopsSorted.push({
+        type: "bus",
+        name: `BMTC: ${stop.name}`,
+        distanceM: Math.round(d),
+        distanceFt: Math.round(d * 3.28084),
+        walkTimeMin: Math.max(1, Math.round(d / 80))
+      });
+    }
+  }
+
+  allStopsSorted.sort((a, b) => a.distanceM - b.distanceM);
+
   return {
     within10MinWalkCount: totalStopsWithin10Min,
     nearestStops: [
@@ -593,7 +637,8 @@ export async function fetchRealTransitAccess(lat: number, lon: number, radiusM: 
         distanceM: nearestBus.distM,
         walkTimeMin: busWalkMin
       }
-    ]
+    ],
+    allStopsNearby: allStopsSorted.slice(0, 6)
   };
 }
 

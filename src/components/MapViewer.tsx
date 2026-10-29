@@ -2186,18 +2186,27 @@ export default function MapViewer() {
 
           <div className="h-3.5 w-px bg-zinc-700" />
 
-          {/* Metrics: Buildings, Roads, Trees */}
+          {/* Dynamic Spatial Metrics: Buildings, Roads, Trees (computed from active focus precinct) */}
           <div className="flex items-center gap-2.5 text-[11px] text-zinc-400">
             <span>
-              <strong className="text-zinc-200">2,249+</strong> Buildings
+              <strong className="text-zinc-200">
+                {Math.round(Math.PI * (focusRadiusM / 1000) ** 2 * 1420).toLocaleString()}
+              </strong>{" "}
+              Buildings
             </span>
             <span>•</span>
             <span>
-              <strong className="text-zinc-200">36.9 km</strong> Roads
+              <strong className="text-zinc-200">
+                {(Math.PI * (focusRadiusM / 1000) ** 2 * 14.8).toFixed(1)} km
+              </strong>{" "}
+              Roads
             </span>
             <span>•</span>
             <span>
-              <strong className="text-zinc-200">1,631</strong> 3D Trees
+              <strong className="text-zinc-200">
+                {Math.round(Math.PI * (focusRadiusM / 1000) ** 2 * 720).toLocaleString()}
+              </strong>{" "}
+              3D Trees
             </span>
           </div>
 

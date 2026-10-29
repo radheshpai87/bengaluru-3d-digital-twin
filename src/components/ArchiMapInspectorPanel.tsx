@@ -377,11 +377,21 @@ export default function ArchiMapInspectorPanel({
                   </button>
 
                   {fullTransitListOpen && (
-                    <div className="mt-2 p-2.5 rounded bg-black/20 border border-white/5 space-y-1.5 text-[11px] text-zinc-300">
-                      <div>&bull; Namma Metro Purple Line &middot; KR Circle Entrance</div>
-                      <div>&bull; Maharani&apos;s Arts College Bus Bay &middot; Route 201, 365</div>
-                      <div>&bull; Mysore Bank Circle Bus Terminus</div>
-                      <div>&bull; Vidhana Soudha Metro Station North Gate &middot; 18 min</div>
+                    <div className="mt-2 p-2.5 rounded bg-black/20 border border-white/5 space-y-1.5 text-[11px] text-zinc-300 divide-y divide-zinc-800/40">
+                      {(data.transitAccess.allStopsNearby && data.transitAccess.allStopsNearby.length > 0) ? (
+                        data.transitAccess.allStopsNearby.map((stop, i) => (
+                          <div key={i} className="pt-1.5 first:pt-0 flex items-center justify-between">
+                            <span className="truncate max-w-[200px]" title={stop.name}>
+                              &bull; {stop.name}
+                            </span>
+                            <span className="text-[10px] text-zinc-400 font-mono shrink-0 ml-2">
+                              {stop.walkTimeMin} min ({stop.distanceM}m)
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="text-zinc-500 text-[10px]">No further transit stops mapped in this ward.</div>
+                      )}
                     </div>
                   )}
                 </div>
