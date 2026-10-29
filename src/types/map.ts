@@ -1,5 +1,7 @@
 export interface LayerState {
   buildings: boolean;
+  metro: boolean;
+  flyovers: boolean;
   roads: boolean;
   lakes: boolean;
   drains: boolean;
@@ -8,7 +10,7 @@ export interface LayerState {
 
 export type BaseMapStyle = "osm" | "aerial" | "dark";
 export type Mesh3DSource = "osm" | "google";
-export type BuildingTextureMode = "satellite" | "pbr" | "clean";
+export type DigitalTwinStyle = "architectural" | "height-coded" | "cyber-dark";
 
 export interface ImportedLayer {
   id: string;
@@ -21,11 +23,22 @@ export interface ImportedLayer {
 
 export interface BengaluruLocation {
   name: string;
-  category: "Landmark" | "Lake" | "Tech Hub" | "Transit" | "Heritage";
+  category: "Landmark" | "Lake" | "Tech Hub" | "Transit" | "Heritage" | "Flyover";
   lat: number;
   lon: number;
   height: number;
   pitch: number;
   heading: number;
   description: string;
+}
+
+export interface InspectorData {
+  title: string;
+  category: string;
+  height?: number;
+  floors?: number;
+  elevation?: number;
+  lon: number;
+  lat: number;
+  details?: Record<string, string>;
 }

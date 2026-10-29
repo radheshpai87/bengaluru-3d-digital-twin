@@ -110,5 +110,65 @@ export const BENGALURU_LOCATIONS: BengaluruLocation[] = [
     pitch: -40,
     heading: 0,
     description: "International transit gateway and modern terminal in Devanahalli."
+  },
+  {
+    name: "Central Silk Board Interchange",
+    category: "Flyover",
+    lat: 12.9175,
+    lon: 77.6228,
+    height: 900,
+    pitch: -32,
+    heading: 340,
+    description: "Iconic multi-level double-decker flyover and Yellow/Blue Metro interchange hub."
+  },
+  {
+    name: "Hebbal Flyover & Interchange",
+    category: "Flyover",
+    lat: 13.0350,
+    lon: 77.5920,
+    height: 1100,
+    pitch: -35,
+    heading: 10,
+    description: "Multi-level gateway interchange joining Bellary Road, Outer Ring Road, and Airport Expressway."
+  },
+  {
+    name: "Electronic City Elevated Tollway",
+    category: "Flyover",
+    lat: 12.8750,
+    lon: 77.6530,
+    height: 1200,
+    pitch: -30,
+    heading: 155,
+    description: "10 km elevated expressway viaduct hovering 12m over Hosur Road."
+  },
+  {
+    name: "Sirsi Circle Flyover (Mysore Rd)",
+    category: "Flyover",
+    lat: 12.9590,
+    lon: 77.5600,
+    height: 800,
+    pitch: -32,
+    heading: 75,
+    description: "2.6 km elevated urban flyover connecting KR Market to Mysore Road."
+  },
+  {
+    name: "Majestic Metro Interchange",
+    category: "Transit",
+    lat: 12.9773,
+    lon: 77.5726,
+    height: 800,
+    pitch: -35,
+    heading: 120,
+    description: "Krantivira Sangolli Rayanna Central Interchange for Namma Metro Purple and Green lines."
+  },
+  {
+    name: "Indiranagar Metro Viaduct",
+    category: "Transit",
+    lat: 12.9780,
+    lon: 77.6385,
+    height: 750,
+    pitch: -28,
+    heading: 260,
+    description: "Elevated Purple Line viaduct and station crossing 100 Feet Road."
   }
 ];

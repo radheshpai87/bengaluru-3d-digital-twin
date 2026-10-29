@@ -7,6 +7,7 @@ import {
   Droplets,
   Network,
   Mountain,
+  TrainFront,
   Upload,
   Eye,
   EyeOff,
@@ -17,7 +18,7 @@ import {
   ChevronRight,
   FileCode
 } from "lucide-react";
-import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource, BuildingTextureMode } from "@/types/map";
+import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource, DigitalTwinStyle } from "@/types/map";
 import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
 
 interface SidebarProps {
@@ -28,8 +29,8 @@ interface SidebarProps {
   onChangeBaseMap: (style: BaseMapStyle) => void;
   meshSource: Mesh3DSource;
   onSwitchMeshSource: (source: Mesh3DSource) => void;
-  buildingTextureMode: BuildingTextureMode;
-  onSwitchBuildingTextureMode: (mode: BuildingTextureMode) => void;
+  twinStyle: DigitalTwinStyle;
+  onSwitchTwinStyle: (style: DigitalTwinStyle) => void;
   importedLayers: ImportedLayer[];
   onToggleImportedLayer: (id: string) => void;
   onRemoveImportedLayer: (id: string) => void;
@@ -49,8 +50,8 @@ export default function Sidebar({
   onChangeBaseMap,
   meshSource,
   onSwitchMeshSource,
-  buildingTextureMode,
-  onSwitchBuildingTextureMode,
+  twinStyle,
+  onSwitchTwinStyle,
   importedLayers,
   onToggleImportedLayer,
   onRemoveImportedLayer,
@@ -118,7 +119,7 @@ export default function Sidebar({
               </h1>
             </div>
             <p className="text-[11px] text-zinc-400 mt-0.5">
-              12.9716° N, 77.5946° E • Urban GIS Map
+              12.9716° N, 77.5946° E • Exact Urban Twin
             </p>
           </div>
           <button
@@ -140,7 +141,7 @@ export default function Sidebar({
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            GIS Layers
+            Twin Layers
           </button>
           <button
             onClick={() => setActiveTab("import")}
@@ -150,7 +151,7 @@ export default function Sidebar({
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            Import Data {importedLayers.length > 0 && `(${importedLayers.length})`}
+            GIS Import
           </button>
           <button
             onClick={() => setActiveTab("places")}
@@ -160,7 +161,7 @@ export default function Sidebar({
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            Places
+            Key Hubs
           </button>
         </div>
 
@@ -171,7 +172,7 @@ export default function Sidebar({
             <div className="space-y-4">
               <div>
                 <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
-                  Urban Infrastructure Layers
+                  3D Urban Infrastructure Layers
                 </span>
                 <div className="space-y-1.5">
                   {/* Buildings Toggle */}
@@ -184,7 +185,7 @@ export default function Sidebar({
                       <div className="min-w-0 flex-1 overflow-hidden">
                         <div className="font-medium text-zinc-200 truncate">3D Buildings</div>
                         <div className="text-[10px] text-zinc-400 truncate">
-                          {hasIonToken ? "Cesium OSM 3D & CBD Landmarks" : "3D CBD Structures & Landmarks"}
+                          Architectural Cadastre & Heights
                         </div>
                       </div>
                     </div>
@@ -208,16 +209,84 @@ export default function Sidebar({
                     </div>
                   </div>
 
-                  {/* Roads Toggle */}
+                  {/* 3D Metro Viaducts & Stations Toggle */}
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("metro")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <TrainFront className="w-4 h-4 text-purple-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">3D Namma Metro Lines</div>
+                        <div className="text-[10px] text-zinc-400 truncate">
+                          Elevated viaducts, pillars & stations
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("metro");
+                        }}
+                        title="Focus on Namma Metro Viaducts"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.metro}
+                        onChange={() => onToggleLayer("metro")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 3D Flyovers & Expressways Toggle */}
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("flyovers")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Route className="w-4 h-4 text-orange-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">3D Elevated Flyovers</div>
+                        <div className="text-[10px] text-zinc-400 truncate">
+                          Electronic City (10km), Hebbal, Silk Board
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("flyovers");
+                        }}
+                        title="Focus on 3D Elevated Flyovers"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.flyovers}
+                        onChange={() => onToggleLayer("flyovers")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Surface Roads Toggle */}
                   <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
                     <div
                       onClick={() => onToggleLayer("roads")}
                       className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
                     >
-                      <Route className="w-4 h-4 text-orange-400 shrink-0" />
+                      <Route className="w-4 h-4 text-amber-500 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        <div className="font-medium text-zinc-200 truncate">Roads & Arterials</div>
-                        <div className="text-[10px] text-zinc-400 truncate">ORR, Hosur corridor, Airport NH44</div>
+                        <div className="font-medium text-zinc-200 truncate">Surface Arterial Roads</div>
+                        <div className="text-[10px] text-zinc-400 truncate">ORR loop, MG Road, OMR, Airport NH44</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -248,7 +317,7 @@ export default function Sidebar({
                     >
                       <Droplets className="w-4 h-4 text-sky-400 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        <div className="font-medium text-zinc-200 truncate">Lakes & Water Bodies</div>
+                        <div className="font-medium text-zinc-200 truncate">Lakes & Hydro Bodies</div>
                         <div className="text-[10px] text-zinc-400 truncate">Ulsoor, Bellandur, Sankey, Hebbal</div>
                       </div>
                     </div>
@@ -280,8 +349,8 @@ export default function Sidebar({
                     >
                       <Network className="w-4 h-4 text-cyan-400 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        <div className="font-medium text-zinc-200 truncate">Stormwater Drains</div>
-                        <div className="text-[10px] text-zinc-400 truncate">Rajakaluve network & flood valleys</div>
+                        <div className="font-medium text-zinc-200 truncate">Stormwater Drains (Rajakaluves)</div>
+                        <div className="text-[10px] text-zinc-400 truncate">K-C Valley, Hebbal & Vrishabhavathi</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -312,9 +381,9 @@ export default function Sidebar({
                     >
                       <Mountain className="w-4 h-4 text-emerald-400 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        <div className="font-medium text-zinc-200 truncate">3D Terrain Elevation</div>
+                        <div className="font-medium text-zinc-200 truncate">3D Topography Elevation</div>
                         <div className="text-[10px] text-zinc-400 truncate">
-                          {hasIonToken ? "Cesium World Elevation Model" : "Topographic Elevation"}
+                          ~920m Bengaluru Plateau Model
                         </div>
                       </div>
                     </div>
@@ -340,42 +409,98 @@ export default function Sidebar({
                 </div>
               </div>
 
-              {/* Base Map Style */}
+              {/* Digital Twin Shading & Visual Mode */}
               <div className="pt-2 border-t border-[#2d2d33]">
                 <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
-                  Base Map Imagery
+                  Digital Twin Shader Mode
                 </span>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
                   <button
-                    onClick={() => onChangeBaseMap("osm")}
-                    className={`p-2 rounded border text-left transition ${
-                      baseMap === "osm"
-                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
+                    onClick={() => onSwitchTwinStyle("architectural")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      twinStyle === "architectural"
+                        ? "bg-zinc-800 border-zinc-200 text-zinc-100 ring-1 ring-zinc-400/40"
                         : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <div className="font-medium text-xs">OpenStreetMap</div>
-                    <div className="text-[10px] text-zinc-400">Standard Street Vector</div>
+                    <div className="font-medium text-[11px] text-zinc-100 truncate">Architectural</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Floor Slabs</div>
                   </button>
 
                   <button
-                    onClick={() => onChangeBaseMap("aerial")}
-                    className={`p-2 rounded border text-left transition ${
-                      baseMap === "aerial"
-                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
+                    onClick={() => onSwitchTwinStyle("height-coded")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      twinStyle === "height-coded"
+                        ? "bg-zinc-800 border-emerald-400 text-zinc-100 ring-1 ring-emerald-400/40"
                         : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <div className="font-medium text-xs">Satellite Aerial</div>
-                    <div className="text-[10px] text-zinc-400">High-Res Satellite</div>
+                    <div className="font-medium text-[11px] text-emerald-400 truncate">Height Heatmap</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Zoning Density</div>
+                  </button>
+
+                  <button
+                    onClick={() => onSwitchTwinStyle("cyber-dark")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      twinStyle === "cyber-dark"
+                        ? "bg-zinc-800 border-cyan-400 text-zinc-100 ring-1 ring-cyan-400/40"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] text-cyan-400 truncate">Cyber Dark</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Neon Lines</div>
                   </button>
                 </div>
               </div>
 
-              {/* 3D Mesh Source */}
+              {/* Base Map Style */}
               <div className="pt-2 border-t border-[#2d2d33]">
                 <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
-                  3D Mesh Source
+                  Base Map Cartography
+                </span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    onClick={() => onChangeBaseMap("dark")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      baseMap === "dark"
+                        ? "bg-zinc-800 border-zinc-300 text-zinc-100 ring-1 ring-zinc-300/40"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] truncate">Dark Twin</div>
+                    <div className="text-[9px] text-zinc-400 truncate">High Contrast</div>
+                  </button>
+
+                  <button
+                    onClick={() => onChangeBaseMap("aerial")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      baseMap === "aerial"
+                        ? "bg-zinc-800 border-zinc-300 text-zinc-100 ring-1 ring-zinc-300/40"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] truncate">Satellite</div>
+                    <div className="text-[9px] text-zinc-400 truncate">High-Res Aerial</div>
+                  </button>
+
+                  <button
+                    onClick={() => onChangeBaseMap("osm")}
+                    className={`p-1.5 rounded border text-left transition ${
+                      baseMap === "osm"
+                        ? "bg-zinc-800 border-zinc-300 text-zinc-100 ring-1 ring-zinc-300/40"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-[11px] truncate">Street Map</div>
+                    <div className="text-[9px] text-zinc-400 truncate">Standard OSM</div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 3D Mesh Engine */}
+              <div className="pt-2 border-t border-[#2d2d33]">
+                <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
+                  3D City Mesh Engine
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <button
@@ -387,7 +512,7 @@ export default function Sidebar({
                     }`}
                   >
                     <div className="font-medium text-xs">Cesium OSM 3D</div>
-                    <div className="text-[10px] text-zinc-400">Complete Bengaluru 3D</div>
+                    <div className="text-[10px] text-zinc-400">Complete Bengaluru Cadastre</div>
                   </button>
 
                   <button
@@ -402,127 +527,84 @@ export default function Sidebar({
                     <div className="text-[10px] text-zinc-400">Google Earth Engine</div>
                   </button>
                 </div>
-                <p className="text-[10px] text-zinc-500 mt-1.5 leading-relaxed">
-                  Google 3D Tiles uses Google Earth global photogrammetry. Cesium OSM 3D provides building footprints & heights for all of Bengaluru.
-                </p>
-              </div>
-
-              {/* 3D Model Texture & Extrusion Mode */}
-              <div className="pt-2 border-t border-[#2d2d33]">
-                <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
-                  3D Building Texturing
-                </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    onClick={() => onSwitchBuildingTextureMode("satellite")}
-                    className={`p-1.5 rounded border text-left transition ${
-                      buildingTextureMode === "satellite"
-                        ? "bg-zinc-800 border-emerald-400 text-zinc-100 ring-1 ring-emerald-400/40"
-                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <div className="font-medium text-[11px] text-emerald-400 truncate">Satellite Extruded</div>
-                    <div className="text-[9px] text-zinc-400 truncate">Actual Aerial Photo</div>
-                  </button>
-
-                  <button
-                    onClick={() => onSwitchBuildingTextureMode("pbr")}
-                    className={`p-1.5 rounded border text-left transition ${
-                      buildingTextureMode === "pbr"
-                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
-                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <div className="font-medium text-[11px] truncate">PBR Glass</div>
-                    <div className="text-[9px] text-zinc-400 truncate">Architectural</div>
-                  </button>
-
-                  <button
-                    onClick={() => onSwitchBuildingTextureMode("clean")}
-                    className={`p-1.5 rounded border text-left transition ${
-                      buildingTextureMode === "clean"
-                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
-                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <div className="font-medium text-[11px] truncate">Neutral</div>
-                    <div className="text-[9px] text-zinc-400 truncate">GIS Solids</div>
-                  </button>
-                </div>
-                <p className="text-[10px] text-zinc-400 mt-1.5 leading-relaxed">
-                  <strong>Satellite Extruded</strong> projects the actual high-resolution satellite orthophoto directly onto the 3D model roofs and extruded facades.
-                </p>
               </div>
             </div>
           )}
 
-          {/* TAB: IMPORT DATA */}
+          {/* TAB: GIS IMPORT */}
           {activeTab === "import" && (
             <div className="space-y-4">
               <div>
                 <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
-                  Import GIS Datasets
+                  Import Spatial Data
                 </span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".geojson,.json,.kml,.kmz"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
                 <div
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
                   onDrop={handleDrop}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`border border-dashed rounded-lg p-5 text-center cursor-pointer transition ${
+                  className={`border-2 border-dashed rounded-lg p-5 text-center cursor-pointer transition ${
                     isDragging
-                      ? "border-emerald-400 bg-emerald-950/20"
-                      : "border-zinc-700 hover:border-zinc-500 bg-[#222226]/50"
+                      ? "border-emerald-500 bg-emerald-950/20 text-emerald-300"
+                      : "border-[#333338] hover:border-zinc-500 bg-[#202024] text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
                   <Upload className="w-6 h-6 mx-auto mb-2 text-zinc-400" />
-                  <p className="font-medium text-zinc-200 mb-1">
-                    Click to upload or drag & drop
+                  <p className="font-medium text-xs text-zinc-200">
+                    Click or drag & drop GIS file
                   </p>
-                  <p className="text-[10px] text-zinc-400">
-                    Supports GeoJSON, JSON, KML, and KMZ
+                  <p className="text-[10px] text-zinc-500 mt-1">
+                    Supports .geojson, .json, .kml, .kmz
                   </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".geojson,.json,.kml,.kmz"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
                 </div>
               </div>
 
-              {/* Sample files */}
-              <div>
-                <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-1.5">
-                  Pre-configured Test Files
+              {/* Sample Datasets */}
+              <div className="pt-2 border-t border-[#2d2d33]">
+                <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
+                  Sample Bengaluru GIS Layers
                 </span>
                 <div className="space-y-1.5">
                   <button
                     onClick={() => onLoadSample("geojson")}
-                    className="w-full flex items-center justify-between px-3 py-2 bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] rounded text-left transition"
+                    className="w-full flex items-center justify-between p-2 rounded bg-[#222226] hover:bg-[#2a2a30] border border-[#2d2d33] text-left transition"
                   >
                     <div className="flex items-center gap-2">
-                      <FileCode className="w-3.5 h-3.5 text-blue-400" />
-                      <span className="text-zinc-200">Load Tech Parks (.geojson)</span>
+                      <FileCode className="w-3.5 h-3.5 text-emerald-400" />
+                      <div>
+                        <div className="font-medium text-zinc-200">Bengaluru Tech Parks</div>
+                        <div className="text-[10px] text-zinc-400">GeoJSON polygons with heights</div>
+                      </div>
                     </div>
-                    <span className="text-[10px] text-zinc-400 font-mono">Sample</span>
+                    <span className="text-[10px] text-emerald-400 font-medium">Load</span>
                   </button>
+
                   <button
                     onClick={() => onLoadSample("kml")}
-                    className="w-full flex items-center justify-between px-3 py-2 bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] rounded text-left transition"
+                    className="w-full flex items-center justify-between p-2 rounded bg-[#222226] hover:bg-[#2a2a30] border border-[#2d2d33] text-left transition"
                   >
                     <div className="flex items-center gap-2">
                       <FileCode className="w-3.5 h-3.5 text-purple-400" />
-                      <span className="text-zinc-200">Load Namma Metro Line (.kml)</span>
+                      <div>
+                        <div className="font-medium text-zinc-200">Namma Metro Purple Line</div>
+                        <div className="text-[10px] text-zinc-400">KML vector alignment</div>
+                      </div>
                     </div>
-                    <span className="text-[10px] text-zinc-400 font-mono">Sample</span>
+                    <span className="text-[10px] text-purple-400 font-medium">Load</span>
                   </button>
                 </div>
               </div>
 
               {/* Imported Layers List */}
               {importedLayers.length > 0 && (
-                <div>
+                <div className="pt-2 border-t border-[#2d2d33]">
                   <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
                     Active Imported Layers ({importedLayers.length})
                   </span>
@@ -532,40 +614,35 @@ export default function Sidebar({
                         key={layer.id}
                         className="flex items-center justify-between p-2 rounded bg-[#222226] border border-[#2d2d33]"
                       >
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <button
-                            onClick={() => onToggleImportedLayer(layer.id)}
-                            className="text-zinc-400 hover:text-white"
-                            title={layer.visible ? "Hide layer" : "Show layer"}
-                          >
-                            {layer.visible ? (
-                              <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                            ) : (
-                              <EyeOff className="w-3.5 h-3.5 text-zinc-600" />
-                            )}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate font-medium text-zinc-200">
-                              {layer.name}
-                            </div>
-                            <div className="text-[10px] text-zinc-400">
-                              {layer.type.toUpperCase()} • {layer.featureCount} features
-                            </div>
+                        <div className="min-w-0 flex-1 mr-2">
+                          <div className="font-medium text-zinc-200 truncate">{layer.name}</div>
+                          <div className="text-[10px] text-zinc-400 uppercase">
+                            {layer.type} • {layer.featureCount} features
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-1 ml-2">
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             onClick={() => onFlyToImportedLayer(layer)}
-                            className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700 rounded"
                             title="Fly to layer"
+                            className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-700/60 transition"
                           >
                             <Navigation2 className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            onClick={() => onToggleImportedLayer(layer.id)}
+                            title={layer.visible ? "Hide layer" : "Show layer"}
+                            className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-700/60 transition"
+                          >
+                            {layer.visible ? (
+                              <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5 text-zinc-500" />
+                            )}
+                          </button>
+                          <button
                             onClick={() => onRemoveImportedLayer(layer.id)}
-                            className="p-1 text-zinc-400 hover:text-red-400 hover:bg-zinc-700 rounded"
                             title="Remove layer"
+                            className="p-1 text-zinc-400 hover:text-red-400 rounded hover:bg-zinc-700/60 transition"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -578,30 +655,28 @@ export default function Sidebar({
             </div>
           )}
 
-          {/* TAB: PLACES */}
+          {/* TAB: KEY HUBS & TELEPORT */}
           {activeTab === "places" && (
-            <div className="space-y-2">
-              <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-1">
-                Bengaluru Fly-To Coordinates
+            <div className="space-y-3">
+              <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block">
+                Key Bengaluru 3D Infrastructure Hubs
               </span>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {BENGALURU_LOCATIONS.map((loc) => (
                   <button
                     key={loc.name}
-                    onClick={() =>
-                      onSelectLocation(loc.lat, loc.lon, loc.height, loc.pitch, loc.heading)
-                    }
-                    className="w-full text-left p-2 rounded hover:bg-[#222226] border border-transparent hover:border-[#2d2d33] transition"
+                    onClick={() => onSelectLocation(loc.lat, loc.lon, loc.height, loc.pitch, loc.heading)}
+                    className="w-full flex items-center justify-between p-2 rounded bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] text-left transition group"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium text-zinc-200 truncate">{loc.name}</span>
-                      <span className="text-[9px] text-zinc-500 uppercase px-1 border border-zinc-700 rounded">
-                        {loc.category}
-                      </span>
+                    <div className="min-w-0 flex-1 mr-2">
+                      <div className="font-medium text-zinc-200 group-hover:text-white truncate">
+                        {loc.name}
+                      </div>
+                      <div className="text-[10px] text-zinc-400 truncate">
+                        {loc.category} • {loc.description}
+                      </div>
                     </div>
-                    <p className="text-[10px] text-zinc-400 truncate mt-0.5">
-                      {loc.description}
-                    </p>
+                    <Navigation2 className="w-3.5 h-3.5 text-zinc-500 group-hover:text-sky-400 shrink-0" />
                   </button>
                 ))}
               </div>
@@ -609,16 +684,25 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Footer / Cesium Token Info */}
-        <div className="p-3 border-t border-[#2d2d33] bg-[#141416] flex items-center justify-between text-[11px]">
+        {/* Footer: Cesium Ion status & Token modal trigger */}
+        <div className="p-3 border-t border-[#2d2d33] bg-[#141416] flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                hasIonToken ? "bg-emerald-400" : "bg-amber-400"
+              }`}
+            />
+            <span className="text-[11px] text-zinc-400">
+              {hasIonToken ? "Cesium 3D Engine Active" : "Default Evaluation Mode"}
+            </span>
+          </div>
           <button
             onClick={onOpenTokenModal}
-            className="flex items-center gap-1.5 text-zinc-400 hover:text-zinc-200 transition"
+            className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white px-2 py-1 rounded bg-[#222226] hover:bg-zinc-800 border border-[#2d2d33] transition"
           >
-            <Key className="w-3.5 h-3.5" />
-            <span>Cesium Ion: {hasIonToken ? "Active" : "Not configured"}</span>
+            <Key className="w-3 h-3" />
+            Token
           </button>
-          <span className="text-zinc-600 font-mono">v1.0</span>
         </div>
       </aside>
     </>

@@ -5,15 +5,19 @@ import {
   LayerState,
   BaseMapStyle,
   Mesh3DSource,
-  BuildingTextureMode,
-  ImportedLayer
+  DigitalTwinStyle,
+  ImportedLayer,
+  InspectorData
 } from "@/types/map";
 import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
+import { BENGALURU_METRO_LINES } from "@/data/bengaluru-metro-3d";
+import { BENGALURU_FLYOVERS_3D } from "@/data/bengaluru-flyovers-3d";
 import Sidebar from "@/components/Sidebar";
 import SearchBar from "@/components/SearchBar";
 import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
+import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -21,7 +25,6 @@ function loadCesium(): Promise<any> {
   if (typeof window === "undefined") return Promise.resolve(null);
   window.CESIUM_BASE_URL = "/cesium";
 
-  // Ensure widgets.css is linked
   if (!document.querySelector('link[href="/cesium/Widgets/widgets.css"]')) {
     const link = document.createElement("link");
     link.rel = "stylesheet";
@@ -56,85 +59,139 @@ function loadCesium(): Promise<any> {
   });
 }
 
-function createSatelliteProjectedShader(Cesium: any) {
+// 1. Architectural Clean Shader - High-end Digital Twin aesthetic with floor level delineations
+function createArchitecturalShader(Cesium: any) {
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_satelliteOrtho: {
-        type: Cesium.UniformType.SAMPLER_2D,
-        value: new Cesium.TextureUniform({
-          url: "/textures/bengaluru_satellite_ortho.jpg"
-        })
-      },
-      u_satBbox: {
-        type: Cesium.UniformType.VEC4,
-        value: new Cesium.Cartesian4(
-          77.51953125,
-          12.897489183755894,
-          77.6953125,
-          13.047372256948778
-        )
-      }
-    },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 posWC = fsInput.attributes.positionWC;
-        float lon = atan(posWC.y, posWC.x);
-        float p = length(posWC.xy);
-        float lat = atan(posWC.z, p);
-        
-        float lonDeg = degrees(lon);
-        float latDeg = degrees(lat);
-        
-        float u = (lonDeg - u_satBbox.x) / (u_satBbox.z - u_satBbox.x);
-        float v = (u_satBbox.w - latDeg) / (u_satBbox.w - u_satBbox.y);
-        
-        vec4 satTex = vec4(0.70, 0.68, 0.65, 1.0);
-        if (u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0) {
-          satTex = texture(u_satelliteOrtho, vec2(u, v));
-        }
-        
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
-        vec3 upWC = normalize(posWC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.80, dotUp);
         
-        // Invariant rooftop detector (1.0 = roof facing sky, 0.0 = vertical wall)
-        float isRoof = smoothstep(0.40, 0.85, dotUp);
+        // Floor plate groove lines every 3.5 meters
+        float heightMeters = length(fsInput.attributes.positionWC);
+        float floorMod = fract(heightMeters / 3.5);
+        float floorLine = smoothstep(0.0, 0.08, floorMod) * smoothstep(1.0, 0.92, floorMod);
         
-        // Exact real satellite photo pixels projected directly onto rooftops!
-        vec3 roofColor = satTex.rgb * 1.15;
+        vec3 roofColor = vec3(0.80, 0.82, 0.86);
+        vec3 facadeColor = mix(vec3(0.92, 0.93, 0.96), vec3(0.68, 0.72, 0.78), 1.0 - floorLine);
         
-        // Extruded vertical walls inherit building base satellite color shaded with depth
-        vec3 wallBaseColor = satTex.rgb * 0.75;
-        float verticalRib = abs(fract(posWC.z * 0.25) - 0.5) * 2.0;
-        vec3 wallColor = mix(wallBaseColor, wallBaseColor * 0.85, verticalRib * 0.25);
-        
-        material.diffuse = mix(wallColor, roofColor, isRoof);
-        material.roughness = mix(0.35, 0.85, isRoof);
-        material.specular = vec3(mix(0.35, 0.05, isRoof));
+        material.diffuse = mix(facadeColor, roofColor, isRoof);
+        material.roughness = mix(0.38, 0.85, isRoof);
+        material.specular = vec3(mix(0.45, 0.08, isRoof));
       }
     `
   });
 }
 
-function createPBRShader(Cesium: any) {
+// 2. Height-Coded Shader - Visualizes building heights across Bengaluru (Emerald to Amber/Coral)
+function createHeightCodedShader(Cesium: any) {
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        float isRoof = clamp(normalEC.z * 1.6, 0.0, 1.0);
-        vec3 roofColor = vec3(0.70, 0.68, 0.65);
-        vec3 facadeColor = vec3(0.32, 0.38, 0.46);
-        material.diffuse = mix(facadeColor, roofColor, isRoof);
-        material.roughness = mix(0.3, 0.85, isRoof);
-        material.specular = vec3(mix(0.5, 0.1, isRoof));
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.80, dotUp);
+        
+        // Bengaluru plateau elevation datum: ~6,379,050m
+        float bldgHeight = max(length(fsInput.attributes.positionWC) - 6379050.0, 0.0);
+        
+        vec3 c1 = vec3(0.13, 0.77, 0.50); // Emerald (<15m)
+        vec3 c2 = vec3(0.06, 0.71, 0.83); // Cyan (15-35m)
+        vec3 c3 = vec3(0.24, 0.44, 0.96); // Blue (35-65m)
+        vec3 c4 = vec3(0.98, 0.45, 0.15); // Coral/Amber (>65m)
+        
+        vec3 heightColor = c1;
+        if (bldgHeight > 65.0) {
+          heightColor = mix(c3, c4, clamp((bldgHeight - 65.0) / 45.0, 0.0, 1.0));
+        } else if (bldgHeight > 35.0) {
+          heightColor = mix(c2, c3, (bldgHeight - 35.0) / 30.0);
+        } else if (bldgHeight > 15.0) {
+          heightColor = mix(c1, c2, (bldgHeight - 15.0) / 20.0);
+        }
+        
+        material.diffuse = mix(heightColor * 0.85, heightColor * 1.15, isRoof);
+        material.roughness = 0.5;
+        material.specular = vec3(0.2);
       }
     `
   });
+}
+
+// 3. Cyber Dark Shader - Midnight tech hub twin with luminous accents
+function createCyberDarkShader(Cesium: any) {
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.80, dotUp);
+        
+        float heightMeters = length(fsInput.attributes.positionWC);
+        float floorMod = fract(heightMeters / 3.5);
+        float floorGlow = 1.0 - smoothstep(0.0, 0.12, floorMod) * smoothstep(1.0, 0.88, floorMod);
+        
+        vec3 baseDark = vec3(0.12, 0.14, 0.18);
+        vec3 neonCyan = vec3(0.0, 0.88, 0.95);
+        vec3 roofGlow = vec3(0.20, 0.28, 0.38);
+        
+        vec3 wallColor = mix(baseDark, neonCyan * 0.6, floorGlow * 0.4);
+        material.diffuse = mix(wallColor, roofGlow, isRoof);
+        material.roughness = 0.3;
+        material.specular = vec3(0.4);
+      }
+    `
+  });
+}
+
+// Helper to generate concrete support piers along elevated infrastructure
+function generateSupportPillars(
+  Cesium: any,
+  dataSource: any,
+  coordinates: [number, number][],
+  deckHeight: number,
+  spacingMeters = 80,
+  radius = 1.35,
+  color = "#71717a"
+) {
+  for (let i = 0; i < coordinates.length - 1; i++) {
+    const p1 = coordinates[i];
+    const p2 = coordinates[i + 1];
+    
+    const dx = (p2[0] - p1[0]) * 108000;
+    const dy = (p2[1] - p1[1]) * 111000;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const steps = Math.max(1, Math.floor(dist / spacingMeters));
+    
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const lon = p1[0] + (p2[0] - p1[0]) * t;
+      const lat = p1[1] + (p2[1] - p1[1]) * t;
+      
+      dataSource.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, deckHeight / 2),
+        cylinder: {
+          length: deckHeight,
+          topRadius: radius,
+          bottomRadius: radius * 1.15,
+          material: Cesium.Color.fromCssColorString(color),
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+    }
+  }
 }
 
 export default function MapViewer() {
@@ -144,22 +201,25 @@ export default function MapViewer() {
 
   // Data source & primitive references for layers
   const osmBuildingsRef = useRef<any>(null);
-  const custom3DBuildingsDataSourceRef = useRef<any>(null);
-  const lakesDataSourceRef = useRef<any>(null);
+  const metroDataSourceRef = useRef<any>(null);
+  const flyoversDataSourceRef = useRef<any>(null);
   const roadsDataSourceRef = useRef<any>(null);
+  const lakesDataSourceRef = useRef<any>(null);
   const drainsDataSourceRef = useRef<any>(null);
+  const landmarksDataSourceRef = useRef<any>(null);
   const pinDataSourceRef = useRef<any>(null);
   const baseImageryLayerRef = useRef<any>(null);
   const google3DTilesetRef = useRef<any>(null);
 
   // Component state
   const [loading, setLoading] = useState(true);
-  const [loadingMessage, setLoadingMessage] = useState("Initializing Cesium 3D Engine...");
+  const [loadingMessage, setLoadingMessage] = useState("Initializing Cesium 3D Digital Twin...");
   const [hasIonToken, setHasIonToken] = useState(false);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);
   const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
-  const [buildingTextureMode, setBuildingTextureMode] = useState<BuildingTextureMode>("satellite");
+  const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("architectural");
+  const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
 
   // Camera & view telemetry
   const [cameraState, setCameraState] = useState({
@@ -173,15 +233,17 @@ export default function MapViewer() {
   // Layer toggles state
   const [layers, setLayers] = useState<LayerState>({
     buildings: true,
+    metro: true,
+    flyovers: true,
     roads: true,
     lakes: true,
     drains: true,
     terrain: true
   });
 
-  const [baseMap, setBaseMap] = useState<BaseMapStyle>("aerial");
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("dark");
 
-  // Read stored or env Cesium Ion token, with fallback to official eval token
+  // Read stored or env Cesium Ion token
   const getCesiumToken = useCallback(() => {
     if (typeof window === "undefined") return CESIUM_EVAL_TOKEN;
     const local = localStorage.getItem("bengaluru_cesium_ion_token");
@@ -189,25 +251,6 @@ export default function MapViewer() {
     const envToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN;
     if (envToken && envToken.trim()) return envToken.trim();
     return CESIUM_EVAL_TOKEN;
-  }, []);
-
-  // Switch between 3D Building Texturing modes (Satellite Extruded, PBR Glass, Neutral)
-  const handleSwitchBuildingTextureMode = useCallback((mode: BuildingTextureMode) => {
-    const osmBuildings = osmBuildingsRef.current;
-    const Cesium = cesiumRef.current;
-    if (!osmBuildings || !Cesium) return;
-
-    if (mode === "satellite") {
-      osmBuildings.customShader = createSatelliteProjectedShader(Cesium);
-    } else if (mode === "pbr") {
-      osmBuildings.customShader = createPBRShader(Cesium);
-    } else {
-      osmBuildings.customShader = undefined;
-      osmBuildings.style = new Cesium.Cesium3DTileStyle({
-        color: "color('#d4d4d8')"
-      });
-    }
-    setBuildingTextureMode(mode);
   }, []);
 
   // Update base map imagery
@@ -220,11 +263,18 @@ export default function MapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "aerial") {
-        // High-resolution Esri World Imagery (reliable satellite tile service)
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
           credit: "© Esri, Maxar, Earthstar Geographics"
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+      } else if (style === "dark") {
+        // High-contrast dark digital twin base map
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+          maximumLevel: 19,
+          credit: "© CartoDB, © OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else {
@@ -242,6 +292,22 @@ export default function MapViewer() {
     }
   }, []);
 
+  // Switch Digital Twin visual shader styles
+  const handleSwitchTwinStyle = useCallback((style: DigitalTwinStyle) => {
+    const osmBuildings = osmBuildingsRef.current;
+    const Cesium = cesiumRef.current;
+    if (!osmBuildings || !Cesium) return;
+
+    if (style === "architectural") {
+      osmBuildings.customShader = createArchitecturalShader(Cesium);
+    } else if (style === "height-coded") {
+      osmBuildings.customShader = createHeightCodedShader(Cesium);
+    } else if (style === "cyber-dark") {
+      osmBuildings.customShader = createCyberDarkShader(Cesium);
+    }
+    setTwinStyle(style);
+  }, []);
+
   // Switch between Cesium OSM 3D Buildings and Google Photorealistic 3D Tiles
   const handleSwitchMeshSource = useCallback(async (source: Mesh3DSource) => {
     const viewer = viewerRef.current;
@@ -251,7 +317,7 @@ export default function MapViewer() {
     try {
       if (source === "google") {
         if (osmBuildingsRef.current) osmBuildingsRef.current.show = false;
-        if (custom3DBuildingsDataSourceRef.current) custom3DBuildingsDataSourceRef.current.show = false;
+        if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = false;
 
         if (!google3DTilesetRef.current) {
           setLoading(true);
@@ -270,7 +336,7 @@ export default function MapViewer() {
         if (google3DTilesetRef.current) google3DTilesetRef.current.show = false;
         viewer.scene.globe.show = true;
         if (osmBuildingsRef.current) osmBuildingsRef.current.show = layers.buildings;
-        if (custom3DBuildingsDataSourceRef.current) custom3DBuildingsDataSourceRef.current.show = layers.buildings;
+        if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = layers.buildings;
       }
       setMeshSource(source);
     } catch (err) {
@@ -280,7 +346,7 @@ export default function MapViewer() {
     }
   }, [layers.buildings]);
 
-  // Initialize Cesium
+  // Initialize Cesium & Digital Twin Models
   useEffect(() => {
     let viewer: any = null;
     let isMounted = true;
@@ -288,7 +354,7 @@ export default function MapViewer() {
     async function initCesium() {
       if (!containerRef.current) return;
 
-      setLoadingMessage("Configuring 3D environment & projection...");
+      setLoadingMessage("Configuring 3D digital twin engine & elevation model...");
       const Cesium = await loadCesium();
       cesiumRef.current = Cesium;
 
@@ -300,8 +366,7 @@ export default function MapViewer() {
       }
       setHasIonToken(Boolean(Cesium.Ion.defaultAccessToken));
 
-      // 1. Prepare Terrain BEFORE creating Viewer so all geometry & tilesets share the exact same ground elevation (920m)
-      setLoadingMessage("Configuring terrain & elevation model...");
+      // 1. Prepare Terrain BEFORE creating Viewer so all geometry & tilesets share the exact same 920m ground elevation
       let initialTerrain;
       try {
         initialTerrain = await Cesium.createWorldTerrainAsync({
@@ -313,14 +378,13 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: High-resolution satellite aerial
-      const initialProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      // Base imagery provider: Dark Digital Twin
+      const darkProvider = new Cesium.UrlTemplateImageryProvider({
+        url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
         maximumLevel: 19,
-        credit: "© Esri, Maxar, Earthstar Geographics"
+        credit: "© CartoDB, © OpenStreetMap"
       });
 
-      // Configure Cesium Viewer with terrain already attached from frame 0
       viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
         timeline: false,
@@ -330,38 +394,203 @@ export default function MapViewer() {
         sceneModePicker: false,
         geocoder: false,
         baseLayerPicker: false,
-        infoBox: true,
+        infoBox: false,
         selectionIndicator: false,
         terrainProvider: initialTerrain,
-        baseLayer: new Cesium.ImageryLayer(initialProvider),
+        baseLayer: new Cesium.ImageryLayer(darkProvider),
         shouldAnimate: false
       });
       viewerRef.current = viewer;
       baseImageryLayerRef.current = viewer.imageryLayers.get(0);
 
-      // Disable default lighting darkness for clear inspection and enable depth testing
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = true;
       viewer.scene.globe.depthTestAgainstTerrain = true;
 
-      // 2. Add Cesium OSM 3D Buildings - Extrudes and projects real satellite imagery onto every building in Bengaluru!
-      setLoadingMessage("Mapping every building in Bengaluru with extruded satellite imagery...");
+      // 2. Add Cesium OSM 3D Buildings - Clean Architectural Digital Twin Shader
+      setLoadingMessage("Synthesizing 3D buildings with architectural digital twin shaders...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
-        osmBuildings.customShader = createSatelliteProjectedShader(Cesium);
+        osmBuildings.customShader = createArchitecturalShader(Cesium);
         viewer.scene.primitives.add(osmBuildings);
         osmBuildingsRef.current = osmBuildings;
       } catch (err) {
         console.warn("Cesium OSM Buildings load failed:", err);
       }
 
-      // 3. Add Landmark Callout Labels (anchored firmly to the top of landmarks without duplicate overlapping box geometry)
+      // 3. Add 3D Elevated Namma Metro Viaducts, Pillars & Stations
+      setLoadingMessage("Constructing 3D elevated Namma Metro viaducts & stations...");
+      const metroDS = new Cesium.CustomDataSource("bengaluru-3d-metro");
+      BENGALURU_METRO_LINES.forEach((line) => {
+        const coords = line.coordinates;
+        const positions = Cesium.Cartesian3.fromDegreesArray(
+          coords.flatMap(([lon, lat]) => [lon, lat])
+        );
+
+        // 3D Elevated Viaduct Corridor Box Girder
+        metroDS.entities.add({
+          name: line.name,
+          properties: {
+            category: "Namma Metro",
+            deckHeight: line.deckHeight,
+            description: `${line.name} elevated transit corridor running across Bengaluru.`
+          },
+          corridor: {
+            positions,
+            width: line.deckWidth,
+            cornerType: Cesium.CornerType.ROUNDED,
+            height: line.deckHeight,
+            extrudedHeight: line.deckHeight - 1.8,
+            material: Cesium.Color.fromCssColorString(line.color),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+
+        // Elevated support piers along line
+        generateSupportPillars(
+          Cesium,
+          metroDS,
+          coords,
+          line.deckHeight,
+          80,
+          1.2,
+          "#52525b"
+        );
+
+        // 3D Elevated Stations
+        line.stations.forEach((stn) => {
+          metroDS.entities.add({
+            name: `${stn.name} Metro Station`,
+            position: Cesium.Cartesian3.fromDegrees(stn.lon, stn.lat, stn.height),
+            properties: {
+              category: "Metro Station",
+              height: stn.height,
+              stationCode: stn.code,
+              metroLine: line.name,
+              description: `Elevated station along ${line.name}. Station Code: ${stn.code}`
+            },
+            box: {
+              dimensions: new Cesium.Cartesian3(24, 65, 8.5),
+              material: Cesium.Color.fromCssColorString(line.color).withAlpha(0.95),
+              outline: true,
+              outlineColor: Cesium.Color.WHITE,
+              heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+            },
+            point: {
+              pixelSize: 8,
+              color: Cesium.Color.fromCssColorString(line.color),
+              outlineColor: Cesium.Color.WHITE,
+              outlineWidth: 2,
+              heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+            },
+            label: {
+              text: `🚇 ${stn.name}`,
+              font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
+              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              fillColor: Cesium.Color.WHITE,
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 2,
+              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+              pixelOffset: new Cesium.Cartesian2(0, -18),
+              heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+              distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 7500)
+            }
+          });
+        });
+      });
+      await viewer.dataSources.add(metroDS);
+      metroDataSourceRef.current = metroDS;
+
+      // 4. Add 3D Elevated Flyovers, Expressways & Interchanges
+      setLoadingMessage("Erecting 3D elevated flyovers & expressways with support pillars...");
+      const flyoversDS = new Cesium.CustomDataSource("bengaluru-3d-flyovers");
+      BENGALURU_FLYOVERS_3D.forEach((flyover) => {
+        const coords = flyover.coordinates;
+        const positions = Cesium.Cartesian3.fromDegreesArray(
+          coords.flatMap(([lon, lat]) => [lon, lat])
+        );
+
+        // 3D Elevated Flyover Deck
+        flyoversDS.entities.add({
+          name: flyover.name,
+          properties: {
+            category: flyover.type,
+            deckHeight: flyover.deckHeight,
+            description: flyover.description
+          },
+          corridor: {
+            positions,
+            width: flyover.deckWidth,
+            cornerType: Cesium.CornerType.ROUNDED,
+            height: flyover.deckHeight,
+            extrudedHeight: flyover.deckHeight - 2.0,
+            material: Cesium.Color.fromCssColorString("#27272a"), // Asphalt deck
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString(flyover.color), // Luminous safety rail
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+
+        // Concrete support pillars
+        generateSupportPillars(
+          Cesium,
+          flyoversDS,
+          coords,
+          flyover.deckHeight,
+          70,
+          1.6,
+          "#71717a"
+        );
+
+        // Midpoint landmark label
+        const midIdx = Math.floor(coords.length / 2);
+        const midPoint = coords[midIdx];
+        flyoversDS.entities.add({
+          name: flyover.name,
+          position: Cesium.Cartesian3.fromDegrees(midPoint[0], midPoint[1], flyover.deckHeight + 6),
+          properties: {
+            category: flyover.type,
+            deckHeight: flyover.deckHeight,
+            description: flyover.description
+          },
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.fromCssColorString(flyover.color),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 1.5,
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          },
+          label: {
+            text: `🌉 ${flyover.name}`,
+            font: "11px -apple-system, BlinkMacSystemFont, sans-serif",
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -12),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 9000)
+          }
+        });
+      });
+      await viewer.dataSources.add(flyoversDS);
+      flyoversDataSourceRef.current = flyoversDS;
+
+      // 5. Add Landmark Callout Labels
       const landmarkLabelsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
       BENGALURU_3D_LANDMARKS.forEach((item) => {
         const center = item.coordinates[0];
         landmarkLabelsDS.entities.add({
           name: item.name,
-          position: Cesium.Cartesian3.fromDegrees(center[0], center[1], item.extrudedHeight + 15),
+          position: Cesium.Cartesian3.fromDegrees(center[0], center[1], item.extrudedHeight + 12),
+          properties: {
+            category: "Civic Structure",
+            height: item.extrudedHeight,
+            description: item.description
+          },
           point: {
             pixelSize: 6,
             color: Cesium.Color.fromCssColorString("#38bdf8"),
@@ -380,19 +609,14 @@ export default function MapViewer() {
             pixelOffset: new Cesium.Cartesian2(0, -9),
             heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
             distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 8000)
-          },
-          description: `<div style="font-family: sans-serif; font-size: 13px; line-height: 1.5; color: #222;">
-            <p><strong>Type:</strong> ${item.type}</p>
-            <p><strong>Height:</strong> ${item.extrudedHeight} meters</p>
-            <p>${item.description || ""}</p>
-          </div>`
+          }
         });
       });
       await viewer.dataSources.add(landmarkLabelsDS);
-      custom3DBuildingsDataSourceRef.current = landmarkLabelsDS;
+      landmarksDataSourceRef.current = landmarkLabelsDS;
 
-      // 4. Load Bengaluru Lakes
-      setLoadingMessage("Loading lakes and water bodies...");
+      // 6. Load Bengaluru Lakes
+      setLoadingMessage("Mapping lakes and hydro reservoirs...");
       try {
         const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_lakes.geojson", {
           clampToGround: true
@@ -411,8 +635,8 @@ export default function MapViewer() {
         console.warn("Failed to load lakes geojson:", err);
       }
 
-      // 5. Load Bengaluru Stormwater Drains (Rajakaluves)
-      setLoadingMessage("Loading stormwater drain networks...");
+      // 7. Load Bengaluru Stormwater Drains (Rajakaluves)
+      setLoadingMessage("Mapping stormwater drainage valleys...");
       try {
         const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
           clampToGround: true
@@ -431,8 +655,8 @@ export default function MapViewer() {
         console.warn("Failed to load stormwater drains geojson:", err);
       }
 
-      // 6. Load Bengaluru Roads
-      setLoadingMessage("Loading arterial road networks...");
+      // 8. Load Bengaluru Roads
+      setLoadingMessage("Mapping arterial road network...");
       try {
         const roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads.geojson", {
           clampToGround: true
@@ -451,10 +675,70 @@ export default function MapViewer() {
         console.warn("Failed to load roads geojson:", err);
       }
 
-      // 7. Pin data source for search selections
+      // Pin data source for search selections
       const pinDS = new Cesium.CustomDataSource("search-pins");
       await viewer.dataSources.add(pinDS);
       pinDataSourceRef.current = pinDS;
+
+      // 9. Interactive Digital Twin Click-to-Inspect Handler
+      const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+      clickHandler.setInputAction((movement: any) => {
+        const picked = viewer.scene.pick(movement.position);
+        if (!picked) {
+          setInspectorData(null);
+          return;
+        }
+
+        const cartesian = viewer.scene.pickPosition(movement.position);
+        let lat = 12.9716;
+        let lon = 77.5946;
+        if (cartesian) {
+          const carto = Cesium.Cartographic.fromCartesian(cartesian);
+          lat = Cesium.Math.toDegrees(carto.latitude);
+          lon = Cesium.Math.toDegrees(carto.longitude);
+        }
+
+        if (picked.id) {
+          const entity = picked.id;
+          const name = entity.name || "Infrastructure Asset";
+          let category = "Urban Infrastructure";
+          if (name.includes("Metro")) category = "Namma Metro";
+          else if (name.includes("Flyover") || name.includes("Expressway") || name.includes("Interchange")) category = "Elevated Expressway";
+          else if (name.includes("Lake")) category = "Lake Basin";
+          else if (name.includes("Drain") || name.includes("Valley")) category = "Stormwater Drain";
+
+          const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+          setInspectorData({
+            title: name,
+            category: props.category || category,
+            height: props.height || props.deckHeight || 14,
+            elevation: 920,
+            lat,
+            lon,
+            details: props.description ? { "Overview": props.description } : undefined
+          });
+        } else if (picked instanceof Cesium.Cesium3DTileFeature) {
+          const feature = picked;
+          const rawName = feature.getProperty("name") || feature.getProperty("building") || "Bengaluru Urban Structure";
+          const height = feature.getProperty("cesium#estimatedHeight") || feature.getProperty("height") || 22.0;
+          const levels = feature.getProperty("building:levels") || Math.max(1, Math.round(Number(height) / 3.5));
+
+          setInspectorData({
+            title: typeof rawName === "string" ? rawName : "Commercial / Residential Building",
+            category: Number(height) > 60 ? "Skyscraper" : Number(height) > 25 ? "Commercial Structure" : "Urban Building",
+            height: Math.round(Number(height)),
+            floors: Number(levels),
+            elevation: 920,
+            lat,
+            lon,
+            details: {
+              "Structure Type": feature.getProperty("building") || "Cadastral 3D Building",
+              "City Zone": "Bengaluru Urban",
+              "Elevation Datum": "920m (WGS84 Ellipsoid Clamped)"
+            }
+          });
+        }
+      }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
       // Camera telemetry listener
       viewer.camera.changed.addEventListener(() => {
@@ -472,11 +756,11 @@ export default function MapViewer() {
             });
           }
         } catch {
-          // ignore transient math errors during fast drag
+          // ignore transient math errors during drag
         }
       });
 
-      // Fly to initial camera target: Central Bengaluru (Vidhana Soudha / CBD area)
+      // Fly to initial camera target: Central Bengaluru (Vidhana Soudha / CBD)
       viewer.camera.flyTo({
         destination: Cesium.Cartesian3.fromDegrees(77.5907, 12.9720, 1600),
         orientation: {
@@ -511,24 +795,18 @@ export default function MapViewer() {
     if (!viewer || !Cesium) return;
 
     if (layerKey === "buildings") {
-      if (osmBuildingsRef.current) {
-        osmBuildingsRef.current.show = nextState;
-      }
-      if (custom3DBuildingsDataSourceRef.current) {
-        custom3DBuildingsDataSourceRef.current.show = nextState;
-      }
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = nextState;
+      if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = nextState;
+    } else if (layerKey === "metro") {
+      if (metroDataSourceRef.current) metroDataSourceRef.current.show = nextState;
+    } else if (layerKey === "flyovers") {
+      if (flyoversDataSourceRef.current) flyoversDataSourceRef.current.show = nextState;
     } else if (layerKey === "lakes") {
-      if (lakesDataSourceRef.current) {
-        lakesDataSourceRef.current.show = nextState;
-      }
+      if (lakesDataSourceRef.current) lakesDataSourceRef.current.show = nextState;
     } else if (layerKey === "roads") {
-      if (roadsDataSourceRef.current) {
-        roadsDataSourceRef.current.show = nextState;
-      }
+      if (roadsDataSourceRef.current) roadsDataSourceRef.current.show = nextState;
     } else if (layerKey === "drains") {
-      if (drainsDataSourceRef.current) {
-        drainsDataSourceRef.current.show = nextState;
-      }
+      if (drainsDataSourceRef.current) drainsDataSourceRef.current.show = nextState;
     } else if (layerKey === "terrain") {
       if (nextState) {
         try {
@@ -558,7 +836,6 @@ export default function MapViewer() {
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
 
-    // Place indicator pin on location
     if (pinDataSourceRef.current) {
       pinDataSourceRef.current.entities.removeAll();
       pinDataSourceRef.current.entities.add({
@@ -588,6 +865,10 @@ export default function MapViewer() {
   const handleFocusLayer = useCallback((layerKey: keyof LayerState) => {
     if (layerKey === "buildings") {
       flyToLocation(12.9720, 77.5907, 1400, -28, 35);
+    } else if (layerKey === "metro") {
+      flyToLocation(12.9780, 77.6385, 750, -28, 260); // Indiranagar Metro Viaduct
+    } else if (layerKey === "flyovers") {
+      flyToLocation(12.9175, 77.6228, 900, -32, 340); // Central Silk Board & Elevated Tollway
     } else if (layerKey === "roads") {
       flyToLocation(12.9170, 77.6230, 2400, -35, 0);
     } else if (layerKey === "lakes") {
@@ -616,8 +897,7 @@ export default function MapViewer() {
 
   const handleResetNorth = useCallback(() => {
     const viewer = viewerRef.current;
-    const Cesium = cesiumRef.current;
-    if (!viewer || !Cesium) return;
+    if (!viewer) return;
 
     viewer.camera.flyTo({
       destination: viewer.camera.position,
@@ -677,7 +957,6 @@ export default function MapViewer() {
         });
         URL.revokeObjectURL(blobUrl);
       } else {
-        // GeoJSON or JSON
         type = "geojson";
         const text = await file.text();
         const json = JSON.parse(text);
@@ -703,7 +982,6 @@ export default function MapViewer() {
 
       setImportedLayers((prev) => [newLayer, ...prev]);
 
-      // Automatically fly camera to uploaded layer
       viewer.flyTo(ds, {
         duration: 1.5,
         offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 0)
@@ -714,7 +992,6 @@ export default function MapViewer() {
     }
   }, []);
 
-  // Load pre-configured sample files
   const handleLoadSample = useCallback(async (type: "geojson" | "kml") => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -834,7 +1111,14 @@ export default function MapViewer() {
         <SearchBar onSelectLocation={flyToLocation} />
       </div>
 
-      {/* Sidebar with GIS layer toggles and file import */}
+      {/* Digital Twin Asset Inspector Card */}
+      <DigitalTwinInspector
+        data={inspectorData}
+        onClose={() => setInspectorData(null)}
+        onFocus={flyToLocation}
+      />
+
+      {/* Sidebar with GIS layer toggles and digital twin controls */}
       <Sidebar
         layers={layers}
         onToggleLayer={handleToggleLayer}
@@ -843,8 +1127,8 @@ export default function MapViewer() {
         onChangeBaseMap={applyBaseMap}
         meshSource={meshSource}
         onSwitchMeshSource={handleSwitchMeshSource}
-        buildingTextureMode={buildingTextureMode}
-        onSwitchBuildingTextureMode={handleSwitchBuildingTextureMode}
+        twinStyle={twinStyle}
+        onSwitchTwinStyle={handleSwitchTwinStyle}
         importedLayers={importedLayers}
         onToggleImportedLayer={handleToggleImportedLayer}
         onRemoveImportedLayer={handleRemoveImportedLayer}
