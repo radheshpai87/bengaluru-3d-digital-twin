@@ -194,6 +194,19 @@ export default function MapViewer() {
       }
       setHasIonToken(Boolean(Cesium.Ion.defaultAccessToken));
 
+      // 1. Prepare Terrain BEFORE creating Viewer so all geometry & tilesets share the exact same ground elevation (920m)
+      setLoadingMessage("Configuring terrain & elevation model...");
+      let initialTerrain;
+      try {
+        initialTerrain = await Cesium.createWorldTerrainAsync({
+          requestWaterMask: true,
+          requestVertexNormals: true
+        });
+      } catch (err) {
+        console.warn("World terrain fallback to ellipsoid:", err);
+        initialTerrain = new Cesium.EllipsoidTerrainProvider();
+      }
+
       // Base imagery provider: OpenStreetMap
       const osmProvider = new Cesium.UrlTemplateImageryProvider({
         url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -201,7 +214,7 @@ export default function MapViewer() {
         credit: "© OpenStreetMap contributors"
       });
 
-      // Configure Cesium Viewer
+      // Configure Cesium Viewer with terrain already attached from frame 0
       viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
         timeline: false,
@@ -213,29 +226,17 @@ export default function MapViewer() {
         baseLayerPicker: false,
         infoBox: true,
         selectionIndicator: false,
+        terrainProvider: initialTerrain,
         baseLayer: new Cesium.ImageryLayer(osmProvider),
-        shouldAnimate: true
+        shouldAnimate: false
       });
       viewerRef.current = viewer;
       baseImageryLayerRef.current = viewer.imageryLayers.get(0);
 
-      // Disable default lighting darkness for clear inspection
+      // Disable default lighting darkness for clear inspection and enable depth testing
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = true;
       viewer.scene.globe.depthTestAgainstTerrain = true;
-
-      // 1. Configure Terrain
-      setLoadingMessage("Configuring terrain & elevation model...");
-      try {
-        const worldTerrain = await Cesium.createWorldTerrainAsync({
-          requestWaterMask: true,
-          requestVertexNormals: true
-        });
-        viewer.terrainProvider = worldTerrain;
-      } catch (err) {
-        console.warn("World terrain fallback to ellipsoid:", err);
-        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
-      }
 
       // 2. Add Cesium OSM 3D Buildings - Maps EVERY single building in Bengaluru to 3D!
       setLoadingMessage("Mapping every building in Bengaluru to 3D...");
@@ -258,37 +259,41 @@ export default function MapViewer() {
         console.warn("Cesium OSM Buildings load failed:", err);
       }
 
-      // 3. Add Extruded 3D Landmark Structures clamped to ground
-      const customBuildingsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
+      // 3. Add Landmark Callout Labels (anchored firmly to the top of landmarks without duplicate overlapping box geometry)
+      const landmarkLabelsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
       BENGALURU_3D_LANDMARKS.forEach((item) => {
-        const hierarchy = Cesium.Cartesian3.fromDegreesArray(
-          item.coordinates.flat()
-        );
-        customBuildingsDS.entities.add({
+        const center = item.coordinates[0];
+        landmarkLabelsDS.entities.add({
           name: item.name,
+          position: Cesium.Cartesian3.fromDegrees(center[0], center[1], item.extrudedHeight + 15),
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.fromCssColorString("#38bdf8"),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 1.5,
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          },
+          label: {
+            text: item.name,
+            font: "11px -apple-system, BlinkMacSystemFont, sans-serif",
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -9),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 8000)
+          },
           description: `<div style="font-family: sans-serif; font-size: 13px; line-height: 1.5; color: #222;">
             <p><strong>Type:</strong> ${item.type}</p>
             <p><strong>Height:</strong> ${item.extrudedHeight} meters</p>
             <p>${item.description || ""}</p>
-          </div>`,
-          polygon: {
-            hierarchy: hierarchy,
-            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-            extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            extrudedHeight: item.extrudedHeight,
-            material: new Cesium.Color(
-              item.color[0],
-              item.color[1],
-              item.color[2],
-              item.color[3]
-            ),
-            outline: true,
-            outlineColor: Cesium.Color.BLACK.withAlpha(0.6)
-          }
+          </div>`
         });
       });
-      await viewer.dataSources.add(customBuildingsDS);
-      custom3DBuildingsDataSourceRef.current = customBuildingsDS;
+      await viewer.dataSources.add(landmarkLabelsDS);
+      custom3DBuildingsDataSourceRef.current = landmarkLabelsDS;
 
       // 4. Load Bengaluru Lakes
       setLoadingMessage("Loading lakes and water bodies...");
