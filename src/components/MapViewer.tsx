@@ -9,6 +9,7 @@ import {
   ImportedLayer,
   InspectorData
 } from "@/types/map";
+import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
 import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
 import { BENGALURU_METRO_LINES } from "@/data/bengaluru-metro-3d";
 import { BENGALURU_FLYOVERS_3D } from "@/data/bengaluru-flyovers-3d";
@@ -212,6 +213,7 @@ export default function MapViewer() {
   const pinDataSourceRef = useRef<any>(null);
   const baseImageryLayerRef = useRef<any>(null);
   const google3DTilesetRef = useRef<any>(null);
+  const proposedBuildingDSRef = useRef<any>(null);
 
   // Component state
   const [loading, setLoading] = useState(true);
@@ -222,6 +224,15 @@ export default function MapViewer() {
   const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
   const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("architectural");
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
+
+  // Land Due Diligence & Building Planner State
+  const [siteCoordinates, setSiteCoordinates] = useState({
+    lat: 12.9716,
+    lon: 77.5946,
+    elevation: 920
+  });
+  const [isPickingSite, setIsPickingSite] = useState<boolean>(false);
+  const isPickingSiteRef = useRef<boolean>(false);
 
   // Camera & view telemetry
   const [cameraState, setCameraState] = useState({
@@ -665,19 +676,33 @@ export default function MapViewer() {
       // 10. Interactive Digital Twin Click-to-Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
       clickHandler.setInputAction((movement: any) => {
-        const picked = viewer.scene.pick(movement.position);
-        if (!picked) {
-          setInspectorData(null);
-          return;
-        }
-
         const cartesian = viewer.scene.pickPosition(movement.position);
         let lat = 12.9716;
         let lon = 77.5946;
+        let elevation = 920;
         if (cartesian) {
           const carto = Cesium.Cartographic.fromCartesian(cartesian);
           lat = Cesium.Math.toDegrees(carto.latitude);
           lon = Cesium.Math.toDegrees(carto.longitude);
+          elevation = Math.round(carto.height) || 920;
+        }
+
+        // Intercept click if user is in "Pick Site on 3D Map" mode
+        if (isPickingSiteRef.current) {
+          setSiteCoordinates({
+            lat,
+            lon,
+            elevation
+          });
+          setIsPickingSite(false);
+          isPickingSiteRef.current = false;
+          return;
+        }
+
+        const picked = viewer.scene.pick(movement.position);
+        if (!picked) {
+          setInspectorData(null);
+          return;
         }
 
         if (picked.id) {
@@ -1369,6 +1394,113 @@ export default function MapViewer() {
     }
   }, []);
 
+  // Land Due Diligence & Building Preview Handlers
+  const handlePreview3DBuilding = useCallback((
+    config: BuildingConfig,
+    lat: number,
+    lon: number,
+    result: SiteEvaluationResult
+  ) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (!proposedBuildingDSRef.current) {
+      const ds = new Cesium.CustomDataSource("proposed-3d-building");
+      viewer.dataSources.add(ds);
+      proposedBuildingDSRef.current = ds;
+    }
+
+    const ds = proposedBuildingDSRef.current;
+    ds.entities.removeAll();
+
+    const plotWidthM = config.plotWidthFt * 0.3048;
+    const plotDepthM = config.plotDepthFt * 0.3048;
+    const bldgWidthM = Math.max(3.0, plotWidthM - (result.setbacks.leftM + result.setbacks.rightM));
+    const bldgDepthM = Math.max(3.0, plotDepthM - (result.setbacks.frontM + result.setbacks.rearM));
+    const bldgHeightM = Math.max(3.2, config.floors * 3.2);
+
+    // 1. Plot boundary ground parcel
+    const halfW = (plotWidthM / 2) / 108000;
+    const halfD = (plotDepthM / 2) / 111000;
+    ds.entities.add({
+      name: `Plot Boundary (${config.plotWidthFt}×${config.plotDepthFt} ft)`,
+      rectangle: {
+        coordinates: new Cesium.Rectangle(
+          Cesium.Math.toRadians(lon - halfW),
+          Cesium.Math.toRadians(lat - halfD),
+          Cesium.Math.toRadians(lon + halfW),
+          Cesium.Math.toRadians(lat + halfD)
+        ),
+        material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+        classificationType: Cesium.ClassificationType.TERRAIN
+      }
+    });
+
+    // 2. Extruded 3D Proposed Building Box
+    ds.entities.add({
+      name: `Proposed Building (${config.floors} Floors)`,
+      position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM / 2),
+      box: {
+        dimensions: new Cesium.Cartesian3(bldgWidthM, bldgDepthM, bldgHeightM),
+        material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.72),
+        outline: true,
+        outlineColor: Cesium.Color.WHITE,
+        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+      }
+    });
+
+    // 3. Floor slabs
+    for (let f = 1; f < config.floors; f++) {
+      const slabH = f * 3.2;
+      ds.entities.add({
+        name: `Floor ${f} Slab`,
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, slabH),
+        box: {
+          dimensions: new Cesium.Cartesian3(bldgWidthM + 0.3, bldgDepthM + 0.3, 0.25),
+          material: Cesium.Color.WHITE.withAlpha(0.85),
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+    }
+
+    // 4. Floating holographic badge
+    ds.entities.add({
+      name: "Building Telemetry Badge",
+      position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM + 3.5),
+      label: {
+        text: `🏡 Proposed House: ${config.plotWidthFt}×${config.plotDepthFt} ft\n${config.floors} Storeys (${bldgHeightM.toFixed(1)}m) • FAR: ${result.permissibleFar.toFixed(2)}\nBUA: ${result.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft`,
+        font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.fromCssColorString("#18181b"),
+        outlineWidth: 3,
+        showBackground: true,
+        backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.9),
+        backgroundPadding: new Cesium.Cartesian2(8, 6),
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+      }
+    });
+
+    // Fly camera down close to the proposed plot
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(lon - 0.0016, lat - 0.0016, 95),
+      orientation: {
+        heading: Cesium.Math.toRadians(45.0),
+        pitch: Cesium.Math.toRadians(-25.0),
+        roll: 0.0
+      },
+      duration: 1.8
+    });
+  }, []);
+
+  const handleClear3DBuilding = useCallback(() => {
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
+    }
+  }, []);
+
   return (
     <div className="relative w-full h-full overflow-hidden select-none bg-[#121214]">
       {/* Loading overlay */}
@@ -1419,6 +1551,23 @@ export default function MapViewer() {
         onSelectLocation={flyToLocation}
         onOpenTokenModal={() => setTokenModalOpen(true)}
         hasIonToken={hasIonToken}
+        currentLat={siteCoordinates.lat}
+        currentLon={siteCoordinates.lon}
+        currentElevation={siteCoordinates.elevation}
+        isPickingLocation={isPickingSite}
+        onTogglePickLocation={() => {
+          setIsPickingSite((prev) => {
+            const next = !prev;
+            isPickingSiteRef.current = next;
+            return next;
+          });
+        }}
+        onSelectSite={(lat, lon) => {
+          setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
+          flyToLocation(lat, lon, 750, -32, 20);
+        }}
+        onPreview3DBuilding={handlePreview3DBuilding}
+        onClear3DBuilding={handleClear3DBuilding}
       />
 
       {/* Navigation Controls (Google Earth style floating widgets) */}

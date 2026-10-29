@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource, DigitalTwinStyle } from "@/types/map";
 import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
+import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
+import DueDiligencePanel from "./DueDiligencePanel";
 
 interface SidebarProps {
   layers: LayerState;
@@ -42,6 +44,15 @@ interface SidebarProps {
   onSelectLocation: (lat: number, lon: number, height?: number, pitch?: number, heading?: number) => void;
   onOpenTokenModal: () => void;
   hasIonToken: boolean;
+  // Land Due Diligence & Building Planner Props
+  currentLat?: number;
+  currentLon?: number;
+  currentElevation?: number;
+  isPickingLocation?: boolean;
+  onTogglePickLocation?: () => void;
+  onSelectSite?: (lat: number, lon: number) => void;
+  onPreview3DBuilding?: (config: BuildingConfig, lat: number, lon: number, result: SiteEvaluationResult) => void;
+  onClear3DBuilding?: () => void;
 }
 
 export default function Sidebar({
@@ -62,10 +73,18 @@ export default function Sidebar({
   onLoadSample,
   onSelectLocation,
   onOpenTokenModal,
-  hasIonToken
+  hasIonToken,
+  currentLat = 12.9716,
+  currentLon = 77.5946,
+  currentElevation = 920,
+  isPickingLocation = false,
+  onTogglePickLocation = () => {},
+  onSelectSite = () => {},
+  onPreview3DBuilding = () => {},
+  onClear3DBuilding = () => {}
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [activeTab, setActiveTab] = useState<"layers" | "import" | "places">("layers");
+  const [activeTab, setActiveTab] = useState<"layers" | "build" | "import" | "places">("layers");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -134,7 +153,7 @@ export default function Sidebar({
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-[#2d2d33] bg-[#141416] text-xs">
+        <div className="flex border-b border-[#2d2d33] bg-[#141416] text-[11px]">
           <button
             onClick={() => setActiveTab("layers")}
             className={`flex-1 py-2 text-center font-medium border-b-2 transition ${
@@ -146,14 +165,14 @@ export default function Sidebar({
             Twin Layers
           </button>
           <button
-            onClick={() => setActiveTab("import")}
+            onClick={() => setActiveTab("build")}
             className={`flex-1 py-2 text-center font-medium border-b-2 transition ${
-              activeTab === "import"
-                ? "border-zinc-200 text-zinc-100 bg-zinc-800/40"
+              activeTab === "build"
+                ? "border-emerald-500 text-emerald-300 bg-zinc-800/40"
                 : "border-transparent text-zinc-400 hover:text-zinc-200"
             }`}
           >
-            GIS Import
+            Build &amp; Plan
           </button>
           <button
             onClick={() => setActiveTab("places")}
@@ -164,6 +183,16 @@ export default function Sidebar({
             }`}
           >
             Key Hubs
+          </button>
+          <button
+            onClick={() => setActiveTab("import")}
+            className={`flex-1 py-2 text-center font-medium border-b-2 transition ${
+              activeTab === "import"
+                ? "border-zinc-200 text-zinc-100 bg-zinc-800/40"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            GIS Import
           </button>
         </div>
 
@@ -612,6 +641,20 @@ export default function Sidebar({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* TAB: BUILD & PLAN / LAND DUE DILIGENCE */}
+          {activeTab === "build" && (
+            <DueDiligencePanel
+              currentLat={currentLat}
+              currentLon={currentLon}
+              currentElevation={currentElevation}
+              isPickingLocation={isPickingLocation}
+              onTogglePickLocation={onTogglePickLocation}
+              onSelectSite={onSelectSite}
+              onPreview3DBuilding={onPreview3DBuilding}
+              onClear3DBuilding={onClear3DBuilding}
+            />
           )}
 
           {/* TAB: GIS IMPORT */}
