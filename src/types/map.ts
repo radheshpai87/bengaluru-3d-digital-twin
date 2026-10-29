@@ -3,6 +3,7 @@ export interface LayerState {
   metro: boolean;
   flyovers: boolean;
   roads: boolean;
+  parks: boolean;
   lakes: boolean;
   drains: boolean;
   terrain: boolean;

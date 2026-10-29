@@ -8,6 +8,7 @@ import {
   Network,
   Mountain,
   TrainFront,
+  Trees,
   Upload,
   Eye,
   EyeOff,
@@ -285,8 +286,8 @@ export default function Sidebar({
                     >
                       <Route className="w-4 h-4 text-amber-500 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        <div className="font-medium text-zinc-200 truncate">Surface Arterial Roads</div>
-                        <div className="text-[10px] text-zinc-400 truncate">ORR loop, MG Road, OMR, Airport NH44</div>
+                        <div className="font-medium text-zinc-200 truncate">Roads & Arterials</div>
+                        <div className="text-[10px] text-zinc-400 truncate">Overture Maps transportation corridors</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -309,6 +310,40 @@ export default function Sidebar({
                     </div>
                   </div>
 
+                  {/* Parks & Urban Green Spaces Toggle (Overture Maps) */}
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("parks")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Trees className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">Parks & Green Spaces</div>
+                        <div className="text-[10px] text-zinc-400 truncate">
+                          1,783 parks from Overture Maps
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("parks");
+                        }}
+                        title="Focus on Cubbon Park & Botanical Gardens"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.parks}
+                        onChange={() => onToggleLayer("parks")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
                   {/* Lakes & Water Bodies */}
                   <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
                     <div
@@ -318,7 +353,7 @@ export default function Sidebar({
                       <Droplets className="w-4 h-4 text-sky-400 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
                         <div className="font-medium text-zinc-200 truncate">Lakes & Hydro Bodies</div>
-                        <div className="text-[10px] text-zinc-400 truncate">Ulsoor, Bellandur, Sankey, Hebbal</div>
+                        <div className="text-[10px] text-zinc-400 truncate">4,384 lakes from Overture Maps</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">

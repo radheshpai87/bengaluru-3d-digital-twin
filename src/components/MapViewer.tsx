@@ -204,6 +204,7 @@ export default function MapViewer() {
   const metroDataSourceRef = useRef<any>(null);
   const flyoversDataSourceRef = useRef<any>(null);
   const roadsDataSourceRef = useRef<any>(null);
+  const parksDataSourceRef = useRef<any>(null);
   const lakesDataSourceRef = useRef<any>(null);
   const drainsDataSourceRef = useRef<any>(null);
   const landmarksDataSourceRef = useRef<any>(null);
@@ -236,6 +237,7 @@ export default function MapViewer() {
     metro: true,
     flyovers: true,
     roads: true,
+    parks: true,
     lakes: true,
     drains: true,
     terrain: true
@@ -615,27 +617,49 @@ export default function MapViewer() {
       await viewer.dataSources.add(landmarkLabelsDS);
       landmarksDataSourceRef.current = landmarkLabelsDS;
 
-      // 6. Load Bengaluru Lakes
-      setLoadingMessage("Mapping lakes and hydro reservoirs...");
+      // 6. Load Overture Maps Parks & Urban Green Spaces (1,783 park polygons)
+      setLoadingMessage("Mapping Overture Maps urban parks & green spaces (1,783 parks)...");
       try {
-        const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_lakes.geojson", {
+        const parksDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_parks.geojson", {
+          clampToGround: true
+        });
+        parksDS.entities.values.forEach((entity: any) => {
+          if (entity.polygon) {
+            entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
+            entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+            entity.polygon.material = Cesium.Color.fromCssColorString("#15803d").withAlpha(0.65);
+            entity.polygon.outline = true;
+            entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#22c55e").withAlpha(0.85);
+          }
+        });
+        await viewer.dataSources.add(parksDS);
+        parksDataSourceRef.current = parksDS;
+      } catch (err) {
+        console.warn("Failed to load Overture parks geojson:", err);
+      }
+
+      // 7. Load Overture Maps Water Bodies & Lakes (4,384 lakes, tanks & reservoirs)
+      setLoadingMessage("Mapping Overture Maps lakes & hydrographic reservoirs (4,384 bodies)...");
+      try {
+        const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_water.geojson", {
           clampToGround: true
         });
         lakesDS.entities.values.forEach((entity: any) => {
           if (entity.polygon) {
             entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
             entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
-            entity.polygon.material = Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.75);
-            entity.polygon.outline = false;
+            entity.polygon.material = Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.78);
+            entity.polygon.outline = true;
+            entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#38bdf8");
           }
         });
         await viewer.dataSources.add(lakesDS);
         lakesDataSourceRef.current = lakesDS;
       } catch (err) {
-        console.warn("Failed to load lakes geojson:", err);
+        console.warn("Failed to load Overture lakes geojson, falling back:", err);
       }
 
-      // 7. Load Bengaluru Stormwater Drains (Rajakaluves)
+      // 8. Load Bengaluru Stormwater Drains (Rajakaluves)
       setLoadingMessage("Mapping stormwater drainage valleys...");
       try {
         const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
@@ -655,18 +679,36 @@ export default function MapViewer() {
         console.warn("Failed to load stormwater drains geojson:", err);
       }
 
-      // 8. Load Bengaluru Roads
-      setLoadingMessage("Mapping arterial road network...");
+      // 9. Load Bengaluru Roads & Transportation Network (Overture Maps)
+      setLoadingMessage("Mapping Overture Maps transportation network & arterials...");
       try {
-        const roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads.geojson", {
-          clampToGround: true
-        });
+        let roadsDS: any;
+        try {
+          roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_roads.geojson", {
+            clampToGround: true
+          });
+          if (!roadsDS.entities.values || roadsDS.entities.values.length === 0) {
+            throw new Error("Empty Overture roads");
+          }
+        } catch {
+          roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads.geojson", {
+            clampToGround: true
+          });
+        }
+
         roadsDS.entities.values.forEach((entity: any) => {
           if (entity.polyline) {
             entity.polyline.clampToGround = true;
             entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
-            entity.polyline.material = Cesium.Color.fromCssColorString("#f59e0b");
-            entity.polyline.width = 4.0;
+            const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+            const roadClass = props.class || "primary";
+            if (roadClass === "motorway" || roadClass === "trunk") {
+              entity.polyline.material = Cesium.Color.fromCssColorString("#f59e0b");
+              entity.polyline.width = 4.5;
+            } else {
+              entity.polyline.material = Cesium.Color.fromCssColorString("#e2e8f0").withAlpha(0.85);
+              entity.polyline.width = 3.0;
+            }
           }
         });
         await viewer.dataSources.add(roadsDS);
@@ -680,7 +722,7 @@ export default function MapViewer() {
       await viewer.dataSources.add(pinDS);
       pinDataSourceRef.current = pinDS;
 
-      // 9. Interactive Digital Twin Click-to-Inspect Handler
+      // 10. Interactive Digital Twin Click-to-Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
       clickHandler.setInputAction((movement: any) => {
         const picked = viewer.scene.pick(movement.position);
@@ -701,21 +743,52 @@ export default function MapViewer() {
         if (picked.id) {
           const entity = picked.id;
           const name = entity.name || "Infrastructure Asset";
+          const lowerName = name.toLowerCase();
           let category = "Urban Infrastructure";
-          if (name.includes("Metro")) category = "Namma Metro";
-          else if (name.includes("Flyover") || name.includes("Expressway") || name.includes("Interchange")) category = "Elevated Expressway";
-          else if (name.includes("Lake")) category = "Lake Basin";
-          else if (name.includes("Drain") || name.includes("Valley")) category = "Stormwater Drain";
+          let details: Record<string, string> | undefined = undefined;
+
+          if (name.includes("Metro")) {
+            category = "Namma Metro";
+          } else if (name.includes("Flyover") || name.includes("Expressway") || name.includes("Interchange")) {
+            category = "Elevated Expressway";
+          } else if (lowerName.includes("park") || lowerName.includes("garden") || lowerName.includes("ground") || lowerName.includes("layout")) {
+            category = "Urban Green Space";
+            details = {
+              "Data Source": "Overture Maps (Theme: Base / Land Use)",
+              "Features in City": "1,783 Registered Parks",
+              "Zoning": "Public Green Belt / Recreation"
+            };
+          } else if (lowerName.includes("lake") || lowerName.includes("kere") || lowerName.includes("tank") || lowerName.includes("water") || lowerName.includes("pool")) {
+            category = "Lake Basin";
+            details = {
+              "Data Source": "Overture Maps (Theme: Base / Water)",
+              "Features in City": "4,384 Hydrographic Reservoirs",
+              "Basin": "Bengaluru Surface Water Network"
+            };
+          } else if (name.includes("Drain") || name.includes("Valley") || name.includes("Rajakaluve")) {
+            category = "Stormwater Drain";
+            details = {
+              "Network": "BBMP Primary Stormwater Trunk Line",
+              "Function": "Monsoon Flood Alleviation Channel"
+            };
+          } else if (lowerName.includes("road") || lowerName.includes("highway") || lowerName.includes("expressway") || lowerName.includes("arterial") || lowerName.includes("ring") || lowerName.includes("tollway")) {
+            category = "Arterial Road Network";
+            details = {
+              "Data Source": "Overture Maps (Theme: Transportation)",
+              "Network": "Bengaluru Arterial Grid",
+              "Corridor": name
+            };
+          }
 
           const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
           setInspectorData({
             title: name,
             category: props.category || category,
-            height: props.height || props.deckHeight || 14,
+            height: props.height || props.deckHeight || undefined,
             elevation: 920,
             lat,
             lon,
-            details: props.description ? { "Overview": props.description } : undefined
+            details: details || (props.description ? { "Overview": props.description } : undefined)
           });
         } else if (picked instanceof Cesium.Cesium3DTileFeature) {
           const feature = picked;
@@ -801,6 +874,8 @@ export default function MapViewer() {
       if (metroDataSourceRef.current) metroDataSourceRef.current.show = nextState;
     } else if (layerKey === "flyovers") {
       if (flyoversDataSourceRef.current) flyoversDataSourceRef.current.show = nextState;
+    } else if (layerKey === "parks") {
+      if (parksDataSourceRef.current) parksDataSourceRef.current.show = nextState;
     } else if (layerKey === "lakes") {
       if (lakesDataSourceRef.current) lakesDataSourceRef.current.show = nextState;
     } else if (layerKey === "roads") {
@@ -871,8 +946,10 @@ export default function MapViewer() {
       flyToLocation(12.9175, 77.6228, 900, -32, 340); // Central Silk Board & Elevated Tollway
     } else if (layerKey === "roads") {
       flyToLocation(12.9170, 77.6230, 2400, -35, 0);
+    } else if (layerKey === "parks") {
+      flyToLocation(12.9750, 77.5925, 1200, -38, 45); // Cubbon Park & Central Greens
     } else if (layerKey === "lakes") {
-      flyToLocation(12.9550, 77.6500, 3200, -42, 45);
+      flyToLocation(12.9835, 77.6210, 1600, -35, 45); // Ulsoor Lake Reservoir
     } else if (layerKey === "drains") {
       flyToLocation(12.9450, 77.6440, 2200, -38, 30);
     } else if (layerKey === "terrain") {

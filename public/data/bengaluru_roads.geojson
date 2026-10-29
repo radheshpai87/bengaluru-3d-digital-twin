@@ -259,6 +259,390 @@
           ]
         ]
       }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Bannerghatta Road Corridor",
+        "type": "Major Arterial",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.5995,
+            12.938
+          ],
+          [
+            77.599,
+            12.917
+          ],
+          [
+            77.598,
+            12.898
+          ],
+          [
+            77.597,
+            12.875
+          ],
+          [
+            77.589,
+            12.852
+          ],
+          [
+            77.576,
+            12.825
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Kanakapura Road (NH 948)",
+        "type": "National Highway",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.581,
+            12.937
+          ],
+          [
+            77.574,
+            12.907
+          ],
+          [
+            77.571,
+            12.895
+          ],
+          [
+            77.548,
+            12.873
+          ],
+          [
+            77.538,
+            12.862
+          ],
+          [
+            77.515,
+            12.835
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mysore Road (SH 17 / NH 275)",
+        "type": "Radial Arterial Highway",
+        "lanes": 6
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.575,
+            12.964
+          ],
+          [
+            77.55,
+            12.956
+          ],
+          [
+            77.525,
+            12.946
+          ],
+          [
+            77.502,
+            12.928
+          ],
+          [
+            77.482,
+            12.91
+          ],
+          [
+            77.465,
+            12.895
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Magadi Road",
+        "type": "Radial Arterial",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.5726,
+            12.9773
+          ],
+          [
+            77.555,
+            12.973
+          ],
+          [
+            77.538,
+            12.972
+          ],
+          [
+            77.51,
+            12.975
+          ],
+          [
+            77.475,
+            12.98
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Tumkur Road (NH 48 / AH 47)",
+        "type": "National Highway Expressway",
+        "lanes": 8
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.55,
+            13.023
+          ],
+          [
+            77.525,
+            13.029
+          ],
+          [
+            77.51,
+            13.041
+          ],
+          [
+            77.502,
+            13.048
+          ],
+          [
+            77.46,
+            13.085
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Sarjapur Road Corridor",
+        "type": "IT Corridor Arterial",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.623,
+            12.932
+          ],
+          [
+            77.641,
+            12.924
+          ],
+          [
+            77.663,
+            12.926
+          ],
+          [
+            77.685,
+            12.915
+          ],
+          [
+            77.715,
+            12.905
+          ],
+          [
+            77.745,
+            12.895
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Whitefield Main Road / ITPL Corridor",
+        "type": "Tech Corridor Arterial",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.697,
+            12.956
+          ],
+          [
+            77.728,
+            12.979
+          ],
+          [
+            77.738,
+            12.975
+          ],
+          [
+            77.747,
+            12.985
+          ],
+          [
+            77.751,
+            12.969
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "100 Feet Road (Indiranagar)",
+        "type": "Commercial Boulevard",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.6385,
+            12.964
+          ],
+          [
+            77.6385,
+            12.978
+          ],
+          [
+            77.6385,
+            12.99
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Inner Ring Road (Domlur - Koramangala)",
+        "type": "Urban Ring Road",
+        "lanes": 6
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.638,
+            12.96
+          ],
+          [
+            77.634,
+            12.945
+          ],
+          [
+            77.625,
+            12.934
+          ],
+          [
+            77.618,
+            12.928
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "New BEL Road & Sankey Boulevard",
+        "type": "North Arterial",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.5739,
+            13.0078
+          ],
+          [
+            77.573,
+            13.025
+          ],
+          [
+            77.568,
+            13.045
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "West of Chord Road (Rajajinagar)",
+        "type": "West Arterial Ring",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.556,
+            12.98
+          ],
+          [
+            77.556,
+            12.998
+          ],
+          [
+            77.555,
+            13.013
+          ],
+          [
+            77.55,
+            13.023
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Brigade Road & Residency Road",
+        "type": "CBD Heritage Arterial",
+        "lanes": 3
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.607,
+            12.974
+          ],
+          [
+            77.607,
+            12.968
+          ],
+          [
+            77.602,
+            12.968
+          ],
+          [
+            77.596,
+            12.963
+          ]
+        ]
+      }
     }
   ]
 }
