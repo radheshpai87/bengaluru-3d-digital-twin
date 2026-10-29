@@ -23,6 +23,7 @@ import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
 interface SidebarProps {
   layers: LayerState;
   onToggleLayer: (layer: keyof LayerState) => void;
+  onFocusLayer: (layer: keyof LayerState) => void;
   baseMap: BaseMapStyle;
   onChangeBaseMap: (style: BaseMapStyle) => void;
   meshSource: Mesh3DSource;
@@ -41,6 +42,7 @@ interface SidebarProps {
 export default function Sidebar({
   layers,
   onToggleLayer,
+  onFocusLayer,
   baseMap,
   onChangeBaseMap,
   meshSource,
@@ -169,107 +171,167 @@ export default function Sidebar({
                 </span>
                 <div className="space-y-1.5">
                   {/* Buildings Toggle */}
-                  <div
-                    onClick={() => onToggleLayer("buildings")}
-                    className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Building2 className="w-4 h-4 text-amber-400" />
-                      <div>
-                        <div className="font-medium text-zinc-200">3D Buildings</div>
-                        <div className="text-[10px] text-zinc-400">
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("buildings")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Building2 className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">3D Buildings</div>
+                        <div className="text-[10px] text-zinc-400 truncate">
                           {hasIonToken ? "Cesium OSM 3D & CBD Landmarks" : "3D CBD Structures & Landmarks"}
                         </div>
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={layers.buildings}
-                      onChange={() => {}}
-                      className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("buildings");
+                        }}
+                        title="Focus on Central Bengaluru 3D Buildings"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.buildings}
+                        onChange={() => onToggleLayer("buildings")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
                   </div>
 
                   {/* Roads Toggle */}
-                  <div
-                    onClick={() => onToggleLayer("roads")}
-                    className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Route className="w-4 h-4 text-orange-400" />
-                      <div>
-                        <div className="font-medium text-zinc-200">Roads & Arterials</div>
-                        <div className="text-[10px] text-zinc-400">ORR, Hosur corridor, Airport NH44</div>
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("roads")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Route className="w-4 h-4 text-orange-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">Roads & Arterials</div>
+                        <div className="text-[10px] text-zinc-400 truncate">ORR, Hosur corridor, Airport NH44</div>
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={layers.roads}
-                      onChange={() => {}}
-                      className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("roads");
+                        }}
+                        title="Focus on Bengaluru Road Networks"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.roads}
+                        onChange={() => onToggleLayer("roads")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
                   </div>
 
                   {/* Lakes & Water Bodies */}
-                  <div
-                    onClick={() => onToggleLayer("lakes")}
-                    className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Droplets className="w-4 h-4 text-sky-400" />
-                      <div>
-                        <div className="font-medium text-zinc-200">Lakes & Water Bodies</div>
-                        <div className="text-[10px] text-zinc-400">Ulsoor, Bellandur, Sankey, Hebbal</div>
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("lakes")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Droplets className="w-4 h-4 text-sky-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">Lakes & Water Bodies</div>
+                        <div className="text-[10px] text-zinc-400 truncate">Ulsoor, Bellandur, Sankey, Hebbal</div>
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={layers.lakes}
-                      onChange={() => {}}
-                      className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("lakes");
+                        }}
+                        title="Focus on Bengaluru Lakes"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.lakes}
+                        onChange={() => onToggleLayer("lakes")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
                   </div>
 
                   {/* Stormwater Drains */}
-                  <div
-                    onClick={() => onToggleLayer("drains")}
-                    className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Network className="w-4 h-4 text-cyan-400" />
-                      <div>
-                        <div className="font-medium text-zinc-200">Stormwater Drains</div>
-                        <div className="text-[10px] text-zinc-400">Rajakaluve network & flood valleys</div>
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("drains")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Network className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">Stormwater Drains</div>
+                        <div className="text-[10px] text-zinc-400 truncate">Rajakaluve network & flood valleys</div>
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={layers.drains}
-                      onChange={() => {}}
-                      className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("drains");
+                        }}
+                        title="Focus on Rajakaluve Networks"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.drains}
+                        onChange={() => onToggleLayer("drains")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
                   </div>
 
                   {/* 3D Terrain */}
-                  <div
-                    onClick={() => onToggleLayer("terrain")}
-                    className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Mountain className="w-4 h-4 text-emerald-400" />
-                      <div>
-                        <div className="font-medium text-zinc-200">3D Terrain Elevation</div>
-                        <div className="text-[10px] text-zinc-400">
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                    <div
+                      onClick={() => onToggleLayer("terrain")}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
+                    >
+                      <Mountain className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div className="min-w-0 flex-1 overflow-hidden">
+                        <div className="font-medium text-zinc-200 truncate">3D Terrain Elevation</div>
+                        <div className="text-[10px] text-zinc-400 truncate">
                           {hasIonToken ? "Cesium World Elevation Model" : "Topographic Elevation"}
                         </div>
                       </div>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={layers.terrain}
-                      onChange={() => {}}
-                      className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
-                    />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onFocusLayer("terrain");
+                        }}
+                        title="Focus on Bengaluru Topography"
+                        className="p-1 text-zinc-400 hover:text-white hover:bg-zinc-700/60 rounded transition"
+                      >
+                        <Navigation2 className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="checkbox"
+                        checked={layers.terrain}
+                        onChange={() => onToggleLayer("terrain")}
+                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

@@ -294,10 +294,15 @@ export default function MapViewer() {
       setLoadingMessage("Loading lakes and water bodies...");
       try {
         const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_lakes.geojson", {
-          stroke: Cesium.Color.fromCssColorString("#38bdf8"),
-          fill: Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.65),
-          strokeWidth: 2,
           clampToGround: true
+        });
+        lakesDS.entities.values.forEach((entity: any) => {
+          if (entity.polygon) {
+            entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
+            entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+            entity.polygon.material = Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.75);
+            entity.polygon.outline = false;
+          }
         });
         await viewer.dataSources.add(lakesDS);
         lakesDataSourceRef.current = lakesDS;
@@ -309,9 +314,15 @@ export default function MapViewer() {
       setLoadingMessage("Loading stormwater drain networks...");
       try {
         const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
-          stroke: Cesium.Color.fromCssColorString("#22d3ee"),
-          strokeWidth: 4,
           clampToGround: true
+        });
+        drainsDS.entities.values.forEach((entity: any) => {
+          if (entity.polyline) {
+            entity.polyline.clampToGround = true;
+            entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+            entity.polyline.material = Cesium.Color.fromCssColorString("#06b6d4");
+            entity.polyline.width = 5.0;
+          }
         });
         await viewer.dataSources.add(drainsDS);
         drainsDataSourceRef.current = drainsDS;
@@ -323,9 +334,15 @@ export default function MapViewer() {
       setLoadingMessage("Loading arterial road networks...");
       try {
         const roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads.geojson", {
-          stroke: Cesium.Color.fromCssColorString("#fb923c"),
-          strokeWidth: 3,
           clampToGround: true
+        });
+        roadsDS.entities.values.forEach((entity: any) => {
+          if (entity.polyline) {
+            entity.polyline.clampToGround = true;
+            entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+            entity.polyline.material = Cesium.Color.fromCssColorString("#f59e0b");
+            entity.polyline.width = 4.0;
+          }
         });
         await viewer.dataSources.add(roadsDS);
         roadsDataSourceRef.current = roadsDS;
@@ -465,6 +482,21 @@ export default function MapViewer() {
       duration: 1.8
     });
   }, []);
+
+  // Quick camera focus on specific infrastructure layer
+  const handleFocusLayer = useCallback((layerKey: keyof LayerState) => {
+    if (layerKey === "buildings") {
+      flyToLocation(12.9720, 77.5907, 1400, -28, 35);
+    } else if (layerKey === "roads") {
+      flyToLocation(12.9170, 77.6230, 2400, -35, 0);
+    } else if (layerKey === "lakes") {
+      flyToLocation(12.9550, 77.6500, 3200, -42, 45);
+    } else if (layerKey === "drains") {
+      flyToLocation(12.9450, 77.6440, 2200, -38, 30);
+    } else if (layerKey === "terrain") {
+      flyToLocation(12.9716, 77.5946, 4200, -25, 20);
+    }
+  }, [flyToLocation]);
 
   // Navigation controls callbacks
   const handleZoomIn = useCallback(() => {
@@ -705,6 +737,7 @@ export default function MapViewer() {
       <Sidebar
         layers={layers}
         onToggleLayer={handleToggleLayer}
+        onFocusLayer={handleFocusLayer}
         baseMap={baseMap}
         onChangeBaseMap={applyBaseMap}
         meshSource={meshSource}

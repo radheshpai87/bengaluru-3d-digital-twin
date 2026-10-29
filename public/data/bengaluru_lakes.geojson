@@ -5,9 +5,10 @@
       "type": "Feature",
       "properties": {
         "name": "Ulsoor Lake (Halasuru)",
+        "category": "Central Lake",
         "area_acres": 123.5,
-        "status": "Restored",
-        "description": "One of the largest and oldest lakes in Bengaluru, located near MG Road and Halasuru."
+        "status": "Active & Restored",
+        "description": "Historic central water body near MG Road and Halasuru."
       },
       "geometry": {
         "type": "Polygon",
@@ -48,50 +49,11 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Sankey Tank",
-        "area_acres": 37.1,
-        "status": "Active / Maintained",
-        "description": "Historic man-made reservoir in Sadashivanagar built by Richard Sankey in 1882."
-      },
-      "geometry": {
-        "type": "Polygon",
-        "coordinates": [
-          [
-            [
-              77.572,
-              13.006
-            ],
-            [
-              77.5755,
-              13.007
-            ],
-            [
-              77.5765,
-              13.011
-            ],
-            [
-              77.573,
-              13.0115
-            ],
-            [
-              77.571,
-              13.0085
-            ],
-            [
-              77.572,
-              13.006
-            ]
-          ]
-        ]
-      }
-    },
-    {
-      "type": "Feature",
-      "properties": {
         "name": "Bellandur Lake",
+        "category": "Major Basin",
         "area_acres": 890,
-        "status": "Rejuvenation Phase",
-        "description": "Largest lake in Bengaluru, part of the Bellandur drainage basin feeding into Varthur."
+        "status": "Comprehensive Rejuvenation",
+        "description": "Largest water body in Bengaluru, central receiving lake for K&C valley."
       },
       "geometry": {
         "type": "Polygon",
@@ -132,38 +94,39 @@
     {
       "type": "Feature",
       "properties": {
-        "name": "Varthur Lake",
-        "area_acres": 434,
-        "status": "Rejuvenation Phase",
-        "description": "Second largest lake in Bengaluru, terminus of the Koramangala-Challaghatta valley."
+        "name": "Sankey Tank",
+        "category": "Heritage Reservoir",
+        "area_acres": 37.1,
+        "status": "Maintained Eco-Park",
+        "description": "Built in 1882 by Col. Richard Sankey in Sadashivanagar."
       },
       "geometry": {
         "type": "Polygon",
         "coordinates": [
           [
             [
-              77.712,
-              12.938
+              77.572,
+              13.006
             ],
             [
-              77.725,
-              12.943
+              77.5755,
+              13.007
             ],
             [
-              77.738,
-              12.945
+              77.5765,
+              13.011
             ],
             [
-              77.741,
-              12.937
+              77.573,
+              13.0115
             ],
             [
-              77.728,
-              12.933
+              77.571,
+              13.0085
             ],
             [
-              77.712,
-              12.938
+              77.572,
+              13.006
             ]
           ]
         ]
@@ -173,9 +136,10 @@
       "type": "Feature",
       "properties": {
         "name": "Hebbal Lake",
+        "category": "North Basin",
         "area_acres": 150,
-        "status": "Restored",
-        "description": "Major water body in North Bengaluru at the junction of Outer Ring Road and Bellary Road."
+        "status": "Restored Wetland",
+        "description": "Key north water body at junction of ORR and Bellary Airport Road."
       },
       "geometry": {
         "type": "Polygon",
@@ -212,10 +176,52 @@
     {
       "type": "Feature",
       "properties": {
+        "name": "Varthur Lake",
+        "category": "Major Basin",
+        "area_acres": 434,
+        "status": "Rejuvenation Phase",
+        "description": "Second largest lake, downstream receptor in Whitefield corridor."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.712,
+              12.938
+            ],
+            [
+              77.725,
+              12.943
+            ],
+            [
+              77.738,
+              12.945
+            ],
+            [
+              77.741,
+              12.937
+            ],
+            [
+              77.728,
+              12.933
+            ],
+            [
+              77.712,
+              12.938
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
         "name": "Agara Lake",
+        "category": "South-East Wetland",
         "area_acres": 98,
-        "status": "Restored Park & Lake",
-        "description": "Lush restored lake situated between Koramangala and HSR Layout."
+        "status": "Restored Eco-Park",
+        "description": "Lush lake bordering HSR Layout and Outer Ring Road."
       },
       "geometry": {
         "type": "Polygon",
@@ -253,9 +259,10 @@
       "type": "Feature",
       "properties": {
         "name": "Madiwala Lake",
+        "category": "South Basin",
         "area_acres": 271,
         "status": "Biodiversity Park",
-        "description": "One of Bengaluru largest lakes, home to migratory birds and walking trails in BTM Layout."
+        "description": "Extensive lake in BTM Layout with bird sanctuary and boating."
       },
       "geometry": {
         "type": "Polygon",
@@ -293,9 +300,10 @@
       "type": "Feature",
       "properties": {
         "name": "Lalbagh Lotus Pond",
+        "category": "Heritage Garden",
         "area_acres": 30,
-        "status": "Preserved Botanical Garden",
-        "description": "Water body inside the historic Lalbagh Botanical Gardens."
+        "status": "Protected Waterway",
+        "description": "Scenic water body inside the historic Lalbagh Botanical Gardens."
       },
       "geometry": {
         "type": "Polygon",
@@ -324,6 +332,88 @@
             [
               77.584,
               12.946
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Nagavara Lake",
+        "category": "North Basin",
+        "area_acres": 110,
+        "status": "Eco-Restored Park",
+        "description": "Situated along Outer Ring Road near Manyata Embassy Business Park."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.612,
+              13.041
+            ],
+            [
+              77.622,
+              13.0425
+            ],
+            [
+              77.624,
+              13.048
+            ],
+            [
+              77.616,
+              13.049
+            ],
+            [
+              77.611,
+              13.044
+            ],
+            [
+              77.612,
+              13.041
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Kaikondrahalli Lake",
+        "category": "Sarjapur Wetland",
+        "area_acres": 48,
+        "status": "Citizen-Restored Model",
+        "description": "Award-winning community restored biodiversity lake on Sarjapur Road."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.674,
+              12.911
+            ],
+            [
+              77.682,
+              12.913
+            ],
+            [
+              77.684,
+              12.918
+            ],
+            [
+              77.677,
+              12.919
+            ],
+            [
+              77.673,
+              12.914
+            ],
+            [
+              77.674,
+              12.911
             ]
           ]
         ]
