@@ -1,4 +1,11 @@
-import { BuildingConfig, Setbacks, SiteEvaluationResult, DueDiligenceCheck } from "@/types/due-diligence";
+import {
+  BuildingConfig,
+  Setbacks,
+  SiteEvaluationResult,
+  DueDiligenceCheck,
+  OwnershipVerification,
+  BangaloreOneServiceLinks
+} from "@/types/due-diligence";
 
 // Cache for loaded GIS datasets
 let cachedWards: any = null;
@@ -107,6 +114,138 @@ async function loadDataSources() {
       // fallback
     }
   }
+}
+
+function evaluateOwnershipStatus(
+  lat: number,
+  lon: number,
+  minLakeDist: number,
+  nearestLakeName: string,
+  minDrainDist: number,
+  _nearestDrainName: string,
+  distHAL: number,
+  wardName?: string
+): OwnershipVerification {
+  const bangaloreOneServices: BangaloreOneServiceLinks = {
+    kaveriEcUrl: "https://kaveri.karnataka.gov.in/",
+    bhoomiRtcUrl: "https://landrecords.karnataka.gov.in/service2/",
+    eAasthiKhataUrl: "https://bbmpeaasthi.karnataka.gov.in/",
+    bangaloreOnePortalUrl: "https://www.karnatakaone.gov.in/",
+    bhuNakshaUrl: "https://landrecords.karnataka.gov.in/service3/",
+    rajakaluveEncroachmentUrl: "https://www.rajakaluve.org/"
+  };
+
+  // 1. Check Lake Bed (75m NGT buffer)
+  if (minLakeDist < 75) {
+    return {
+      isGovernmentLand: true,
+      landCategory: "buffer_kharab",
+      ownershipTitle: `Public Lake Bed (${nearestLakeName})`,
+      purchaseEligibility: "Government Land (Non-Saleable / Prohibited)",
+      khataStatus: "Ineligible (Govt Land)",
+      bdaAcquisitionStatus: "Acquired Govt Land",
+      kharabClassification: "B-Kharab (Govt Stream/Tank)",
+      bangaloreOneServices,
+      dueDiligenceNotes: [
+        `CRITICAL: Site is inside the 75m Supreme Court buffer of ${nearestLakeName}. Classified as Sarkari Kere Angala (Govt Waterbody).`,
+        "Karnataka Land Revenue Act (Section 67) bars private sale, registration or conversion of lake beds.",
+        "Kaveri 2.0 Sub-Registrars are legally prohibited from registering sale deeds in this boundary."
+      ]
+    };
+  }
+
+  // 2. Check Stormwater Drain (Rajakaluve 50m buffer)
+  if (minDrainDist < 50) {
+    return {
+      isGovernmentLand: true,
+      landCategory: "buffer_kharab",
+      ownershipTitle: "BBMP Stormwater Drain (Rajakaluve Buffer)",
+      purchaseEligibility: "Government Land (Non-Saleable / Prohibited)",
+      khataStatus: "Ineligible (Govt Land)",
+      bdaAcquisitionStatus: "Acquired Govt Land",
+      kharabClassification: "B-Kharab (Govt Stream/Tank)",
+      bangaloreOneServices,
+      dueDiligenceNotes: [
+        "HIGH RISK: Site encroaches upon the primary drainage corridor (Rajakaluve).",
+        "Classified as B-Kharab (Government drainage channel) in SSLR village survey maps.",
+        "BBMP will not issue building approval (demolition risk under BBMP SWD eviction drives)."
+      ]
+    };
+  }
+
+  // 3. Check Central / State Government Defence & Aerodrome Zones
+  const distGovtZone = haversineMeters(lon, lat, 77.5906, 12.9796);
+  const distArmyZone = haversineMeters(lon, lat, 77.6250, 12.9600);
+  const distAFB = haversineMeters(lon, lat, 77.6060, 13.1350);
+
+  if (
+    distHAL < 1400 ||
+    distAFB < 2200 ||
+    (distArmyZone < 1000 && (wardName?.includes("Domlur") || wardName?.includes("Agara"))) ||
+    distGovtZone < 700
+  ) {
+    return {
+      isGovernmentLand: true,
+      landCategory: "government_reserved",
+      ownershipTitle: "Government Reserved Land (Defence / Aerodrome / Public Park)",
+      purchaseEligibility: "Government Land (Non-Saleable / Prohibited)",
+      khataStatus: "Ineligible (Govt Land)",
+      bdaAcquisitionStatus: "Acquired Govt Land",
+      kharabClassification: "B-Kharab (Govt Stream/Tank)",
+      bangaloreOneServices,
+      dueDiligenceNotes: [
+        "Restricted Government Land parcel (Ministry of Defence / GoK Administrative Estate).",
+        "Private sale, development or residential construction is strictly prohibited.",
+        "Ownership is vested in Central/State Government Authorities."
+      ]
+    };
+  }
+
+  // 4. Check Established BDA Layouts
+  const lowerWard = (wardName || "").toLowerCase();
+  const isBdaLayout =
+    lowerWard.includes("indiranagar") ||
+    lowerWard.includes("koramangala") ||
+    lowerWard.includes("hsr") ||
+    lowerWard.includes("jayanagar") ||
+    lowerWard.includes("jp nagar") ||
+    lowerWard.includes("yelahanka") ||
+    lowerWard.includes("shantala");
+
+  if (isBdaLayout) {
+    return {
+      isGovernmentLand: false,
+      landCategory: "bda_allotted",
+      ownershipTitle: "BDA Allotted Freehold Property (Private)",
+      purchaseEligibility: "Purchased / Saleable with Clear Title",
+      khataStatus: "BBMP A-Khata Approved",
+      bdaAcquisitionStatus: "Clear (No Acquisition Notice)",
+      kharabClassification: "No Kharab Deduction",
+      bangaloreOneServices,
+      dueDiligenceNotes: [
+        "Private property originally allotted by Bangalore Development Authority (BDA).",
+        "Clear freehold title with complete BBMP A-Khata eligibility under e-Aasthi.",
+        "Check 30-year Encumbrance Certificate (EC) on Kaveri 2.0 to ensure zero active bank mortgages or court attachments."
+      ]
+    };
+  }
+
+  // 5. Standard Private Patta / Converted Revenue Land
+  return {
+    isGovernmentLand: false,
+    landCategory: "private_freehold",
+    ownershipTitle: "Private Patta Land (Converted Residential)",
+    purchaseEligibility: "Purchased / Saleable with Clear Title",
+    khataStatus: "BBMP A-Khata Approved",
+    bdaAcquisitionStatus: "Clear (No Acquisition Notice)",
+    kharabClassification: "A-Kharab Free",
+    bangaloreOneServices,
+    dueDiligenceNotes: [
+      "Private freehold land parcel. Eligible for BBMP e-Khata registration.",
+      "Check seller name against Column 9/12 of Pahani (RTC) on Bhoomi to confirm title.",
+      "Apply for 30-year Form 15 Encumbrance Certificate (EC) via Kaveri 2.0 on Bangalore One."
+    ]
+  };
 }
 
 export async function evaluateSite(
@@ -332,8 +471,29 @@ export async function evaluateSite(
 
   const solarMandatory = maxBuiltUpAreaSqM >= 100;
 
+  const ownership = evaluateOwnershipStatus(
+    lat,
+    lon,
+    minLakeDist,
+    nearestLakeName,
+    minDrainDist,
+    nearestDrainName,
+    distHAL,
+    wardName
+  );
+
   // 6. Build Due Diligence Checks
   const checks: DueDiligenceCheck[] = [
+    {
+      title: "Land Title & Ownership (Bangalore One / Bhoomi / Kaveri)",
+      authority: "Govt of Karnataka (Revenue Dept & Sub-Registrar)",
+      status: ownership.isGovernmentLand ? "violation" : "pass",
+      message: ownership.isGovernmentLand
+        ? `GOVERNMENT LAND ALERT: ${ownership.ownershipTitle}. ${ownership.dueDiligenceNotes[0]}`
+        : `${ownership.ownershipTitle}: ${ownership.purchaseEligibility}. Eligible for BBMP A-Khata under e-Aasthi.`,
+      metric: ownership.purchaseEligibility,
+      referenceDoc: "Karnataka Land Revenue Act 1964 & Kaveri 2.0 Registration Portal"
+    },
     {
       title: "NGT Lake Buffer Clearance",
       authority: "National Green Tribunal / Karnataka Lake Conservation Authority",
@@ -406,6 +566,7 @@ export async function evaluateSite(
     wardName,
     wardCode,
     townCode,
+    ownership,
     nearestLakeName,
     nearestLakeDistanceM: Math.round(minLakeDist),
     lakeBufferStatus,

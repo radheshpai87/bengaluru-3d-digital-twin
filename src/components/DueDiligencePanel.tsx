@@ -16,7 +16,8 @@ import {
   CheckCircle2,
   Trash2,
   Sparkles,
-  Info
+  Info,
+  Landmark
 } from "lucide-react";
 import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
 import { evaluateSite, createRectangularCorners } from "@/utils/land-due-diligence";
@@ -362,7 +363,137 @@ export default function DueDiligencePanel({
         </div>
       </div>
 
-      {/* STEP 4: PLAIN ENGLISH RESULTS / VERDICT */}
+      {/* STEP 4: LAND OWNERSHIP & GOVERNMENT VERIFICATION (BANGALORE ONE) */}
+      {evaluation && evaluation.ownership && (
+        <div
+          className={`rounded-xl p-3 border space-y-2.5 transition ${
+            evaluation.ownership.isGovernmentLand
+              ? "bg-red-950/30 border-red-500/50"
+              : "bg-[#1f1f23] border-[#2e2e34]"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="font-semibold text-zinc-100 flex items-center gap-1.5 text-xs">
+              <Landmark className="w-4 h-4 text-amber-400" />
+              4. Land Ownership &amp; Govt Check
+            </span>
+            <span
+              className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                evaluation.ownership.isGovernmentLand
+                  ? "bg-red-900/50 text-red-300 border-red-500/50"
+                  : "bg-emerald-950/80 text-emerald-300 border-emerald-500/40"
+              }`}
+            >
+              {evaluation.ownership.isGovernmentLand
+                ? "Government Property"
+                : "Private / Purchased Land"}
+            </span>
+          </div>
+
+          {/* Ownership Breakdown */}
+          <div className="bg-[#161618] rounded-lg p-2.5 space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Ownership Title:</span>
+              <span className="font-semibold text-zinc-200">
+                {evaluation.ownership.ownershipTitle}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Purchase / Sale Status:</span>
+              <span
+                className={`font-semibold ${
+                  evaluation.ownership.isGovernmentLand
+                    ? "text-red-400"
+                    : "text-emerald-400"
+                }`}
+              >
+                {evaluation.ownership.purchaseEligibility}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">BBMP e-Khata Eligibility:</span>
+              <span className="font-medium text-zinc-300">
+                {evaluation.ownership.khataStatus}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Kharab Classification:</span>
+              <span className="font-medium text-zinc-300">
+                {evaluation.ownership.kharabClassification}
+              </span>
+            </div>
+          </div>
+
+          {/* Primary Legal Note */}
+          <p className="text-[11px] text-zinc-300 leading-relaxed bg-[#161618]/60 p-2 rounded border border-zinc-800">
+            {evaluation.ownership.dueDiligenceNotes[0]}
+          </p>
+
+          {/* Bangalore One Integrated Citizen Verification Portals */}
+          <div className="pt-1.5 border-t border-zinc-800/80 space-y-1.5">
+            <span className="text-[10px] text-zinc-400 uppercase font-semibold block flex items-center justify-between">
+              <span>Verify on Bangalore One &amp; Karnataka Portals</span>
+              <span className="text-amber-400 font-mono text-[9px]">Official GoK Portals</span>
+            </span>
+
+            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              <a
+                href={evaluation.ownership.bangaloreOneServices.kaveriEcUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
+              >
+                <div className="truncate mr-1">
+                  <div className="font-medium text-zinc-200 group-hover:text-amber-300 truncate">Kaveri 2.0 (EC)</div>
+                  <div className="text-[9px] text-zinc-500 truncate">Check past 30y sales</div>
+                </div>
+                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-amber-400 shrink-0" />
+              </a>
+
+              <a
+                href={evaluation.ownership.bangaloreOneServices.bhoomiRtcUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
+              >
+                <div className="truncate mr-1">
+                  <div className="font-medium text-zinc-200 group-hover:text-emerald-300 truncate">Bhoomi RTC (Pahani)</div>
+                  <div className="text-[9px] text-zinc-500 truncate">Govt owner check</div>
+                </div>
+                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-emerald-400 shrink-0" />
+              </a>
+
+              <a
+                href={evaluation.ownership.bangaloreOneServices.eAasthiKhataUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
+              >
+                <div className="truncate mr-1">
+                  <div className="font-medium text-zinc-200 group-hover:text-sky-300 truncate">BBMP e-Aasthi</div>
+                  <div className="text-[9px] text-zinc-500 truncate">Digital e-Khata status</div>
+                </div>
+                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-sky-400 shrink-0" />
+              </a>
+
+              <a
+                href={evaluation.ownership.bangaloreOneServices.bangaloreOnePortalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded bg-[#161618] hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-600 transition flex items-center justify-between text-zinc-300 hover:text-white group"
+              >
+                <div className="truncate mr-1">
+                  <div className="font-medium text-zinc-200 group-hover:text-indigo-300 truncate">Bangalore One</div>
+                  <div className="text-[9px] text-zinc-500 truncate">Citizen services portal</div>
+                </div>
+                <ExternalLink className="w-3 h-3 text-zinc-500 group-hover:text-indigo-400 shrink-0" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 5: BUILDING FEASIBILITY & SAFETY VERDICT */}
       {evaluation && (
         <div
           className={`rounded-xl p-3 border space-y-2.5 transition ${

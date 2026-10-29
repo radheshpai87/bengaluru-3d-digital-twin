@@ -24,6 +24,27 @@ export interface DueDiligenceCheck {
   referenceDoc?: string;
 }
 
+export interface BangaloreOneServiceLinks {
+  kaveriEcUrl: string;
+  bhoomiRtcUrl: string;
+  eAasthiKhataUrl: string;
+  bangaloreOnePortalUrl: string;
+  bhuNakshaUrl: string;
+  rajakaluveEncroachmentUrl: string;
+}
+
+export interface OwnershipVerification {
+  isGovernmentLand: boolean;
+  landCategory: "private_freehold" | "government_reserved" | "bda_allotted" | "buffer_kharab";
+  ownershipTitle: string;
+  purchaseEligibility: "Purchased / Saleable with Clear Title" | "Government Land (Non-Saleable / Prohibited)" | "Caution: Encroachment Risk";
+  khataStatus: "BBMP A-Khata Approved" | "B-Khata (Revenue / Unapproved)" | "Ineligible (Govt Land)";
+  bdaAcquisitionStatus: "Clear (No Acquisition Notice)" | "Under BDA Scheme" | "Acquired Govt Land";
+  kharabClassification: "A-Kharab Free" | "B-Kharab (Govt Stream/Tank)" | "No Kharab Deduction";
+  bangaloreOneServices: BangaloreOneServiceLinks;
+  dueDiligenceNotes: string[];
+}
+
 export interface SiteEvaluationResult {
   lat: number;
   lon: number;
@@ -35,6 +56,9 @@ export interface SiteEvaluationResult {
   wardName?: string;
   wardCode?: string;
   townCode?: string;
+  
+  // Ownership & Government Land Verification (Bangalore One)
+  ownership: OwnershipVerification;
   
   // NGT & Environmental Buffers
   nearestLakeName: string;
