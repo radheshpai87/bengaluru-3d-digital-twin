@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import {
   Search,
   ChevronDown,
@@ -11,11 +11,16 @@ import {
   Lock,
   Crosshair,
   Sparkles,
-  ArrowUpRight
+  ArrowUpRight,
+  Loader2
 } from "lucide-react";
 import {
-  get15MinuteNeighborhoodData,
-  getBengaluruClimateData
+  fetchRealAmenities,
+  fetchRealClimateData,
+  fetchArchiMapAddress,
+  getBengaluruClimateData,
+  Neighborhood15MinData,
+  ClimateSectionData
 } from "@/utils/archimap-site-analyzer";
 import { LayerState } from "@/types/map";
 
@@ -91,14 +96,38 @@ export default function ArchiMapStudioOverlay({
   // Layer tree expansion states
   const [baseExpanded, setBaseExpanded] = useState(true);
 
-  // Filtered neighborhood & climate data for current site
-  const neighborhoodData = useMemo(() => {
-    return get15MinuteNeighborhoodData(currentLat, currentLon);
-  }, [currentLat, currentLon]);
+  // Real Live Spatial & Meteorological State
+  const [neighborhoodData, setNeighborhoodData] = useState<Neighborhood15MinData | null>(null);
+  const [climateData, setClimateData] = useState<ClimateSectionData>(() => getBengaluruClimateData());
+  const [siteAddress, setSiteAddress] = useState<string>("Palace Road, Bengaluru");
+  const [loadingData, setLoadingData] = useState<boolean>(true);
 
-  const climateData = useMemo(() => {
-    return getBengaluruClimateData();
-  }, []);
+  // Re-run real queries whenever coordinates or diameter change
+  useEffect(() => {
+    let active = true;
+    setLoadingData(true);
+
+    const radiusM = Math.round((diameterFt / 2) / 3.28084);
+
+    Promise.all([
+      fetchRealAmenities(currentLat, currentLon, radiusM),
+      fetchRealClimateData(currentLat, currentLon),
+      fetchArchiMapAddress(currentLat, currentLon)
+    ]).then(([amenitiesRes, climateRes, addrRes]) => {
+      if (active) {
+        setNeighborhoodData(amenitiesRes);
+        setClimateData(climateRes);
+        setSiteAddress(addrRes.fullAddress);
+        setLoadingData(false);
+      }
+    }).catch(() => {
+      if (active) setLoadingData(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [currentLat, currentLon, diameterFt]);
 
   const filteredPresets = useMemo(() => {
     if (!searchQuery.trim()) return BENGALURU_PRESETS;
@@ -333,6 +362,26 @@ export default function ArchiMapStudioOverlay({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Live Selected Parcel & Geocoded Address Card */}
+              <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800/80 space-y-1">
+                <div className="text-[10px] text-zinc-400 flex items-center justify-between">
+                  <span className="font-semibold text-zinc-300">Selected Location</span>
+                  {loadingData ? (
+                    <span className="text-[9px] text-amber-400 font-mono flex items-center gap-1">
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" /> Live GIS Query
+                    </span>
+                  ) : (
+                    <span className="text-[9px] text-emerald-400 font-mono">100% Dynamic OSM</span>
+                  )}
+                </div>
+                <p className="text-[11px] text-zinc-100 font-medium leading-snug line-clamp-2" title={siteAddress}>
+                  {siteAddress}
+                </p>
+                <div className="text-[9px] font-mono text-zinc-500">
+                  {currentLat.toFixed(4)}°N, {currentLon.toFixed(4)}°E &middot; Radius {Math.round((diameterFt / 2) / 3.28084)}m
+                </div>
               </div>
 
               {/* SECTION 1: AREA (Circle, Rectangle, Polygon) */}
@@ -737,58 +786,67 @@ export default function ArchiMapStudioOverlay({
 
                 {neighborhoodOpen && (
                   <div className="pt-2 space-y-3">
-                    {/* Big Summary Counters */}
-                    <div className="grid grid-cols-2 gap-3 py-1">
-                      <div>
-                        <div className="text-xl font-black text-white">
-                          {neighborhoodData.amenityTypesCount} / {neighborhoodData.amenityTypesTotal}
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-normal leading-tight">
-                          Amenity types within 15 min
-                        </div>
+                    {loadingData && !neighborhoodData ? (
+                      <div className="py-6 flex flex-col items-center justify-center gap-2 text-zinc-400">
+                        <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+                        <span className="text-[11px] font-mono">Filtering real OSM amenities in selected area...</span>
                       </div>
-
-                      <div>
-                        <div className="text-xl font-black text-white">
-                          {neighborhoodData.totalAmenitiesCount}
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-normal leading-tight">
-                          Amenities within 15 min
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Amenity Breakdown Bars with Colors & Walking Minutes */}
-                    <div className="space-y-2 pt-1">
-                      {neighborhoodData.categories.map((cat) => (
-                        <div key={cat.id} className="space-y-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className="w-2.5 h-2.5 rounded-xs shrink-0"
-                                style={{ backgroundColor: cat.color }}
-                              />
-                              <span className="text-zinc-200 font-medium">{cat.name}</span>
-                              <strong className="text-white font-mono">{cat.count}</strong>
+                    ) : neighborhoodData ? (
+                      <>
+                        {/* Big Summary Counters */}
+                        <div className="grid grid-cols-2 gap-3 py-1">
+                          <div>
+                            <div className="text-xl font-black text-white">
+                              {neighborhoodData.amenityTypesCount} / {neighborhoodData.amenityTypesTotal}
                             </div>
-                            <span className="text-zinc-400 text-[10px] font-mono">
-                              {cat.walkTimeMin} min
-                            </span>
+                            <div className="text-[10px] text-zinc-400 font-normal leading-tight">
+                              Amenity types within 15 min
+                            </div>
                           </div>
 
-                          {/* Progress Bar */}
-                          <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all duration-500"
-                              style={{
-                                width: `${cat.percentage}%`,
-                                backgroundColor: cat.color
-                              }}
-                            />
+                          <div>
+                            <div className="text-xl font-black text-white">
+                              {neighborhoodData.totalAmenitiesCount}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-normal leading-tight">
+                              Amenities within 15 min
+                            </div>
                           </div>
                         </div>
-                      ))}
-                    </div>
+
+                        {/* Amenity Breakdown Bars with Colors & Walking Minutes */}
+                        <div className="space-y-2 pt-1">
+                          {neighborhoodData.categories.map((cat) => (
+                            <div key={cat.id} className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                    style={{ backgroundColor: cat.color }}
+                                  />
+                                  <span className="text-zinc-200 font-medium">{cat.name}</span>
+                                  <strong className="text-white font-mono">{cat.count}</strong>
+                                </div>
+                                <span className="text-zinc-400 text-[10px] font-mono">
+                                  {cat.count > 0 ? `${cat.walkTimeMin} min` : "None"}
+                                </span>
+                              </div>
+
+                              {/* Progress Bar */}
+                              <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all duration-500"
+                                  style={{
+                                    width: `${cat.percentage}%`,
+                                    backgroundColor: cat.color
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
                   </div>
                 )}
               </div>
