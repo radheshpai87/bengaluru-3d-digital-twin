@@ -242,15 +242,24 @@ export function create3DTreePrimitives(
   trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number }>
 ) {
   const collection = new Cesium.PointPrimitiveCollection();
-  for (const tree of trees) {
+  const CANOPY_STYLES = [
+    { fill: "#10b981", stroke: "#064e3b", size: 14 },
+    { fill: "#059669", stroke: "#064e3b", size: 12 },
+    { fill: "#16a34a", stroke: "#14532d", size: 15 },
+    { fill: "#34d399", stroke: "#065f46", size: 13 }
+  ];
+
+  for (let i = 0; i < trees.length; i++) {
+    const tree = trees[i];
+    const style = CANOPY_STYLES[i % CANOPY_STYLES.length];
     collection.add({
-      position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.height || 6.5),
-      color: Cesium.Color.fromCssColorString("#22c55e"), // Lush canopy green
-      pixelSize: 9,
-      outlineColor: Cesium.Color.fromCssColorString("#14532d"), // Dark green border (matching urban-export screenshot)
-      outlineWidth: 1.5,
+      position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.height || 7.0),
+      color: Cesium.Color.fromCssColorString(style.fill),
+      pixelSize: style.size,
+      outlineColor: Cesium.Color.fromCssColorString(style.stroke),
+      outlineWidth: 2.0,
       heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 14000)
+      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 16000)
     });
   }
   return collection;

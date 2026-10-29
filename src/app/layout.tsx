@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import AppProviders from "@/components/AppProviders";
 
 export const metadata: Metadata = {
   title: "Naksha 3D — Bengaluru Digital Twin & Spatial Platform",
@@ -14,7 +15,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased bg-[#121214] text-[#e4e4e7]">
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

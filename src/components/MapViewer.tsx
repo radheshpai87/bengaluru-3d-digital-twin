@@ -27,6 +27,7 @@ import UrbanExportStudio from "@/components/UrbanExportStudio";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapStudioOverlay from "@/components/ArchiMapStudioOverlay";
+import { useAuth } from "@/context/AuthContext";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -112,30 +113,44 @@ function createArchitecturalShader(
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
         vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
-        float isRoof = smoothstep(0.40, 0.80, dotUp);
-        
-        // Floor plate groove lines every 3.2 meters
-        float heightMeters = length(fsInput.attributes.positionWC);
-        float floorMod = fract(heightMeters / 3.2);
-        float floorLine = smoothstep(0.0, 0.08, floorMod) * smoothstep(1.0, 0.92, floorMod);
-        
-        // UrbanExport Architectural Clay: Crisp white chalk facade + Clean roof
-        vec3 roofColor = vec3(0.92, 0.93, 0.96);
-        vec3 baseClay = vec3(0.97, 0.98, 1.0);
-        vec3 shadowClay = vec3(0.80, 0.82, 0.86);
-        vec3 facadeColor = mix(baseClay, shadowClay, (1.0 - floorLine) * 0.35);
-        vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
-        
-        // Crisp architectural ink edge outline on silhouettes (0.0 on silhouette edge)
+        float isRoof = smoothstep(0.48, 0.78, dotUp);
+
+        // Geometric corner & roof parapet derivative edge detection
+        vec3 dNdx = dFdx(normalEC);
+        vec3 dNdy = dFdy(normalEC);
+        float edgeGrad = length(dNdx) + length(dNdy);
+        float isEdge = smoothstep(0.10, 0.35, edgeGrad);
+
+        // Silhouette grazing edge detection
         vec3 viewDir = vec3(0.0, 0.0, 1.0);
         float nDotV = abs(dot(normalEC, viewDir));
-        float inkRim = smoothstep(0.08, 0.22, nDotV);
-        vec3 inkColor = vec3(0.12, 0.12, 0.16);
-        
-        vec3 finalColor = mix(inkColor, surfaceColor, inkRim);
-        material.diffuse = mix(surfaceColor, finalColor, u_inkEnabled);
-        material.roughness = 0.75;
-        material.specular = vec3(0.08);
+        float isRim = 1.0 - smoothstep(0.10, 0.26, nDotV);
+        float inkFactor = clamp(max(isEdge, isRim), 0.0, 1.0);
+
+        // Directional isometric sun lighting for architectural diorama depth
+        vec3 sunDir = normalize(vec3(0.45, 0.55, 0.70));
+        float nDotL = max(0.0, dot(normalEC, sunDir));
+        float sunLight = 0.68 + 0.32 * nDotL;
+
+        // Floor plate micro-groove lines every 3.2 meters
+        float heightMeters = length(fsInput.attributes.positionWC);
+        float floorMod = fract(heightMeters / 3.2);
+        float floorLine = smoothstep(0.0, 0.06, floorMod) * smoothstep(1.0, 0.94, floorMod);
+
+        // UrbanExport Architectural Clay: Crisp chalk-white roof + Soft plaster facades
+        vec3 roofColor = vec3(0.97, 0.97, 0.98);
+        vec3 facadeBase = vec3(0.93, 0.93, 0.95);
+        vec3 facadeShade = vec3(0.80, 0.82, 0.86);
+        vec3 facadeColor = mix(facadeShade, facadeBase, sunLight) * (0.94 + 0.06 * floorLine);
+        vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
+
+        // High-contrast dark slate architectural ink outlines
+        vec3 inkColor = vec3(0.10, 0.10, 0.14);
+        vec3 finalColor = mix(surfaceColor, inkColor, inkFactor * u_inkEnabled);
+
+        material.diffuse = finalColor;
+        material.roughness = 0.85;
+        material.specular = vec3(0.04);
       }
     `
   });
@@ -185,7 +200,24 @@ function createGeoLibreTypologyShader(
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
         vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
-        float isRoof = smoothstep(0.40, 0.80, dotUp);
+        float isRoof = smoothstep(0.48, 0.78, dotUp);
+
+        // Derivative edge detection (detects 90-degree corners, rooflines and parapets)
+        vec3 dNdx = dFdx(normalEC);
+        vec3 dNdy = dFdy(normalEC);
+        float edgeGrad = length(dNdx) + length(dNdy);
+        float isEdge = smoothstep(0.10, 0.35, edgeGrad);
+
+        // Silhouette grazing edge detection
+        vec3 viewDir = vec3(0.0, 0.0, 1.0);
+        float nDotV = abs(dot(normalEC, viewDir));
+        float isRim = 1.0 - smoothstep(0.10, 0.26, nDotV);
+        float inkFactor = clamp(max(isEdge, isRim), 0.0, 1.0);
+
+        // Directional isometric sun lighting for architectural depth
+        vec3 sunDir = normalize(vec3(0.45, 0.55, 0.70));
+        float nDotL = max(0.0, dot(normalEC, sunDir));
+        float sunLight = 0.68 + 0.32 * nDotL;
         
         // GeoLibre semantic zoning color palette
         float bldgHeight = max(length(fsInput.attributes.positionWC) - 6379050.0, 0.0);
@@ -210,22 +242,19 @@ function createGeoLibreTypologyShader(
         // Floor plate groove lines every 3.2 meters
         float heightMeters = length(fsInput.attributes.positionWC);
         float floorMod = fract(heightMeters / 3.2);
-        float floorLine = smoothstep(0.0, 0.08, floorMod) * smoothstep(1.0, 0.92, floorMod);
-        facadeColor = mix(facadeColor, facadeColor * 0.70, (1.0 - floorLine) * 0.4);
+        float floorLine = smoothstep(0.0, 0.06, floorMod) * smoothstep(1.0, 0.94, floorMod);
+        facadeColor = facadeColor * sunLight * (0.92 + 0.08 * floorLine);
         
-        vec3 roofColor = vec3(0.24, 0.26, 0.30); // Contrast slate roof
+        vec3 roofColor = vec3(0.95, 0.95, 0.97); // Clean chalk roof
         vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
         
-        // Crisp silhouette outline
-        vec3 viewDir = vec3(0.0, 0.0, 1.0);
-        float nDotV = abs(dot(normalEC, viewDir));
-        float inkRim = smoothstep(0.08, 0.22, nDotV);
-        vec3 inkColor = vec3(0.12, 0.12, 0.16);
-        
-        vec3 finalColor = mix(inkColor, surfaceColor, inkRim);
-        material.diffuse = mix(surfaceColor, finalColor, u_inkEnabled);
-        material.roughness = mix(0.45, 0.85, isRoof);
-        material.specular = mix(0.35, 0.05, isRoof);
+        // Crisp architectural ink outline
+        vec3 inkColor = vec3(0.10, 0.10, 0.14);
+        vec3 finalColor = mix(surfaceColor, inkColor, inkFactor * u_inkEnabled);
+
+        material.diffuse = finalColor;
+        material.roughness = mix(0.70, 0.85, isRoof);
+        material.specular = mix(0.10, 0.04, isRoof);
       }
     `
   });
@@ -358,6 +387,9 @@ export default function MapViewer() {
   const baseImageryLayerRef = useRef<any>(null);
   const google3DTilesetRef = useRef<any>(null);
   const proposedBuildingDSRef = useRef<any>(null);
+
+  // Auth session
+  const { user, isAuthenticated, openAuthModal } = useAuth();
 
   // Component state
   const [loading, setLoading] = useState(true);
@@ -2242,15 +2274,25 @@ export default function MapViewer() {
 
           <div className="h-3.5 w-px bg-zinc-700" />
 
-          {/* Exact UrbanExport Studio Mode Trigger */}
-          <button
-            onClick={() => setShowUrbanStudio(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold transition shadow cursor-pointer"
-            title="Launch full-screen urban:EXPORT 3D Studio"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 animate-ping" />
-            <span>urban:EXPORT Studio</span>
-          </button>
+          {/* User Auth Profile / Sign In Pill */}
+          {isAuthenticated && user ? (
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#222228] border border-zinc-700/80 text-[11px] text-zinc-200">
+              <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center text-[9px] font-bold text-zinc-950">
+                {user.name.charAt(0)}
+              </div>
+              <span className="font-semibold text-white">{user.name.split(" ")[0]}</span>
+              <span className="text-[9px] text-amber-400 font-mono">({user.role})</span>
+            </div>
+          ) : (
+            <button
+              onClick={openAuthModal}
+              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] transition shadow cursor-pointer"
+            >
+              Sign In
+            </button>
+          )}
+
+          <div className="h-3.5 w-px bg-zinc-700" />
 
           {/* Naksha Due Diligence Inspector Trigger */}
           <button

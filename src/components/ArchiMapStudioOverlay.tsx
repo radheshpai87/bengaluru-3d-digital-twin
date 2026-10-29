@@ -10,10 +10,11 @@ import {
   Moon,
   Lock,
   Crosshair,
-  Sparkles,
   ArrowUpRight,
-  Loader2
+  Loader2,
+  User
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import {
   fetchRealAmenities,
   fetchRealClimateData,
@@ -74,6 +75,10 @@ export default function ArchiMapStudioOverlay({
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+
+  // Auth & Profile state
+  const { user, isAuthenticated, logout, openAuthModal } = useAuth();
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Area tool states
   const [shape, setShape] = useState<"circle" | "rectangle" | "polygon">("circle");
@@ -287,23 +292,70 @@ export default function ArchiMapStudioOverlay({
             <ChevronDown className="w-3 h-3 text-zinc-400" />
           </button>
 
-          {/* 3D MODELING Primary Action Button (White badge) */}
-          <button
-            onClick={onOpen3DModeling}
-            className="px-3 py-1 rounded bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-extrabold tracking-tight transition shadow-sm hover:shadow cursor-pointer flex items-center gap-1.5"
-            title="Export clean 3D architectural model (AutoCAD, SketchUp, Rhino, IFC, FBX, STL)"
-          >
-            <Sparkles className="w-3 h-3 text-amber-600" />
-            <span>3D MODELING</span>
-          </button>
+          {/* Real User Auth Pill & Interactive Account Menu */}
+          {isAuthenticated && user ? (
+            <div className="relative pointer-events-auto">
+              <button
+                onClick={() => setUserMenuOpen(!userMenuOpen)}
+                className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#1a1a20] hover:bg-[#24242c] border border-zinc-800 text-[11px] text-zinc-200 transition cursor-pointer shadow-sm"
+              >
+                <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center text-[10px] font-bold text-zinc-950">
+                  {user.name.charAt(0)}
+                </div>
+                <div className="hidden sm:flex flex-col text-left">
+                  <span className="font-semibold text-white leading-tight">{user.name.split(" ")[0]}</span>
+                  <span className="text-[9px] text-amber-400 font-mono leading-tight">{user.role}</span>
+                </div>
+                <ChevronDown className={`w-3 h-3 text-zinc-400 transition-transform ${userMenuOpen ? "rotate-180" : ""}`} />
+              </button>
 
-          {/* Workspace Pill */}
-          <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded bg-[#18181c] border border-zinc-800 text-[11px] text-zinc-300 font-mono">
-            <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-500 flex items-center justify-center text-[9px] font-bold text-white">
-              N
+              {userMenuOpen && (
+                <div className="absolute right-0 top-9 w-64 bg-[#16161a] border border-zinc-800 rounded-xl shadow-2xl z-50 py-2 divide-y divide-zinc-800/80 animate-in fade-in duration-150">
+                  <div className="px-3.5 py-2.5">
+                    <p className="text-xs font-bold text-white">{user.name}</p>
+                    <p className="text-[10px] text-zinc-400 font-mono truncate">{user.email}</p>
+                    <span className="inline-block mt-1.5 px-2 py-0.5 rounded text-[9px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      {user.role} &middot; {user.organization || "Bengaluru Spatial Lab"}
+                    </span>
+                  </div>
+
+                  <div className="py-1 text-[11px]">
+                    <button
+                      onClick={() => { onOpenArchiInspector(); setUserMenuOpen(false); }}
+                      className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between"
+                    >
+                      <span>Saved Parcel Reports</span>
+                      <span className="text-[9px] text-zinc-500 font-mono">3</span>
+                    </button>
+                    <button
+                      onClick={() => { onOpenSolarClimate(); setUserMenuOpen(false); }}
+                      className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between"
+                    >
+                      <span>Solar &amp; Wind Studies</span>
+                      <span className="text-[9px] text-zinc-500 font-mono">Active</span>
+                    </button>
+                  </div>
+
+                  <div className="p-1.5">
+                    <button
+                      onClick={() => { logout(); setUserMenuOpen(false); }}
+                      className="w-full px-2.5 py-1.5 text-left text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg text-[11px] font-medium transition"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-            <span className="tracking-wider">NAKSHA_LABS</span>
-          </div>
+          ) : (
+            <button
+              onClick={openAuthModal}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-bold text-xs shadow transition cursor-pointer"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Sign In</span>
+            </button>
+          )}
 
           {/* Return to Classic Twin Button */}
           <button
