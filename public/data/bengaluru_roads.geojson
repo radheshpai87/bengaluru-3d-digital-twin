@@ -1,0 +1,174 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Outer Ring Road (ORR) - Silk Board to Marathahalli to Hebbal",
+        "type": "Arterial Ring Road",
+        "lanes": 6
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.623,
+            12.917
+          ],
+          [
+            77.641,
+            12.924
+          ],
+          [
+            77.674,
+            12.937
+          ],
+          [
+            77.697,
+            12.956
+          ],
+          [
+            77.698,
+            12.998
+          ],
+          [
+            77.653,
+            13.024
+          ],
+          [
+            77.594,
+            13.045
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Mahatma Gandhi (MG) Road & Trinity Circle",
+        "type": "Major City Corridor",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.595,
+            12.974
+          ],
+          [
+            77.607,
+            12.9742
+          ],
+          [
+            77.618,
+            12.9738
+          ],
+          [
+            77.625,
+            12.9725
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hosur Road & Electronic City Elevated Expressway",
+        "type": "Expressway",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.623,
+            12.917
+          ],
+          [
+            77.64,
+            12.89
+          ],
+          [
+            77.662,
+            12.86
+          ],
+          [
+            77.675,
+            12.845
+          ],
+          [
+            77.684,
+            12.839
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Bellary Road / Airport Road (NH 44)",
+        "type": "Highway / Airport Corridor",
+        "lanes": 6
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.59,
+            12.988
+          ],
+          [
+            77.587,
+            13.015
+          ],
+          [
+            77.592,
+            13.045
+          ],
+          [
+            77.602,
+            13.085
+          ],
+          [
+            77.615,
+            13.135
+          ],
+          [
+            77.706,
+            13.198
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Old Airport Road & HAL",
+        "type": "Major Arterial",
+        "lanes": 4
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.625,
+            12.9725
+          ],
+          [
+            77.645,
+            12.965
+          ],
+          [
+            77.675,
+            12.957
+          ],
+          [
+            77.7,
+            12.955
+          ]
+        ]
+      }
+    }
+  ]
+}

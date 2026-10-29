@@ -1,0 +1,163 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "K-C Valley Primary Rajakaluve (Ulsoor to Bellandur)",
+        "category": "Primary Stormwater Drain",
+        "length_km": 8.4,
+        "valley": "Koramangala-Challaghatta"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.623,
+            12.981
+          ],
+          [
+            77.629,
+            12.97
+          ],
+          [
+            77.635,
+            12.958
+          ],
+          [
+            77.644,
+            12.945
+          ],
+          [
+            77.653,
+            12.934
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Bellandur-Varthur Connecting Canal (Rajakaluve)",
+        "category": "Primary Stormwater Drain",
+        "length_km": 4.8,
+        "valley": "K-C Valley Interlink"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.685,
+            12.934
+          ],
+          [
+            77.695,
+            12.936
+          ],
+          [
+            77.705,
+            12.937
+          ],
+          [
+            77.712,
+            12.938
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hebbal Valley Primary Trunk Drain",
+        "category": "Primary Stormwater Drain",
+        "length_km": 11.2,
+        "valley": "Hebbal Valley"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.575,
+            13.011
+          ],
+          [
+            77.58,
+            13.024
+          ],
+          [
+            77.584,
+            13.042
+          ],
+          [
+            77.601,
+            13.046
+          ],
+          [
+            77.618,
+            13.043
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Vrishabhavathi Valley Trunk Drain",
+        "category": "Primary Stormwater Drain",
+        "length_km": 14.5,
+        "valley": "Vrishabhavathi Valley"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.572,
+            12.977
+          ],
+          [
+            77.558,
+            12.964
+          ],
+          [
+            77.541,
+            12.948
+          ],
+          [
+            77.525,
+            12.925
+          ],
+          [
+            77.51,
+            12.895
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Agara - Bellandur Secondary Feeder Drain",
+        "category": "Secondary Stormwater Drain",
+        "length_km": 3.1,
+        "valley": "Agara Basin"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            77.643,
+            12.924
+          ],
+          [
+            77.649,
+            12.928
+          ],
+          [
+            77.654,
+            12.932
+          ]
+        ]
+      }
+    }
+  ]
+}

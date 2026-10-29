@@ -1,0 +1,145 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Electronic City Phase 1 & 2",
+        "type": "IT Park & Industrial Zone",
+        "companies": "Infosys, Wipro, HP, Siemens"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.66,
+              12.84
+            ],
+            [
+              77.685,
+              12.84
+            ],
+            [
+              77.69,
+              12.855
+            ],
+            [
+              77.665,
+              12.855
+            ],
+            [
+              77.66,
+              12.84
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "International Tech Park Bangalore (ITPB Whitefield)",
+        "type": "Technology Park",
+        "companies": "TCS, Oracle, Mu Sigma, Vodafone"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.742,
+              12.983
+            ],
+            [
+              77.752,
+              12.984
+            ],
+            [
+              77.751,
+              12.99
+            ],
+            [
+              77.741,
+              12.989
+            ],
+            [
+              77.742,
+              12.983
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Manyata Embassy Business Park (Hebbal)",
+        "type": "Business Park",
+        "companies": "IBM, Cognizant, Nokia, Target"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.615,
+              13.045
+            ],
+            [
+              77.625,
+              13.046
+            ],
+            [
+              77.624,
+              13.055
+            ],
+            [
+              77.613,
+              13.054
+            ],
+            [
+              77.615,
+              13.045
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Bagmane Tech Park (CV Raman Nagar)",
+        "type": "Tech Park",
+        "companies": "Dell, Boeing, Motorola"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.658,
+              12.977
+            ],
+            [
+              77.668,
+              12.978
+            ],
+            [
+              77.667,
+              12.984
+            ],
+            [
+              77.657,
+              12.983
+            ],
+            [
+              77.658,
+              12.977
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

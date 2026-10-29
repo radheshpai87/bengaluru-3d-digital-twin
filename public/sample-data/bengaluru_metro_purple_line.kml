@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Namma Metro Purple Line (Central Corridor)</name>
+    <description>Sample KML of Namma Metro Central Corridor stations and alignment</description>
+    <Style id="metroLine">
+      <LineStyle>
+        <color>ffcc00cc</color>
+        <width>5</width>
+      </LineStyle>
+    </Style>
+    <Placemark>
+      <name>Purple Line Alignment</name>
+      <styleUrl>#metroLine</styleUrl>
+      <LineString>
+        <extrude>1</extrude>
+        <tessellate>1</tessellate>
+        <coordinates>
+          77.5726,12.9773,20
+          77.5855,12.9765,20
+          77.5925,12.9754,20
+          77.6015,12.9750,20
+          77.6078,12.9753,20
+          77.6200,12.9751,20
+          77.6385,12.9780,20
+        </coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>Vidhana Soudha Station</name>
+      <Point>
+        <coordinates>77.5925,12.9754,0</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>Cubbon Park Station</name>
+      <Point>
+        <coordinates>77.5975,12.9780,0</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>MG Road Station</name>
+      <Point>
+        <coordinates>77.6078,12.9753,0</coordinates>
+      </Point>
+    </Placemark>
+  </Document>
+</kml>

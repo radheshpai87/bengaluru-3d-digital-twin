@@ -1,0 +1,333 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Ulsoor Lake (Halasuru)",
+        "area_acres": 123.5,
+        "status": "Restored",
+        "description": "One of the largest and oldest lakes in Bengaluru, located near MG Road and Halasuru."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.618,
+              12.981
+            ],
+            [
+              77.6235,
+              12.982
+            ],
+            [
+              77.625,
+              12.9845
+            ],
+            [
+              77.623,
+              12.9875
+            ],
+            [
+              77.6195,
+              12.986
+            ],
+            [
+              77.617,
+              12.983
+            ],
+            [
+              77.618,
+              12.981
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Sankey Tank",
+        "area_acres": 37.1,
+        "status": "Active / Maintained",
+        "description": "Historic man-made reservoir in Sadashivanagar built by Richard Sankey in 1882."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.572,
+              13.006
+            ],
+            [
+              77.5755,
+              13.007
+            ],
+            [
+              77.5765,
+              13.011
+            ],
+            [
+              77.573,
+              13.0115
+            ],
+            [
+              77.571,
+              13.0085
+            ],
+            [
+              77.572,
+              13.006
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Bellandur Lake",
+        "area_acres": 890,
+        "status": "Rejuvenation Phase",
+        "description": "Largest lake in Bengaluru, part of the Bellandur drainage basin feeding into Varthur."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.652,
+              12.932
+            ],
+            [
+              77.665,
+              12.936
+            ],
+            [
+              77.678,
+              12.938
+            ],
+            [
+              77.685,
+              12.934
+            ],
+            [
+              77.679,
+              12.927
+            ],
+            [
+              77.662,
+              12.925
+            ],
+            [
+              77.652,
+              12.932
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Varthur Lake",
+        "area_acres": 434,
+        "status": "Rejuvenation Phase",
+        "description": "Second largest lake in Bengaluru, terminus of the Koramangala-Challaghatta valley."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.712,
+              12.938
+            ],
+            [
+              77.725,
+              12.943
+            ],
+            [
+              77.738,
+              12.945
+            ],
+            [
+              77.741,
+              12.937
+            ],
+            [
+              77.728,
+              12.933
+            ],
+            [
+              77.712,
+              12.938
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hebbal Lake",
+        "area_acres": 150,
+        "status": "Restored",
+        "description": "Major water body in North Bengaluru at the junction of Outer Ring Road and Bellary Road."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.584,
+              13.042
+            ],
+            [
+              77.594,
+              13.045
+            ],
+            [
+              77.596,
+              13.051
+            ],
+            [
+              77.588,
+              13.053
+            ],
+            [
+              77.581,
+              13.047
+            ],
+            [
+              77.584,
+              13.042
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Agara Lake",
+        "area_acres": 98,
+        "status": "Restored Park & Lake",
+        "description": "Lush restored lake situated between Koramangala and HSR Layout."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.633,
+              12.921
+            ],
+            [
+              77.643,
+              12.923
+            ],
+            [
+              77.645,
+              12.927
+            ],
+            [
+              77.638,
+              12.928
+            ],
+            [
+              77.632,
+              12.924
+            ],
+            [
+              77.633,
+              12.921
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Madiwala Lake",
+        "area_acres": 271,
+        "status": "Biodiversity Park",
+        "description": "One of Bengaluru largest lakes, home to migratory birds and walking trails in BTM Layout."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.612,
+              12.91
+            ],
+            [
+              77.625,
+              12.912
+            ],
+            [
+              77.628,
+              12.918
+            ],
+            [
+              77.621,
+              12.921
+            ],
+            [
+              77.61,
+              12.916
+            ],
+            [
+              77.612,
+              12.91
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Lalbagh Lotus Pond",
+        "area_acres": 30,
+        "status": "Preserved Botanical Garden",
+        "description": "Water body inside the historic Lalbagh Botanical Gardens."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              77.584,
+              12.946
+            ],
+            [
+              77.59,
+              12.947
+            ],
+            [
+              77.591,
+              12.95
+            ],
+            [
+              77.586,
+              12.951
+            ],
+            [
+              77.583,
+              12.948
+            ],
+            [
+              77.584,
+              12.946
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
