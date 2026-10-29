@@ -410,15 +410,18 @@ export default function Sidebar({
                   </div>
 
                   {/* BBMP Municipal Wards (K-GIS / Govt of Karnataka) */}
-                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-[#2d2d33] transition group">
+                  <div className="flex items-center justify-between p-2.5 rounded-md bg-[#222226] hover:bg-[#28282e] border border-indigo-500/30 transition group">
                     <div
                       onClick={() => onToggleLayer("wards")}
                       className="flex items-center gap-2.5 min-w-0 flex-1 mr-2 cursor-pointer"
                     >
                       <Landmark className="w-4 h-4 text-indigo-400 shrink-0" />
                       <div className="min-w-0 flex-1 overflow-hidden">
-                        <div className="font-medium text-zinc-200 truncate">BBMP Municipal Wards</div>
-                        <div className="text-[10px] text-zinc-400 truncate">243 wards from Karnataka K-GIS</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium text-zinc-100 truncate">BBMP Municipal Wards</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">243</span>
+                        </div>
+                        <div className="text-[10px] text-zinc-400 truncate">Official Karnataka K-GIS Wards</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -436,7 +439,7 @@ export default function Sidebar({
                         type="checkbox"
                         checked={layers.wards}
                         onChange={() => onToggleLayer("wards")}
-                        className="rounded accent-zinc-300 w-4 h-4 cursor-pointer"
+                        className="rounded accent-indigo-500 w-4 h-4 cursor-pointer"
                       />
                     </div>
                   </div>

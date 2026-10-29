@@ -170,5 +170,45 @@ export const BENGALURU_LOCATIONS: BengaluruLocation[] = [
     pitch: -28,
     heading: 260,
     description: "Elevated Purple Line viaduct and station crossing 100 Feet Road."
+  },
+  {
+    name: "BBMP Ward 181: Shantala Nagar (MG Rd / CBD)",
+    category: "Landmark",
+    lat: 12.9655,
+    lon: 77.6080,
+    height: 1900,
+    pitch: -45,
+    heading: 0,
+    description: "Central BBMP Ward covering MG Road, Brigade Road, and Vidhana Soudha periphery."
+  },
+  {
+    name: "BBMP Ward 186: Koramangala Ward",
+    category: "Tech Hub",
+    lat: 12.9346,
+    lon: 77.6278,
+    height: 1900,
+    pitch: -42,
+    heading: 330,
+    description: "South Bengaluru BBMP Ward covering Koramangala commercial and startup district."
+  },
+  {
+    name: "BBMP Ward 178: Domlur Ward (Indiranagar)",
+    category: "Landmark",
+    lat: 12.9637,
+    lon: 77.6362,
+    height: 1700,
+    pitch: -40,
+    heading: 20,
+    description: "East Bengaluru BBMP Ward spanning Domlur, Intermediate Ring Road, and Old Airport Rd."
+  },
+  {
+    name: "BBMP Ward 110: Whitefield Ward",
+    category: "Tech Hub",
+    lat: 12.9700,
+    lon: 77.7330,
+    height: 2300,
+    pitch: -45,
+    heading: 0,
+    description: "East Bengaluru BBMP Ward covering International Tech Park corridor and Kadugodi."
   }
 ];

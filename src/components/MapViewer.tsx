@@ -835,7 +835,104 @@ export default function MapViewer() {
           console.warn("Failed to load optimized roads:", err);
         }
 
-        // 2. Optimized Lakes & Water Bodies (2,124 hydrographic lakes & reservoirs >= 250m²)
+        // 2. Official Karnataka Govt K-GIS 243 BBMP Municipal Wards (vibrant colors, borders & centroid badges)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const wardsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_bbmp_wards.geojson", {
+            clampToGround: true
+          });
+
+          const WARD_PALETTE = [
+            "#6366f1", // Indigo
+            "#0ea5e9", // Sky
+            "#10b981", // Emerald
+            "#8b5cf6", // Violet
+            "#f59e0b", // Amber
+            "#ec4899", // Pink
+            "#14b8a6", // Teal
+            "#f43f5e", // Rose
+            "#3b82f6", // Blue
+            "#eab308"  // Gold
+          ];
+
+          const baseEntities = wardsDS.entities.values.slice();
+          baseEntities.forEach((entity: any, idx: number) => {
+            const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+            const wardNo = props.KGISWardNo || String(idx + 1);
+            const wardName = props.KGISWardName || `Ward ${wardNo}`;
+            const colorHex = WARD_PALETTE[idx % WARD_PALETTE.length];
+            const color = Cesium.Color.fromCssColorString(colorHex);
+
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.TERRAIN;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = color.withAlpha(0.24);
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 95000);
+
+              try {
+                const hierarchy = entity.polygon.hierarchy.getValue(Cesium.JulianDate.now());
+                if (hierarchy && hierarchy.positions && hierarchy.positions.length > 2) {
+                  // Ground-clamped crisp border polyline
+                  wardsDS.entities.add({
+                    name: `${wardName} Boundary`,
+                    properties: entity.properties,
+                    polyline: {
+                      positions: hierarchy.positions,
+                      width: 2.8,
+                      material: color.brighten(0.35, new Cesium.Color()),
+                      clampToGround: true,
+                      classificationType: Cesium.ClassificationType.TERRAIN,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 95000)
+                    }
+                  });
+
+                  // Centroid badge label
+                  const center = Cesium.BoundingSphere.fromPoints(hierarchy.positions).center;
+                  wardsDS.entities.add({
+                    name: `Ward ${wardNo}: ${wardName}`,
+                    position: center,
+                    properties: entity.properties,
+                    label: {
+                      text: `🏛️ ${wardNo}. ${wardName}`,
+                      font: "bold 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                      fillColor: Cesium.Color.WHITE,
+                      outlineColor: Cesium.Color.fromCssColorString("#09090b"),
+                      outlineWidth: 3,
+                      showBackground: true,
+                      backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.88),
+                      backgroundPadding: new Cesium.Cartesian2(6, 4),
+                      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
+                    },
+                    point: {
+                      pixelSize: 5,
+                      color: color,
+                      outlineColor: Cesium.Color.WHITE,
+                      outlineWidth: 1.5,
+                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
+                    }
+                  });
+                }
+              } catch {
+                // Ignore ring extraction if malformed
+              }
+            }
+          });
+
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(wardsDS);
+            wardsDataSourceRef.current = wardsDS;
+            wardsDS.show = layersRef.current.wards;
+          }
+        } catch (err) {
+          console.warn("Failed to load BBMP wards:", err);
+        }
+
+        // 3. Optimized Lakes & Water Bodies (2,124 hydrographic lakes & reservoirs >= 250m²)
         try {
           await yieldThread();
           if (!isMounted || !viewer || viewer.isDestroyed()) return;
@@ -861,7 +958,7 @@ export default function MapViewer() {
           console.warn("Failed to load optimized lakes:", err);
         }
 
-        // 3. Parks & Green Spaces (1,783 parks from Overture Maps)
+        // 4. Parks & Green Spaces (1,783 parks from Overture Maps)
         try {
           await yieldThread();
           if (!isMounted || !viewer || viewer.isDestroyed()) return;
@@ -887,7 +984,7 @@ export default function MapViewer() {
           console.warn("Failed to load parks:", err);
         }
 
-        // 4. Stormwater Drains (Rajakaluves)
+        // 5. Stormwater Drains (Rajakaluves)
         try {
           await yieldThread();
           if (!isMounted || !viewer || viewer.isDestroyed()) return;
@@ -910,33 +1007,6 @@ export default function MapViewer() {
           }
         } catch (err) {
           console.warn("Failed to load stormwater drains:", err);
-        }
-
-        // 5. Official Karnataka Govt K-GIS 243 BBMP Municipal Wards
-        try {
-          await yieldThread();
-          if (!isMounted || !viewer || viewer.isDestroyed()) return;
-          const wardsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_bbmp_wards.geojson", {
-            clampToGround: true
-          });
-          wardsDS.entities.values.forEach((entity: any) => {
-            if (entity.polygon) {
-              entity.polygon.classificationType = Cesium.ClassificationType.TERRAIN;
-              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
-              entity.polygon.material = Cesium.Color.fromCssColorString("#6366f1").withAlpha(0.06);
-              entity.polygon.outline = true;
-              entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#818cf8").withAlpha(0.75);
-              entity.polygon.outlineWidth = 2.0;
-              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 60000);
-            }
-          });
-          if (isMounted && viewer && !viewer.isDestroyed()) {
-            await viewer.dataSources.add(wardsDS);
-            wardsDataSourceRef.current = wardsDS;
-            wardsDS.show = layersRef.current.wards;
-          }
-        } catch (err) {
-          console.warn("Failed to load BBMP wards:", err);
         }
 
         // 6. Overture Railway & Subway Track Segments
@@ -1081,7 +1151,11 @@ export default function MapViewer() {
     } else if (layerKey === "drains") {
       flyToLocation(12.9450, 77.6440, 2200, -38, 30);
     } else if (layerKey === "wards") {
-      flyToLocation(12.9716, 77.5946, 12500, -55, 0); // Overview of BBMP Administrative Wards
+      if (!layersRef.current.wards) {
+        setLayers((prev) => ({ ...prev, wards: true }));
+        if (wardsDataSourceRef.current) wardsDataSourceRef.current.show = true;
+      }
+      flyToLocation(12.9716, 77.5946, 11000, -52, 0); // Overview of BBMP Administrative Wards
     } else if (layerKey === "terrain") {
       flyToLocation(12.9716, 77.5946, 4200, -25, 20);
     }
