@@ -6,6 +6,8 @@ export interface MetroStation3D {
   lat: number;
   height: number;
   isInterchange?: boolean;
+  isUnderground?: boolean;
+  depthM?: number;
 }
 
 export interface MetroLine3D {
@@ -205,7 +207,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.597576,
     "lat": 12.980958,
     "height": 14,
-    "isInterchange": false
+    "isInterchange": false,
+    "isUnderground": true,
+    "depthM": 12
   },
   {
     "name": "Dr. B. R. Ambedkar Station, Vidhana Soudha",
@@ -214,7 +218,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.591639,
     "lat": 12.978742,
     "height": 14,
-    "isInterchange": false
+    "isInterchange": false,
+    "isUnderground": true,
+    "depthM": 14
   },
   {
     "name": "Sir M. Visvesvaraya Stn., Central College",
@@ -223,7 +229,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.58422,
     "lat": 12.97452,
     "height": 14,
-    "isInterchange": false
+    "isInterchange": false,
+    "isUnderground": true,
+    "depthM": 15
   },
   {
     "name": "Nadaprabhu Kempegowda Station, Majestic",
@@ -232,7 +240,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.572876,
     "lat": 12.975708,
     "height": 16,
-    "isInterchange": true
+    "isInterchange": true,
+    "isUnderground": true,
+    "depthM": 18
   },
   {
     "name": "Krantivira Sangolli Rayanna Railway Station",
@@ -241,7 +251,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.565377,
     "lat": 12.975877,
     "height": 14,
-    "isInterchange": false
+    "isInterchange": false,
+    "isUnderground": true,
+    "depthM": 12
   },
   {
     "name": "Magadi Road",
@@ -521,7 +533,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.572876,
     "lat": 12.975708,
     "height": 16,
-    "isInterchange": true
+    "isInterchange": true,
+    "isUnderground": true,
+    "depthM": 18
   },
   {
     "name": "Chickpete",
@@ -530,7 +544,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.574557,
     "lat": 12.966897,
     "height": 14,
-    "isInterchange": false
+    "isInterchange": false,
+    "isUnderground": true,
+    "depthM": 16
   },
   {
     "name": "Krishna Rajendra Market",
@@ -539,7 +555,9 @@ export const BENGALURU_METRO_LINES: MetroLine3D[] = [
     "lon": 77.574658,
     "lat": 12.960879,
     "height": 14,
-    "isInterchange": false
+    "isInterchange": false,
+    "isUnderground": true,
+    "depthM": 15
   },
   {
     "name": "National College",
