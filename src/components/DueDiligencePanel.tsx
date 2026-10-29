@@ -12,10 +12,15 @@ import {
   AlertTriangle,
   Info,
   Droplets,
-  Loader2
+  Loader2,
+  PenTool,
+  RotateCcw,
+  CheckCircle2,
+  Trash2,
+  Layers
 } from "lucide-react";
 import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
-import { evaluateSite } from "@/utils/land-due-diligence";
+import { evaluateSite, createRectangularCorners } from "@/utils/land-due-diligence";
 
 interface DueDiligencePanelProps {
   currentLat: number;
@@ -26,14 +31,14 @@ interface DueDiligencePanelProps {
   onSelectSite: (lat: number, lon: number) => void;
   onPreview3DBuilding: (config: BuildingConfig, lat: number, lon: number, result: SiteEvaluationResult) => void;
   onClear3DBuilding: () => void;
+  // 4-Point Drawing Props
+  isDrawingPlot?: boolean;
+  plotCorners?: [number, number][]; // [lon, lat][]
+  onToggleDrawPlot?: () => void;
+  onClearPlotCorners?: () => void;
+  onUndoPlotCorner?: () => void;
+  onSetCustomCorners?: (corners: [number, number][]) => void;
 }
-
-const PRESET_PLOTS = [
-  { name: "30 × 40 ft (1,200 sq.ft)", width: 30, depth: 40 },
-  { name: "30 × 50 ft (1,500 sq.ft)", width: 30, depth: 50 },
-  { name: "40 × 60 ft (2,400 sq.ft)", width: 40, depth: 60 },
-  { name: "50 × 80 ft (4,000 sq.ft)", width: 50, depth: 80 }
-];
 
 const PRESET_LOCALITIES = [
   { name: "MG Road (Ward 181 - Shantala Nagar)", lat: 12.9740, lon: 77.6078 },
@@ -54,7 +59,13 @@ export default function DueDiligencePanel({
   onTogglePickLocation,
   onSelectSite,
   onPreview3DBuilding,
-  onClear3DBuilding
+  onClear3DBuilding,
+  isDrawingPlot = false,
+  plotCorners = [],
+  onToggleDrawPlot = () => {},
+  onClearPlotCorners = () => {},
+  onUndoPlotCorner = () => {},
+  onSetCustomCorners = () => {}
 }: DueDiligencePanelProps) {
   const [selectedLat, setSelectedLat] = useState<number>(currentLat);
   const [selectedLon, setSelectedLon] = useState<number>(currentLon);
@@ -73,12 +84,26 @@ export default function DueDiligencePanel({
   }, [onPreview3DBuilding]);
 
   const [config, setConfig] = useState<BuildingConfig>({
-    plotWidthFt: 30,
-    plotDepthFt: 40,
     roadWidthM: 9.0,
     floors: 3,
-    buildingType: "residential"
+    buildingType: "residential",
+    customCorners: plotCorners.length >= 3 ? plotCorners : undefined
   });
+
+  // Keep config in sync with plotCorners
+  useEffect(() => {
+    if (plotCorners.length >= 3) {
+      setConfig((prev) => ({
+        ...prev,
+        customCorners: plotCorners
+      }));
+    } else {
+      setConfig((prev) => ({
+        ...prev,
+        customCorners: undefined
+      }));
+    }
+  }, [plotCorners]);
 
   // Re-evaluate whenever site coordinates or building config changes
   useEffect(() => {
@@ -90,7 +115,7 @@ export default function DueDiligencePanel({
         if (active) {
           setEvaluation(res);
           if (isPreviewActiveRef.current) {
-            onPreviewRef.current(config, selectedLat, selectedLon, res);
+            onPreviewRef.current(config, res.lat, res.lon, res);
           }
         }
       } catch (e) {
@@ -111,14 +136,6 @@ export default function DueDiligencePanel({
     setSelectedLon(currentLon);
   }, [currentLat, currentLon]);
 
-  const handleApplyPreset = (width: number, depth: number) => {
-    setConfig((prev) => ({
-      ...prev,
-      plotWidthFt: width,
-      plotDepthFt: depth
-    }));
-  };
-
   const handleSelectLocality = (lat: number, lon: number) => {
     setSelectedLat(lat);
     setSelectedLon(lon);
@@ -132,10 +149,19 @@ export default function DueDiligencePanel({
     } else {
       if (evaluation) {
         setIsPreviewActive(true);
-        onPreview3DBuilding(config, selectedLat, selectedLon, evaluation);
+        onPreview3DBuilding(config, evaluation.lat, evaluation.lon, evaluation);
       }
     }
   };
+
+  const cornerLabels = [
+    { key: "A", title: "Corner A (Front-Left)" },
+    { key: "B", title: "Corner B (Front-Right)" },
+    { key: "C", title: "Corner C (Rear-Right)" },
+    { key: "D", title: "Corner D (Rear-Left)" }
+  ];
+
+  const has4Corners = plotCorners.length === 4;
 
   return (
     <div className="space-y-4 text-xs select-none">
@@ -155,7 +181,7 @@ export default function DueDiligencePanel({
             }`}
           >
             <Compass className="w-3 h-3" />
-            {isPickingLocation ? "Click Map to Drop Site..." : "Pick on 3D Map"}
+            {isPickingLocation ? "Click Map to Drop Site..." : "Pick Center on 3D Map"}
           </button>
         </div>
 
@@ -226,7 +252,7 @@ export default function DueDiligencePanel({
               : "border-transparent text-zinc-400 hover:text-zinc-200"
           }`}
         >
-          Building Calculator
+          Plot &amp; Building
         </button>
         <button
           onClick={() => setActiveTab("checks")}
@@ -250,78 +276,181 @@ export default function DueDiligencePanel({
         </button>
       </div>
 
-      {/* TAB 1: BUILDING FEASIBILITY & BDA RULES */}
+      {/* TAB 1: 4-CORNER PLOT DRAWING & BUILDING FEASIBILITY */}
       {activeTab === "feasibility" && (
         <div className="space-y-3.5">
-          {/* Plot Preset Buttons */}
-          <div>
-            <span className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1.5">
-              Standard Bengaluru Plot Sizes
-            </span>
-            <div className="grid grid-cols-2 gap-1.5">
-              {PRESET_PLOTS.map((preset) => {
-                const isSelected =
-                  config.plotWidthFt === preset.width && config.plotDepthFt === preset.depth;
+          {/* 4-Corner Custom Plot Drawing Box */}
+          <div className="bg-[#222226] border border-[#2d2d33] rounded-lg p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                <PenTool className="w-3.5 h-3.5 text-emerald-400" />
+                4-Point Plot Boundary Picker
+              </span>
+              {has4Corners && (
+                <span className="text-[10px] text-emerald-300 bg-emerald-950/80 border border-emerald-500/40 px-1.5 py-0.5 rounded flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                  Plot Enclosed
+                </span>
+              )}
+            </div>
+
+            <p className="text-[11px] text-zinc-400 leading-snug">
+              Click 4 corners on the 3D map to define any irregular or rectangular land parcel.
+              Real boundary lengths and exact enclosed square footage will be computed dynamically.
+            </p>
+
+            {/* Drawing Trigger Button */}
+            <div className="flex gap-2">
+              <button
+                onClick={onToggleDrawPlot}
+                className={`flex-1 py-2 px-3 rounded font-medium text-xs flex items-center justify-center gap-2 border transition ${
+                  isDrawingPlot
+                    ? "bg-amber-500/20 border-amber-500 text-amber-300 animate-pulse"
+                    : has4Corners
+                    ? "bg-zinc-800 hover:bg-zinc-700 border-zinc-600 text-zinc-200"
+                    : "bg-emerald-600 hover:bg-emerald-500 border-emerald-400/40 text-white shadow"
+                }`}
+              >
+                <PenTool className="w-3.5 h-3.5" />
+                {isDrawingPlot
+                  ? `Click Point ${plotCorners.length + 1} of 4 on Map...`
+                  : has4Corners
+                  ? "Redraw 4 Corners"
+                  : "Pick 4 Points on Map"}
+              </button>
+
+              {isDrawingPlot && plotCorners.length > 0 && (
+                <button
+                  onClick={onUndoPlotCorner}
+                  title="Undo last corner"
+                  className="px-2.5 py-2 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 flex items-center justify-center"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {has4Corners && (
+                <button
+                  onClick={onClearPlotCorners}
+                  title="Clear plot boundaries"
+                  className="px-2.5 py-2 rounded bg-red-950/40 hover:bg-red-900/60 border border-red-500/40 text-red-300 flex items-center justify-center"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Quick Sample Button if no plot selected */}
+            {!has4Corners && !isDrawingPlot && (
+              <div className="pt-1">
+                <button
+                  onClick={() => {
+                    const sampleCorners = createRectangularCorners(selectedLon, selectedLat, 40, 60);
+                    onSetCustomCorners(sampleCorners);
+                  }}
+                  className="w-full py-1.5 px-2 rounded bg-[#18181b] hover:bg-[#1f1f24] border border-[#333338] text-[11px] text-zinc-300 hover:text-white flex items-center justify-center gap-1.5 transition"
+                >
+                  <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                  Or Sample a 40 × 60 ft Plot at Current Site
+                </button>
+              </div>
+            )}
+
+            {/* Corner Progress Steps */}
+            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              {cornerLabels.map((lbl, idx) => {
+                const corner = plotCorners[idx];
+                const isNext = isDrawingPlot && plotCorners.length === idx;
+                const isDone = !!corner;
+
                 return (
-                  <button
-                    key={preset.name}
-                    onClick={() => handleApplyPreset(preset.width, preset.depth)}
-                    className={`p-1.5 rounded border text-left text-[11px] transition ${
-                      isSelected
-                        ? "bg-emerald-950/60 border-emerald-500/80 text-emerald-200 font-medium"
-                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                  <div
+                    key={lbl.key}
+                    className={`p-1.5 rounded border transition flex items-center justify-between ${
+                      isNext
+                        ? "bg-amber-950/40 border-amber-500 text-amber-200 animate-pulse"
+                        : isDone
+                        ? "bg-[#18181b] border-emerald-500/40 text-emerald-300"
+                        : "bg-[#18181b] border-[#2d2d33] text-zinc-500"
                     }`}
                   >
-                    {preset.name}
-                  </button>
+                    <span className="font-medium flex items-center gap-1 truncate">
+                      <span
+                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold ${
+                          isDone
+                            ? "bg-emerald-500 text-zinc-950"
+                            : isNext
+                            ? "bg-amber-400 text-zinc-950"
+                            : "bg-zinc-800 text-zinc-400"
+                        }`}
+                      >
+                        {lbl.key}
+                      </span>
+                      {lbl.title}
+                    </span>
+                    <span className="font-mono text-[9px]">
+                      {isDone ? `${corner[1].toFixed(4)}°` : isNext ? "Click..." : "—"}
+                    </span>
+                  </div>
                 );
               })}
             </div>
+
+            {/* Boundary Dimensions Table (when 4 corners active) */}
+            {has4Corners && evaluation && (
+              <div className="pt-2 border-t border-[#2d2d33] space-y-1.5">
+                <span className="text-[10px] text-zinc-400 uppercase tracking-wider block">
+                  Enclosed Boundary Dimensions
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+                  <div className="bg-[#18181b] p-1.5 rounded border border-[#2d2d33]">
+                    <span className="text-[9px] text-zinc-500 block">Side A → B (Front)</span>
+                    <span className="text-zinc-200">
+                      {evaluation.edgeLengthsFt?.[0] ?? "—"} ft
+                      <span className="text-zinc-500 text-[9px] ml-1">
+                        ({evaluation.edgeLengthsM?.[0] ?? "—"}m)
+                      </span>
+                    </span>
+                  </div>
+                  <div className="bg-[#18181b] p-1.5 rounded border border-[#2d2d33]">
+                    <span className="text-[9px] text-zinc-500 block">Side B → C (Right)</span>
+                    <span className="text-zinc-200">
+                      {evaluation.edgeLengthsFt?.[1] ?? "—"} ft
+                      <span className="text-zinc-500 text-[9px] ml-1">
+                        ({evaluation.edgeLengthsM?.[1] ?? "—"}m)
+                      </span>
+                    </span>
+                  </div>
+                  <div className="bg-[#18181b] p-1.5 rounded border border-[#2d2d33]">
+                    <span className="text-[9px] text-zinc-500 block">Side C → D (Rear)</span>
+                    <span className="text-zinc-200">
+                      {evaluation.edgeLengthsFt?.[2] ?? "—"} ft
+                      <span className="text-zinc-500 text-[9px] ml-1">
+                        ({evaluation.edgeLengthsM?.[2] ?? "—"}m)
+                      </span>
+                    </span>
+                  </div>
+                  <div className="bg-[#18181b] p-1.5 rounded border border-[#2d2d33]">
+                    <span className="text-[9px] text-zinc-500 block">Side D → A (Left)</span>
+                    <span className="text-zinc-200">
+                      {evaluation.edgeLengthsFt?.[3] ?? "—"} ft
+                      <span className="text-zinc-500 text-[9px] ml-1">
+                        ({evaluation.edgeLengthsM?.[3] ?? "—"}m)
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Dimension Controls */}
+          {/* Road & Proposed Building Parameters */}
           <div className="bg-[#222226] border border-[#2d2d33] rounded-lg p-3 space-y-2.5">
             <span className="text-[10px] font-semibold text-zinc-300 uppercase tracking-wider block">
-              Site & Road Parameters
+              Road &amp; Building Specifications
             </span>
 
             <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-[10px] text-zinc-400 block mb-1">
-                  Width: <span className="text-zinc-200 font-mono font-medium">{config.plotWidthFt} ft</span>
-                </label>
-                <input
-                  type="range"
-                  min={20}
-                  max={100}
-                  step={5}
-                  value={config.plotWidthFt}
-                  onChange={(e) =>
-                    setConfig((prev) => ({ ...prev, plotWidthFt: Number(e.target.value) }))
-                  }
-                  className="w-full accent-emerald-500 cursor-pointer"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] text-zinc-400 block mb-1">
-                  Depth: <span className="text-zinc-200 font-mono font-medium">{config.plotDepthFt} ft</span>
-                </label>
-                <input
-                  type="range"
-                  min={30}
-                  max={120}
-                  step={5}
-                  value={config.plotDepthFt}
-                  onChange={(e) =>
-                    setConfig((prev) => ({ ...prev, plotDepthFt: Number(e.target.value) }))
-                  }
-                  className="w-full accent-emerald-500 cursor-pointer"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[#2d2d33]">
               <div>
                 <label className="text-[10px] text-zinc-400 block mb-1">Abutting Road Width</label>
                 <select
@@ -329,7 +458,7 @@ export default function DueDiligencePanel({
                   onChange={(e) =>
                     setConfig((prev) => ({ ...prev, roadWidthM: Number(e.target.value) }))
                   }
-                  className="w-full bg-[#18181b] border border-[#333338] text-zinc-200 rounded p-1 text-xs"
+                  className="w-full bg-[#18181b] border border-[#333338] text-zinc-200 rounded p-1.5 text-xs"
                 >
                   <option value={6.0}>&lt; 9.0m (&lt; 30 ft)</option>
                   <option value={9.0}>9.0m – 12.0m (30–40 ft)</option>
@@ -345,7 +474,7 @@ export default function DueDiligencePanel({
                   onChange={(e) =>
                     setConfig((prev) => ({ ...prev, floors: Number(e.target.value) }))
                   }
-                  className="w-full bg-[#18181b] border border-[#333338] text-zinc-200 rounded p-1 text-xs"
+                  className="w-full bg-[#18181b] border border-[#333338] text-zinc-200 rounded p-1.5 text-xs"
                 >
                   <option value={1}>G + 0 (Bungalow)</option>
                   <option value={2}>G + 1 Floor</option>
@@ -354,6 +483,24 @@ export default function DueDiligencePanel({
                   <option value={5}>Stilt + 4 Floors</option>
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label className="text-[10px] text-zinc-400 block mb-1">Building Usage Category</label>
+              <select
+                value={config.buildingType}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    buildingType: e.target.value as "residential" | "commercial" | "mixed"
+                  }))
+                }
+                className="w-full bg-[#18181b] border border-[#333338] text-zinc-200 rounded p-1.5 text-xs"
+              >
+                <option value="residential">Residential (Villa / Independent / Apartment)</option>
+                <option value="commercial">Commercial (Office / Retail / Clinic)</option>
+                <option value="mixed">Mixed-Use (Commercial Ground + Residential Above)</option>
+              </select>
             </div>
           </div>
 
@@ -366,11 +513,13 @@ export default function DueDiligencePanel({
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2 rounded bg-[#18181b] border border-[#2d2d33]">
-                  <span className="text-zinc-500 text-[10px] block">Plot Area</span>
-                  <span className="font-semibold text-zinc-100">
+                  <span className="text-zinc-500 text-[10px] block">Enclosed Plot Area</span>
+                  <span className="font-semibold text-zinc-100 text-sm">
                     {evaluation.plotAreaSqFt.toLocaleString()} sq.ft
                   </span>
-                  <span className="text-[10px] text-zinc-400 block">({evaluation.plotAreaSqM} m²)</span>
+                  <span className="text-[10px] text-zinc-400 block">
+                    {evaluation.plotAreaSqM} m² • {(evaluation.plotAreaSqFt / 1089).toFixed(2)} Guntas
+                  </span>
                 </div>
 
                 <div className="p-2 rounded bg-[#18181b] border border-[#2d2d33]">
@@ -379,7 +528,7 @@ export default function DueDiligencePanel({
                     {evaluation.permissibleFar.toFixed(2)}
                   </span>
                   <span className="text-[10px] text-zinc-400 block">
-                    Max: {evaluation.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft
+                    Max BUA: {evaluation.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft
                   </span>
                 </div>
 

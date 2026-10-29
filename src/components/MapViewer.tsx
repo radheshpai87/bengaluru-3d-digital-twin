@@ -19,6 +19,8 @@ import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
+import { PenTool, RotateCcw } from "lucide-react";
+import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -233,6 +235,14 @@ export default function MapViewer() {
   });
   const [isPickingSite, setIsPickingSite] = useState<boolean>(false);
   const isPickingSiteRef = useRef<boolean>(false);
+
+  // 4-Corner Plot Polygon Drawing State
+  const plotDrawingDSRef = useRef<any>(null);
+  const [isDrawingPlot, setIsDrawingPlot] = useState<boolean>(false);
+  const isDrawingPlotRef = useRef<boolean>(false);
+  const [plotCorners, setPlotCorners] = useState<[number, number][]>([]);
+  const plotCornersRef = useRef<[number, number][]>([]);
+  const renderPlotVisualsRef = useRef<(corners: [number, number][]) => void>(() => {});
 
   // Camera & view telemetry
   const [cameraState, setCameraState] = useState({
@@ -685,6 +695,30 @@ export default function MapViewer() {
           lat = Cesium.Math.toDegrees(carto.latitude);
           lon = Cesium.Math.toDegrees(carto.longitude);
           elevation = Math.round(carto.height) || 920;
+        }
+
+        // Intercept click if user is drawing 4-point plot boundary
+        if (isDrawingPlotRef.current) {
+          const current = plotCornersRef.current;
+          if (current.length < 4) {
+            const nextCorners = [...current, [lon, lat] as [number, number]];
+            plotCornersRef.current = nextCorners;
+            setPlotCorners(nextCorners);
+            renderPlotVisualsRef.current(nextCorners);
+
+            if (nextCorners.length === 4) {
+              setIsDrawingPlot(false);
+              isDrawingPlotRef.current = false;
+              const sumLon = nextCorners.reduce((s, c) => s + c[0], 0);
+              const sumLat = nextCorners.reduce((s, c) => s + c[1], 0);
+              setSiteCoordinates({
+                lat: sumLat / 4,
+                lon: sumLon / 4,
+                elevation
+              });
+            }
+          }
+          return;
         }
 
         // Intercept click if user is in "Pick Site on 3D Map" mode
@@ -1415,7 +1449,241 @@ export default function MapViewer() {
     }
   }, []);
 
-  // Land Due Diligence & Building Preview Handlers
+  // Land Due Diligence & 4-Corner Plot Handlers
+  const haversineDistanceM = (lon1: number, lat1: number, lon2: number, lat2: number): number => {
+    const R = 6371000;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 10) / 10;
+  };
+
+  const renderPlotVisuals = useCallback((corners: [number, number][]) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (!plotDrawingDSRef.current) {
+      const ds = new Cesium.CustomDataSource("plot-drawing-layer");
+      viewer.dataSources.add(ds);
+      plotDrawingDSRef.current = ds;
+    }
+
+    const ds = plotDrawingDSRef.current;
+    ds.entities.removeAll();
+
+    const cornerLetters = ["A", "B", "C", "D"];
+
+    // 1. Pins and labels for each corner
+    corners.forEach((pt, idx) => {
+      const letter = cornerLetters[idx] || `${idx + 1}`;
+      ds.entities.add({
+        name: `Corner ${letter}`,
+        position: Cesium.Cartesian3.fromDegrees(pt[0], pt[1]),
+        point: {
+          pixelSize: 13,
+          color: Cesium.Color.fromCssColorString("#10b981"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2.5,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        },
+        label: {
+          text: `Corner ${letter}`,
+          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2.5,
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.9),
+          backgroundPadding: new Cesium.Cartesian2(6, 4),
+          pixelOffset: new Cesium.Cartesian2(0, -18),
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        }
+      });
+    });
+
+    // 2. Connecting Lines & Midpoint Badges
+    if (corners.length >= 2) {
+      for (let i = 0; i < corners.length - 1; i++) {
+        const p1 = corners[i];
+        const p2 = corners[i + 1];
+        ds.entities.add({
+          name: `Edge ${cornerLetters[i]}–${cornerLetters[i + 1]}`,
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArray([p1[0], p1[1], p2[0], p2[1]]),
+            width: 3.5,
+            material: new Cesium.PolylineGlowMaterialProperty({
+              glowPower: 0.2,
+              color: Cesium.Color.fromCssColorString("#10b981")
+            }),
+            clampToGround: true
+          }
+        });
+
+        const midLon = (p1[0] + p2[0]) / 2;
+        const midLat = (p1[1] + p2[1]) / 2;
+        const dM = haversineDistanceM(p1[0], p1[1], p2[0], p2[1]);
+        const dFt = dM * 3.28084;
+
+        ds.entities.add({
+          name: `Edge Dimension ${cornerLetters[i]}–${cornerLetters[i + 1]}`,
+          position: Cesium.Cartesian3.fromDegrees(midLon, midLat),
+          label: {
+            text: `${dFt.toFixed(1)} ft (${dM.toFixed(1)}m)`,
+            font: "bold 10px monospace",
+            fillColor: Cesium.Color.fromCssColorString("#a7f3d0"),
+            showBackground: true,
+            backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.85),
+            backgroundPadding: new Cesium.Cartesian2(4, 3),
+            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+          }
+        });
+      }
+    }
+
+    // 3. Close the loop if all 4 corners clicked
+    if (corners.length === 4) {
+      const pLast = corners[3];
+      const pFirst = corners[0];
+
+      ds.entities.add({
+        name: `Edge D–A`,
+        polyline: {
+          positions: Cesium.Cartesian3.fromDegreesArray([pLast[0], pLast[1], pFirst[0], pFirst[1]]),
+          width: 3.5,
+          material: new Cesium.PolylineGlowMaterialProperty({
+            glowPower: 0.2,
+            color: Cesium.Color.fromCssColorString("#10b981")
+          }),
+          clampToGround: true
+        }
+      });
+
+      const midLon = (pLast[0] + pFirst[0]) / 2;
+      const midLat = (pLast[1] + pFirst[1]) / 2;
+      const dM = haversineDistanceM(pLast[0], pLast[1], pFirst[0], pFirst[1]);
+      const dFt = dM * 3.28084;
+
+      ds.entities.add({
+        name: `Edge Dimension D–A`,
+        position: Cesium.Cartesian3.fromDegrees(midLon, midLat),
+        label: {
+          text: `${dFt.toFixed(1)} ft (${dM.toFixed(1)}m)`,
+          font: "bold 10px monospace",
+          fillColor: Cesium.Color.fromCssColorString("#a7f3d0"),
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.85),
+          backgroundPadding: new Cesium.Cartesian2(4, 3),
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        }
+      });
+
+      // Ground Parcel Polygon
+      const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
+      ds.entities.add({
+        name: "Plot Parcel Area",
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+
+      // Centroid Area Badge
+      const poly = calculatePolygonAreaAndLengths(corners);
+      const cLon = corners.reduce((s, c) => s + c[0], 0) / 4;
+      const cLat = corners.reduce((s, c) => s + c[1], 0) / 4;
+      ds.entities.add({
+        name: "Parcel Area Badge",
+        position: Cesium.Cartesian3.fromDegrees(cLon, cLat),
+        label: {
+          text: `📐 Land Parcel Area\n${poly.areaSqFt.toLocaleString()} sq.ft (${poly.areaSqM} m²)`,
+          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.fromCssColorString("#064e3b"),
+          outlineWidth: 2,
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#064e3b").withAlpha(0.92),
+          backgroundPadding: new Cesium.Cartesian2(8, 6),
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    renderPlotVisualsRef.current = renderPlotVisuals;
+  }, [renderPlotVisuals]);
+
+  const handleToggleDrawPlot = useCallback(() => {
+    setIsDrawingPlot((prev) => {
+      const next = !prev;
+      isDrawingPlotRef.current = next;
+      if (next) {
+        plotCornersRef.current = [];
+        setPlotCorners([]);
+        if (plotDrawingDSRef.current) {
+          plotDrawingDSRef.current.entities.removeAll();
+        }
+        if (proposedBuildingDSRef.current) {
+          proposedBuildingDSRef.current.entities.removeAll();
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleClearPlotCorners = useCallback(() => {
+    setIsDrawingPlot(false);
+    isDrawingPlotRef.current = false;
+    plotCornersRef.current = [];
+    setPlotCorners([]);
+    if (plotDrawingDSRef.current) {
+      plotDrawingDSRef.current.entities.removeAll();
+    }
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
+    }
+  }, []);
+
+  const handleUndoPlotCorner = useCallback(() => {
+    const current = plotCornersRef.current;
+    if (current.length > 0) {
+      const nextCorners = current.slice(0, current.length - 1);
+      plotCornersRef.current = nextCorners;
+      setPlotCorners(nextCorners);
+      renderPlotVisuals(nextCorners);
+      setIsDrawingPlot(true);
+      isDrawingPlotRef.current = true;
+    }
+  }, [renderPlotVisuals]);
+
+  const handleSetCustomCorners = useCallback((corners: [number, number][]) => {
+    setIsDrawingPlot(false);
+    isDrawingPlotRef.current = false;
+    plotCornersRef.current = corners;
+    setPlotCorners(corners);
+    renderPlotVisuals(corners);
+    if (corners.length >= 3) {
+      const sumLon = corners.reduce((s, c) => s + c[0], 0);
+      const sumLat = corners.reduce((s, c) => s + c[1], 0);
+      setSiteCoordinates((prev) => ({
+        ...prev,
+        lat: sumLat / corners.length,
+        lon: sumLon / corners.length
+      }));
+    }
+  }, [renderPlotVisuals]);
+
   const handlePreview3DBuilding = useCallback((
     config: BuildingConfig,
     lat: number,
@@ -1435,85 +1703,162 @@ export default function MapViewer() {
     const ds = proposedBuildingDSRef.current;
     ds.entities.removeAll();
 
-    const plotWidthM = config.plotWidthFt * 0.3048;
-    const plotDepthM = config.plotDepthFt * 0.3048;
-    const bldgWidthM = Math.max(3.0, plotWidthM - (result.setbacks.leftM + result.setbacks.rightM));
-    const bldgDepthM = Math.max(3.0, plotDepthM - (result.setbacks.frontM + result.setbacks.rearM));
     const bldgHeightM = Math.max(3.2, config.floors * 3.2);
 
-    // 1. Plot boundary ground parcel
-    const halfW = (plotWidthM / 2) / 108000;
-    const halfD = (plotDepthM / 2) / 111000;
-    ds.entities.add({
-      name: `Plot Boundary (${config.plotWidthFt}×${config.plotDepthFt} ft)`,
-      rectangle: {
-        coordinates: new Cesium.Rectangle(
-          Cesium.Math.toRadians(lon - halfW),
-          Cesium.Math.toRadians(lat - halfD),
-          Cesium.Math.toRadians(lon + halfW),
-          Cesium.Math.toRadians(lat + halfD)
-        ),
-        material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
-        classificationType: Cesium.ClassificationType.TERRAIN
-      }
-    });
+    if (config.customCorners && config.customCorners.length >= 4) {
+      const corners = config.customCorners;
+      const centroidLon = corners.reduce((s, c) => s + c[0], 0) / corners.length;
+      const centroidLat = corners.reduce((s, c) => s + c[1], 0) / corners.length;
+      const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
 
-    // 2. Extruded 3D Proposed Building Box
-    ds.entities.add({
-      name: `Proposed Building (${config.floors} Floors)`,
-      position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM / 2),
-      box: {
-        dimensions: new Cesium.Cartesian3(bldgWidthM, bldgDepthM, bldgHeightM),
-        material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.72),
-        outline: true,
-        outlineColor: Cesium.Color.WHITE,
-        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-      }
-    });
-
-    // 3. Floor slabs
-    for (let f = 1; f < config.floors; f++) {
-      const slabH = f * 3.2;
+      // 1. Plot boundary ground parcel
       ds.entities.add({
-        name: `Floor ${f} Slab`,
-        position: Cesium.Cartesian3.fromDegrees(lon, lat, slabH),
-        box: {
-          dimensions: new Cesium.Cartesian3(bldgWidthM + 0.3, bldgDepthM + 0.3, 0.25),
-          material: Cesium.Color.WHITE.withAlpha(0.85),
+        name: `Land Parcel (${result.plotAreaSqFt.toLocaleString()} sq.ft)`,
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+
+      // 2. Extruded 3D Proposed Building Polygon
+      ds.entities.add({
+        name: `Proposed Building (${config.floors} Floors)`,
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          extrudedHeight: bldgHeightM,
+          material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.68),
+          outline: true,
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+          extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+
+      // 3. Floor Slabs
+      for (let f = 1; f < config.floors; f++) {
+        const slabH = f * 3.2;
+        const slabPositions = [...corners, corners[0]].map((c) =>
+          Cesium.Cartesian3.fromDegrees(c[0], c[1], slabH)
+        );
+        ds.entities.add({
+          name: `Floor ${f} Slab`,
+          polyline: {
+            positions: slabPositions,
+            width: 3.0,
+            material: Cesium.Color.WHITE.withAlpha(0.85),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+      }
+
+      // 4. Centroid Telemetry Badge
+      ds.entities.add({
+        name: "Building Telemetry Badge",
+        position: Cesium.Cartesian3.fromDegrees(centroidLon, centroidLat, bldgHeightM + 4.0),
+        label: {
+          text: `🏡 Proposed Building (${config.buildingType.toUpperCase()})\nCustom 4-Point Parcel: ${result.plotAreaSqFt.toLocaleString()} sq.ft (${result.plotAreaSqM} m²)\n${config.floors} Storeys (${bldgHeightM.toFixed(1)}m) • FAR: ${result.permissibleFar.toFixed(2)} • BUA: ${result.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft`,
+          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.fromCssColorString("#18181b"),
+          outlineWidth: 3,
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.92),
+          backgroundPadding: new Cesium.Cartesian2(8, 6),
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
         }
       });
-    }
 
-    // 4. Floating holographic badge
-    ds.entities.add({
-      name: "Building Telemetry Badge",
-      position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM + 3.5),
-      label: {
-        text: `🏡 Proposed House: ${config.plotWidthFt}×${config.plotDepthFt} ft\n${config.floors} Storeys (${bldgHeightM.toFixed(1)}m) • FAR: ${result.permissibleFar.toFixed(2)}\nBUA: ${result.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft`,
-        font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
-        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-        fillColor: Cesium.Color.WHITE,
-        outlineColor: Cesium.Color.fromCssColorString("#18181b"),
-        outlineWidth: 3,
-        showBackground: true,
-        backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.9),
-        backgroundPadding: new Cesium.Cartesian2(8, 6),
-        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+      // Fly camera safely above ground
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(centroidLon, centroidLat, 920);
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, 65);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(45.0),
+          Cesium.Math.toRadians(-28.0),
+          140
+        ),
+        duration: 1.8
+      });
+    } else {
+      const plotWidthM = (config.plotWidthFt || 30) * 0.3048;
+      const plotDepthM = (config.plotDepthFt || 40) * 0.3048;
+      const bldgWidthM = Math.max(3.0, plotWidthM - (result.setbacks.leftM + result.setbacks.rightM));
+      const bldgDepthM = Math.max(3.0, plotDepthM - (result.setbacks.frontM + result.setbacks.rearM));
+
+      const halfW = (plotWidthM / 2) / 108000;
+      const halfD = (plotDepthM / 2) / 111000;
+      ds.entities.add({
+        name: `Plot Boundary`,
+        rectangle: {
+          coordinates: new Cesium.Rectangle(
+            Cesium.Math.toRadians(lon - halfW),
+            Cesium.Math.toRadians(lat - halfD),
+            Cesium.Math.toRadians(lon + halfW),
+            Cesium.Math.toRadians(lat + halfD)
+          ),
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+
+      ds.entities.add({
+        name: `Proposed Building (${config.floors} Floors)`,
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM / 2),
+        box: {
+          dimensions: new Cesium.Cartesian3(bldgWidthM, bldgDepthM, bldgHeightM),
+          material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.72),
+          outline: true,
+          outlineColor: Cesium.Color.WHITE,
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+
+      for (let f = 1; f < config.floors; f++) {
+        const slabH = f * 3.2;
+        ds.entities.add({
+          name: `Floor ${f} Slab`,
+          position: Cesium.Cartesian3.fromDegrees(lon, lat, slabH),
+          box: {
+            dimensions: new Cesium.Cartesian3(bldgWidthM + 0.3, bldgDepthM + 0.3, 0.25),
+            material: Cesium.Color.WHITE.withAlpha(0.85),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
       }
-    });
 
-    // Fly camera down close to the proposed plot
-    viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(lon - 0.0016, lat - 0.0016, 95),
-      orientation: {
-        heading: Cesium.Math.toRadians(45.0),
-        pitch: Cesium.Math.toRadians(-25.0),
-        roll: 0.0
-      },
-      duration: 1.8
-    });
+      ds.entities.add({
+        name: "Building Telemetry Badge",
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM + 3.5),
+        label: {
+          text: `🏡 Proposed House (${result.plotAreaSqFt.toLocaleString()} sq.ft)\n${config.floors} Storeys (${bldgHeightM.toFixed(1)}m) • FAR: ${result.permissibleFar.toFixed(2)}\nBUA: ${result.maxBuiltUpAreaSqFt.toLocaleString()} sq.ft`,
+          font: "bold 11px -apple-system, BlinkMacSystemFont, sans-serif",
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.fromCssColorString("#18181b"),
+          outlineWidth: 3,
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.9),
+          backgroundPadding: new Cesium.Cartesian2(8, 6),
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, 920);
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, 60);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(45.0),
+          Cesium.Math.toRadians(-28.0),
+          130
+        ),
+        duration: 1.8
+      });
+    }
   }, []);
 
   const handleClear3DBuilding = useCallback(() => {
@@ -1589,7 +1934,50 @@ export default function MapViewer() {
         }}
         onPreview3DBuilding={handlePreview3DBuilding}
         onClear3DBuilding={handleClear3DBuilding}
+        isDrawingPlot={isDrawingPlot}
+        plotCorners={plotCorners}
+        onToggleDrawPlot={handleToggleDrawPlot}
+        onClearPlotCorners={handleClearPlotCorners}
+        onUndoPlotCorner={handleUndoPlotCorner}
+        onSetCustomCorners={handleSetCustomCorners}
       />
+
+      {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
+      {isDrawingPlot && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-zinc-900/95 border border-emerald-500/60 rounded-xl px-5 py-3 shadow-2xl backdrop-blur-md flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-200">
+          <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center shrink-0">
+            <PenTool className="w-4 h-4 text-emerald-400 animate-pulse" />
+          </div>
+          <div>
+            <div className="font-semibold text-zinc-100 text-xs flex items-center gap-2">
+              <span>Land Parcel Drawing Mode</span>
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.5 rounded font-mono">
+                Point {plotCorners.length + 1} / 4
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-400">
+              Click {["Corner A (Front-Left)", "Corner B (Front-Right)", "Corner C (Rear-Right)", "Corner D (Rear-Left)"][plotCorners.length]} on the 3D map...
+            </p>
+          </div>
+          <div className="flex items-center gap-2 pl-2 border-l border-zinc-700">
+            {plotCorners.length > 0 && (
+              <button
+                onClick={handleUndoPlotCorner}
+                className="px-2.5 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-600 flex items-center gap-1 transition"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Undo
+              </button>
+            )}
+            <button
+              onClick={handleToggleDrawPlot}
+              className="px-2.5 py-1.5 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 text-xs font-medium border border-red-500/40 transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Navigation Controls (Google Earth style floating widgets) */}
       <div className="absolute right-4 bottom-12 z-30">

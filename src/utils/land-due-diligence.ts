@@ -32,6 +32,52 @@ function haversineMeters(lon1: number, lat1: number, lon2: number, lat2: number)
   return R * c;
 }
 
+export function calculatePolygonAreaAndLengths(corners: [number, number][]) {
+  if (!corners || corners.length < 3) {
+    return { areaM2: 0, areaSqM: 0, areaSqFt: 0, edgeLengthsM: [], edgeLengthsFt: [] };
+  }
+  const c0 = corners[0];
+  const xy = corners.map((c) => [
+    (c[0] - c0[0]) * 108485,
+    (c[1] - c0[1]) * 110852
+  ]);
+
+  let areaM2 = 0;
+  const edgeLengthsM: number[] = [];
+  const edgeLengthsFt: number[] = [];
+  const n = xy.length;
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    areaM2 += xy[i][0] * xy[next][1] - xy[next][0] * xy[i][1];
+    const dx = xy[next][0] - xy[i][0];
+    const dy = xy[next][1] - xy[i][1];
+    const lenM = Math.sqrt(dx * dx + dy * dy);
+    edgeLengthsM.push(Math.round(lenM * 10) / 10);
+    edgeLengthsFt.push(Math.round(lenM * 3.28084 * 10) / 10);
+  }
+  areaM2 = Math.round((Math.abs(areaM2) / 2) * 10) / 10;
+  const areaSqFt = Math.round(areaM2 * 10.76391);
+  return { areaM2, areaSqM: areaM2, areaSqFt, edgeLengthsM, edgeLengthsFt };
+}
+
+export function createRectangularCorners(
+  centerLon: number,
+  centerLat: number,
+  widthFt: number = 30,
+  depthFt: number = 40
+): [number, number][] {
+  const widthM = widthFt * 0.3048;
+  const depthM = depthFt * 0.3048;
+  const halfW = (widthM / 2) / 108485;
+  const halfD = (depthM / 2) / 110852;
+  return [
+    [centerLon - halfW, centerLat - halfD],
+    [centerLon + halfW, centerLat - halfD],
+    [centerLon + halfW, centerLat + halfD],
+    [centerLon - halfW, centerLat + halfD]
+  ];
+}
+
 async function loadDataSources() {
   if (typeof window === "undefined") return;
 
@@ -68,14 +114,41 @@ export async function evaluateSite(
   lon: number,
   elevationM = 920,
   config: BuildingConfig = {
-    plotWidthFt: 30,
-    plotDepthFt: 40,
     roadWidthM: 9.0,
     floors: 3,
     buildingType: "residential"
   }
 ): Promise<SiteEvaluationResult> {
   await loadDataSources();
+
+  // If custom corners are provided, recalculate centroid for site evaluation
+  let plotAreaSqFt = 0;
+  let plotAreaSqM = 0;
+  let edgeLengthsFt: number[] | undefined;
+  let edgeLengthsM: number[] | undefined;
+  const corners: [number, number][] | undefined = config.customCorners;
+
+  if (config.customCorners && config.customCorners.length >= 3) {
+    const poly = calculatePolygonAreaAndLengths(config.customCorners);
+    plotAreaSqFt = poly.areaSqFt;
+    plotAreaSqM = poly.areaSqM;
+    edgeLengthsFt = poly.edgeLengthsFt;
+    edgeLengthsM = poly.edgeLengthsM;
+
+    let sumLon = 0;
+    let sumLat = 0;
+    for (const pt of config.customCorners) {
+      sumLon += pt[0];
+      sumLat += pt[1];
+    }
+    lon = sumLon / config.customCorners.length;
+    lat = sumLat / config.customCorners.length;
+  } else {
+    const width = config.plotWidthFt || 30;
+    const depth = config.plotDepthFt || 40;
+    plotAreaSqFt = width * depth;
+    plotAreaSqM = Math.round(plotAreaSqFt * 0.092903 * 10) / 10;
+  }
 
   // 1. Identify BBMP Municipal Ward
   let wardNo: string | undefined = undefined;
@@ -180,9 +253,6 @@ export async function evaluateSite(
   const maxPermissibleHeightM = Math.max(12, Math.round(maxPermissibleElevationM - elevationM));
 
   // 5. BDA Master Plan 2015 & BBMP Building Bye-Laws
-  const plotAreaSqFt = config.plotWidthFt * config.plotDepthFt;
-  const plotAreaSqM = Math.round(plotAreaSqFt * 0.092903 * 10) / 10;
-
   let permissibleFar = 1.75;
   let maxCoveragePct = 70;
   let maxFloorsAllowed = "G + 2 Floors";
@@ -329,6 +399,9 @@ export async function evaluateSite(
     lat,
     lon,
     elevationM,
+    corners,
+    edgeLengthsFt,
+    edgeLengthsM,
     wardNo,
     wardName,
     wardCode,

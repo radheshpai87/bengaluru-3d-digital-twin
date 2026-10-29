@@ -53,6 +53,12 @@ interface SidebarProps {
   onSelectSite?: (lat: number, lon: number) => void;
   onPreview3DBuilding?: (config: BuildingConfig, lat: number, lon: number, result: SiteEvaluationResult) => void;
   onClear3DBuilding?: () => void;
+  isDrawingPlot?: boolean;
+  plotCorners?: [number, number][];
+  onToggleDrawPlot?: () => void;
+  onClearPlotCorners?: () => void;
+  onUndoPlotCorner?: () => void;
+  onSetCustomCorners?: (corners: [number, number][]) => void;
 }
 
 export default function Sidebar({
@@ -81,7 +87,13 @@ export default function Sidebar({
   onTogglePickLocation = () => {},
   onSelectSite = () => {},
   onPreview3DBuilding = () => {},
-  onClear3DBuilding = () => {}
+  onClear3DBuilding = () => {},
+  isDrawingPlot = false,
+  plotCorners = [],
+  onToggleDrawPlot = () => {},
+  onClearPlotCorners = () => {},
+  onUndoPlotCorner = () => {},
+  onSetCustomCorners = () => {}
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<"layers" | "build" | "import" | "places">("layers");
@@ -654,6 +666,12 @@ export default function Sidebar({
               onSelectSite={onSelectSite}
               onPreview3DBuilding={onPreview3DBuilding}
               onClear3DBuilding={onClear3DBuilding}
+              isDrawingPlot={isDrawingPlot}
+              plotCorners={plotCorners}
+              onToggleDrawPlot={onToggleDrawPlot}
+              onClearPlotCorners={onClearPlotCorners}
+              onUndoPlotCorner={onUndoPlotCorner}
+              onSetCustomCorners={onSetCustomCorners}
             />
           )}
 

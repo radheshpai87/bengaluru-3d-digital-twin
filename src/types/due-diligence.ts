@@ -1,6 +1,8 @@
 export interface BuildingConfig {
-  plotWidthFt: number;
-  plotDepthFt: number;
+  plotWidthFt?: number;
+  plotDepthFt?: number;
+  customCorners?: [number, number][]; // [lon, lat][]
+  customAreaSqFt?: number;
   roadWidthM: number;
   floors: number;
   buildingType: "residential" | "commercial" | "mixed";
@@ -26,6 +28,9 @@ export interface SiteEvaluationResult {
   lat: number;
   lon: number;
   elevationM: number;
+  corners?: [number, number][];
+  edgeLengthsFt?: number[];
+  edgeLengthsM?: number[];
   wardNo?: string;
   wardName?: string;
   wardCode?: string;
