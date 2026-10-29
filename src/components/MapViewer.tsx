@@ -185,7 +185,8 @@ function generateSupportPillars(
           topRadius: radius,
           bottomRadius: radius * 1.15,
           material: Cesium.Color.fromCssColorString(color),
-          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 7000)
         }
       });
     }
@@ -243,6 +244,11 @@ export default function MapViewer() {
     wards: true,
     terrain: true
   });
+
+  const layersRef = useRef<LayerState>(layers);
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
 
   const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-streets");
 
@@ -424,6 +430,10 @@ export default function MapViewer() {
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = true;
       viewer.scene.globe.depthTestAgainstTerrain = true;
+      viewer.scene.globe.maximumScreenSpaceError = 2.0;
+      viewer.scene.globe.preloadSiblings = false;
+      viewer.scene.fog.density = 0.0002;
+      viewer.resolutionScale = Math.min(window.devicePixelRatio || 1.0, 1.5);
 
       // 2. Add Cesium OSM 3D Buildings - Clean Architectural Digital Twin Shader
       setLoadingMessage("Synthesizing 3D buildings with architectural digital twin shaders...");
@@ -533,30 +543,6 @@ export default function MapViewer() {
       });
       await viewer.dataSources.add(metroDS);
       metroDataSourceRef.current = metroDS;
-
-      // 3b. Load Overture Maps Subway Railway Segments
-      try {
-        const overtureMetroDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_metro.geojson", {
-          clampToGround: true
-        });
-        overtureMetroDS.entities.values.forEach((entity: any) => {
-          if (entity.polyline) {
-            entity.polyline.clampToGround = true;
-            entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
-            const name = (entity.name || "").toLowerCase();
-            let col = "#a855f7";
-            if (name.includes("yellow") || name.includes("bommasandra")) col = "#eab308";
-            else if (name.includes("reach 4") || name.includes("green")) col = "#22c55e";
-            else if (name.includes("blue") || name.includes("silkboard")) col = "#0284c7";
-            entity.polyline.material = Cesium.Color.fromCssColorString(col).brighten(0.35, new Cesium.Color());
-            entity.polyline.width = 4.0;
-          }
-        });
-        await viewer.dataSources.add(overtureMetroDS);
-        overtureMetroDataSourceRef.current = overtureMetroDS;
-      } catch (err) {
-        console.warn("Failed to load Overture metro segments:", err);
-      }
 
       // 4. Add 3D Elevated Flyovers, Expressways & Interchanges
       setLoadingMessage("Erecting 3D elevated flyovers & expressways with support pillars...");
@@ -671,128 +657,6 @@ export default function MapViewer() {
       await viewer.dataSources.add(landmarkLabelsDS);
       landmarksDataSourceRef.current = landmarkLabelsDS;
 
-      // 6. Load Overture Maps Parks & Urban Green Spaces (1,783 park polygons)
-      setLoadingMessage("Mapping Overture Maps urban parks & green spaces (1,783 parks)...");
-      try {
-        const parksDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_parks.geojson", {
-          clampToGround: true
-        });
-        parksDS.entities.values.forEach((entity: any) => {
-          if (entity.polygon) {
-            entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
-            entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
-            entity.polygon.material = Cesium.Color.fromCssColorString("#15803d").withAlpha(0.65);
-            entity.polygon.outline = true;
-            entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#22c55e").withAlpha(0.85);
-          }
-        });
-        await viewer.dataSources.add(parksDS);
-        parksDataSourceRef.current = parksDS;
-      } catch (err) {
-        console.warn("Failed to load Overture parks geojson:", err);
-      }
-
-      // 7. Load Overture Maps Water Bodies & Lakes (4,384 lakes, tanks & reservoirs)
-      setLoadingMessage("Mapping Overture Maps lakes & hydrographic reservoirs (4,384 bodies)...");
-      try {
-        const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_water.geojson", {
-          clampToGround: true
-        });
-        lakesDS.entities.values.forEach((entity: any) => {
-          if (entity.polygon) {
-            entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
-            entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
-            entity.polygon.material = Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.78);
-            entity.polygon.outline = true;
-            entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#38bdf8");
-          }
-        });
-        await viewer.dataSources.add(lakesDS);
-        lakesDataSourceRef.current = lakesDS;
-      } catch (err) {
-        console.warn("Failed to load Overture lakes geojson, falling back:", err);
-      }
-
-      // 8. Load Bengaluru Stormwater Drains (Rajakaluves)
-      setLoadingMessage("Mapping stormwater drainage valleys...");
-      try {
-        const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
-          clampToGround: true
-        });
-        drainsDS.entities.values.forEach((entity: any) => {
-          if (entity.polyline) {
-            entity.polyline.clampToGround = true;
-            entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
-            entity.polyline.material = Cesium.Color.fromCssColorString("#06b6d4");
-            entity.polyline.width = 5.0;
-          }
-        });
-        await viewer.dataSources.add(drainsDS);
-        drainsDataSourceRef.current = drainsDS;
-      } catch (err) {
-        console.warn("Failed to load stormwater drains geojson:", err);
-      }
-
-      // 9. Load Bengaluru Roads & Transportation Network (Overture Maps)
-      setLoadingMessage("Mapping Overture Maps transportation network & arterials...");
-      try {
-        let roadsDS: any;
-        try {
-          roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_roads.geojson", {
-            clampToGround: true
-          });
-          if (!roadsDS.entities.values || roadsDS.entities.values.length === 0) {
-            throw new Error("Empty Overture roads");
-          }
-        } catch {
-          roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads.geojson", {
-            clampToGround: true
-          });
-        }
-
-        roadsDS.entities.values.forEach((entity: any) => {
-          if (entity.polyline) {
-            entity.polyline.clampToGround = true;
-            entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
-            const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
-            const roadClass = props.class || "primary";
-            if (roadClass === "motorway" || roadClass === "trunk") {
-              entity.polyline.material = Cesium.Color.fromCssColorString("#f59e0b");
-              entity.polyline.width = 4.5;
-            } else {
-              entity.polyline.material = Cesium.Color.fromCssColorString("#e2e8f0").withAlpha(0.85);
-              entity.polyline.width = 3.0;
-            }
-          }
-        });
-        await viewer.dataSources.add(roadsDS);
-        roadsDataSourceRef.current = roadsDS;
-      } catch (err) {
-        console.warn("Failed to load roads geojson:", err);
-      }
-
-      // 10. Load Official Karnataka Govt K-GIS 243 BBMP Municipal Wards
-      setLoadingMessage("Mapping Karnataka K-GIS BBMP 243 municipal wards...");
-      try {
-        const wardsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_bbmp_wards.geojson", {
-          clampToGround: true
-        });
-        wardsDS.entities.values.forEach((entity: any) => {
-          if (entity.polygon) {
-            entity.polygon.classificationType = Cesium.ClassificationType.TERRAIN;
-            entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
-            entity.polygon.material = Cesium.Color.fromCssColorString("#6366f1").withAlpha(0.06);
-            entity.polygon.outline = true;
-            entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#818cf8").withAlpha(0.75);
-            entity.polygon.outlineWidth = 2.0;
-          }
-        });
-        await viewer.dataSources.add(wardsDS);
-        wardsDataSourceRef.current = wardsDS;
-      } catch (err) {
-        console.warn("Failed to load BBMP wards geojson:", err);
-      }
-
       // Pin data source for search selections
       const pinDS = new Cesium.CustomDataSource("search-pins");
       await viewer.dataSources.add(pinDS);
@@ -850,7 +714,7 @@ export default function MapViewer() {
             category = "Lake Basin";
             details = {
               "Data Source": "Overture Maps (Theme: Base / Water)",
-              "Features in City": "4,384 Hydrographic Reservoirs",
+              "Features in City": "2,124 Hydrographic Reservoirs (>= 250 m²)",
               "Basin": "Bengaluru Surface Water Network"
             };
           } else if (name.includes("Drain") || name.includes("Valley") || name.includes("Rajakaluve")) {
@@ -863,7 +727,7 @@ export default function MapViewer() {
             category = "Arterial Road Network";
             details = {
               "Data Source": "Overture Maps (Theme: Transportation)",
-              "Network": "Bengaluru Arterial Grid",
+              "Network": "Bengaluru Arterial Grid (1,251 Corridors)",
               "Corridor": name
             };
           }
@@ -928,11 +792,185 @@ export default function MapViewer() {
           pitch: Cesium.Math.toRadians(-28.0),
           roll: 0.0
         },
-        duration: 2.0,
-        complete: () => {
-          if (isMounted) setLoading(false);
-        }
+        duration: 2.0
       });
+
+      if (isMounted) {
+        setLoading(false);
+      }
+
+      // Background progressive layer hydration (runs asynchronously without freezing UI)
+      const loadBackgroundGISLayers = async () => {
+        const yieldThread = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+        // 1. Optimized Bengaluru Roads & Arterial Corridors (1,251 continuous corridors from Overture Maps)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads_optimized.geojson", {
+            clampToGround: true
+          });
+          roadsDS.entities.values.forEach((entity: any) => {
+            if (entity.polyline) {
+              entity.polyline.clampToGround = true;
+              entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+              const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+              const roadClass = props.class || "primary";
+              if (roadClass === "motorway" || roadClass === "trunk") {
+                entity.polyline.material = Cesium.Color.fromCssColorString("#f59e0b");
+                entity.polyline.width = 4.2;
+              } else {
+                entity.polyline.material = Cesium.Color.fromCssColorString("#cbd5e1").withAlpha(0.85);
+                entity.polyline.width = 2.8;
+              }
+              entity.polyline.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 45000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(roadsDS);
+            roadsDataSourceRef.current = roadsDS;
+            roadsDS.show = layersRef.current.roads;
+          }
+        } catch (err) {
+          console.warn("Failed to load optimized roads:", err);
+        }
+
+        // 2. Optimized Lakes & Water Bodies (2,124 hydrographic lakes & reservoirs >= 250m²)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_lakes_optimized.geojson", {
+            clampToGround: true
+          });
+          lakesDS.entities.values.forEach((entity: any) => {
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.78);
+              entity.polygon.outline = true;
+              entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#38bdf8");
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 55000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(lakesDS);
+            lakesDataSourceRef.current = lakesDS;
+            lakesDS.show = layersRef.current.lakes;
+          }
+        } catch (err) {
+          console.warn("Failed to load optimized lakes:", err);
+        }
+
+        // 3. Parks & Green Spaces (1,783 parks from Overture Maps)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const parksDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_parks.geojson", {
+            clampToGround: true
+          });
+          parksDS.entities.values.forEach((entity: any) => {
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = Cesium.Color.fromCssColorString("#15803d").withAlpha(0.65);
+              entity.polygon.outline = true;
+              entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#22c55e").withAlpha(0.85);
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 45000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(parksDS);
+            parksDataSourceRef.current = parksDS;
+            parksDS.show = layersRef.current.parks;
+          }
+        } catch (err) {
+          console.warn("Failed to load parks:", err);
+        }
+
+        // 4. Stormwater Drains (Rajakaluves)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
+            clampToGround: true
+          });
+          drainsDS.entities.values.forEach((entity: any) => {
+            if (entity.polyline) {
+              entity.polyline.clampToGround = true;
+              entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+              entity.polyline.material = Cesium.Color.fromCssColorString("#06b6d4");
+              entity.polyline.width = 4.5;
+              entity.polyline.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 40000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(drainsDS);
+            drainsDataSourceRef.current = drainsDS;
+            drainsDS.show = layersRef.current.drains;
+          }
+        } catch (err) {
+          console.warn("Failed to load stormwater drains:", err);
+        }
+
+        // 5. Official Karnataka Govt K-GIS 243 BBMP Municipal Wards
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const wardsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_bbmp_wards.geojson", {
+            clampToGround: true
+          });
+          wardsDS.entities.values.forEach((entity: any) => {
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.TERRAIN;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = Cesium.Color.fromCssColorString("#6366f1").withAlpha(0.06);
+              entity.polygon.outline = true;
+              entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#818cf8").withAlpha(0.75);
+              entity.polygon.outlineWidth = 2.0;
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 60000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(wardsDS);
+            wardsDataSourceRef.current = wardsDS;
+            wardsDS.show = layersRef.current.wards;
+          }
+        } catch (err) {
+          console.warn("Failed to load BBMP wards:", err);
+        }
+
+        // 6. Overture Railway & Subway Track Segments
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const overtureMetroDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_metro.geojson", {
+            clampToGround: true
+          });
+          overtureMetroDS.entities.values.forEach((entity: any) => {
+            if (entity.polyline) {
+              entity.polyline.clampToGround = true;
+              entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+              const name = (entity.name || "").toLowerCase();
+              let col = "#a855f7";
+              if (name.includes("yellow") || name.includes("bommasandra")) col = "#eab308";
+              else if (name.includes("reach 4") || name.includes("green")) col = "#22c55e";
+              else if (name.includes("blue") || name.includes("silkboard")) col = "#0284c7";
+              entity.polyline.material = Cesium.Color.fromCssColorString(col).brighten(0.35, new Cesium.Color());
+              entity.polyline.width = 3.5;
+              entity.polyline.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 35000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(overtureMetroDS);
+            overtureMetroDataSourceRef.current = overtureMetroDS;
+            overtureMetroDS.show = layersRef.current.metro;
+          }
+        } catch (err) {
+          console.warn("Failed to load Overture metro segments:", err);
+        }
+      };
+
+      loadBackgroundGISLayers();
     }
 
     initCesium();
