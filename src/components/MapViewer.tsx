@@ -22,6 +22,7 @@ import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import { PenTool, RotateCcw } from "lucide-react";
 import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
+import { populate3DTreesInCesium, BENGALURU_SIGNATURE_TREES } from "@/utils/urban-3d-generator";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -63,7 +64,7 @@ function loadCesium(): Promise<any> {
   });
 }
 
-// 1. Architectural Clean Shader - High-end Digital Twin aesthetic with floor level delineations
+// 1. UrbanExport Architectural Clay Shader - Matte architectural chalk plaster with dark slate roof terraces
 function createArchitecturalShader(Cesium: any) {
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
@@ -76,17 +77,69 @@ function createArchitecturalShader(Cesium: any) {
         float dotUp = dot(normalWC, upWC);
         float isRoof = smoothstep(0.40, 0.80, dotUp);
         
-        // Floor plate groove lines every 3.5 meters
+        // Floor plate groove lines every 3.2 meters (UrbanExport / CadMapper standard)
         float heightMeters = length(fsInput.attributes.positionWC);
-        float floorMod = fract(heightMeters / 3.5);
+        float floorMod = fract(heightMeters / 3.2);
         float floorLine = smoothstep(0.0, 0.08, floorMod) * smoothstep(1.0, 0.92, floorMod);
         
-        vec3 roofColor = vec3(0.80, 0.82, 0.86);
-        vec3 facadeColor = mix(vec3(0.92, 0.93, 0.96), vec3(0.68, 0.72, 0.78), 1.0 - floorLine);
+        // UrbanExport Architectural Clay: Crisp white chalk facade + Dark slate graphite roof
+        vec3 roofColor = vec3(0.24, 0.26, 0.30);
+        vec3 baseClay = vec3(0.94, 0.95, 0.97);
+        vec3 shadowClay = vec3(0.72, 0.75, 0.80);
+        vec3 facadeColor = mix(baseClay, shadowClay, (1.0 - floorLine) * 0.35);
         
         material.diffuse = mix(facadeColor, roofColor, isRoof);
-        material.roughness = mix(0.38, 0.85, isRoof);
-        material.specular = vec3(mix(0.45, 0.08, isRoof));
+        material.roughness = mix(0.65, 0.85, isRoof);
+        material.specular = vec3(mix(0.25, 0.05, isRoof));
+      }
+    `
+  });
+}
+
+// 2. GeoLibre Typology Shader - Functional land-use zoning colors (Residential, Commercial, Institutional, Civic)
+function createGeoLibreTypologyShader(Cesium: any) {
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.80, dotUp);
+        
+        // GeoLibre semantic zoning color palette
+        float bldgHeight = max(length(fsInput.attributes.positionWC) - 6379050.0, 0.0);
+        float hash = fract(sin(dot(fsInput.attributes.positionWC.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        
+        vec3 cResidential = vec3(0.38, 0.65, 0.98); // Sky blue
+        vec3 cCommercial = vec3(0.98, 0.75, 0.15);  // Amber gold
+        vec3 cInstitutional = vec3(0.65, 0.55, 0.98); // Lavender violet
+        vec3 cCivic = vec3(0.96, 0.45, 0.60);        // Coral rose
+        
+        vec3 facadeColor = cResidential;
+        if (bldgHeight > 50.0) {
+          facadeColor = cCommercial;
+        } else if (hash > 0.72) {
+          facadeColor = cInstitutional;
+        } else if (hash > 0.50) {
+          facadeColor = cCommercial;
+        } else if (hash > 0.38) {
+          facadeColor = cCivic;
+        }
+        
+        // Floor plate groove lines every 3.2 meters
+        float heightMeters = length(fsInput.attributes.positionWC);
+        float floorMod = fract(heightMeters / 3.2);
+        float floorLine = smoothstep(0.0, 0.08, floorMod) * smoothstep(1.0, 0.92, floorMod);
+        facadeColor = mix(facadeColor, facadeColor * 0.70, (1.0 - floorLine) * 0.4);
+        
+        vec3 roofColor = vec3(0.24, 0.26, 0.30); // Contrast slate roof
+        
+        material.diffuse = mix(facadeColor, roofColor, isRoof);
+        material.roughness = mix(0.45, 0.85, isRoof);
+        material.specular = vec3(mix(0.35, 0.05, isRoof));
       }
     `
   });
@@ -213,6 +266,7 @@ export default function MapViewer() {
   const drainsDataSourceRef = useRef<any>(null);
   const wardsDataSourceRef = useRef<any>(null);
   const landmarksDataSourceRef = useRef<any>(null);
+  const treesDataSourceRef = useRef<any>(null);
   const pinDataSourceRef = useRef<any>(null);
   const baseImageryLayerRef = useRef<any>(null);
   const google3DTilesetRef = useRef<any>(null);
@@ -227,6 +281,12 @@ export default function MapViewer() {
   const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
   const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("architectural");
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
+  const [proposedBuildingState, setProposedBuildingState] = useState<{
+    name: string;
+    storeys: number;
+    height: number;
+    coordinates: [number, number][];
+  } | null>(null);
 
   // Land Due Diligence & Building Planner State
   const [siteCoordinates, setSiteCoordinates] = useState({
@@ -261,6 +321,7 @@ export default function MapViewer() {
     flyovers: true,
     roads: true,
     parks: true,
+    trees: true,
     lakes: true,
     drains: true,
     wards: true,
@@ -337,14 +398,16 @@ export default function MapViewer() {
     }
   }, []);
 
-  // Switch Digital Twin visual shader styles
+  // Switch Digital Twin visual shader styles (UrbanExport & GeoLibre)
   const handleSwitchTwinStyle = useCallback((style: DigitalTwinStyle) => {
     const osmBuildings = osmBuildingsRef.current;
     const Cesium = cesiumRef.current;
     if (!osmBuildings || !Cesium) return;
 
-    if (style === "architectural") {
+    if (style === "architectural" || style === "urban-clay") {
       osmBuildings.customShader = createArchitecturalShader(Cesium);
+    } else if (style === "geolibre-typology") {
+      osmBuildings.customShader = createGeoLibreTypologyShader(Cesium);
     } else if (style === "height-coded") {
       osmBuildings.customShader = createHeightCodedShader(Cesium);
     } else if (style === "cyber-dark") {
@@ -587,6 +650,13 @@ export default function MapViewer() {
       });
       await viewer.dataSources.add(landmarkLabelsDS);
       landmarksDataSourceRef.current = landmarkLabelsDS;
+
+      // 6. Add 3D Procedural Trees across Bengaluru Parks & Avenues (UrbanExport style)
+      setLoadingMessage("Spawning 3D procedural tree canopies across Bengaluru parks...");
+      const treesDS = new Cesium.CustomDataSource("bengaluru-3d-trees");
+      populate3DTreesInCesium(Cesium, treesDS, BENGALURU_SIGNATURE_TREES);
+      await viewer.dataSources.add(treesDS);
+      treesDataSourceRef.current = treesDS;
 
       // Pin data source for search selections
       const pinDS = new Cesium.CustomDataSource("search-pins");
@@ -1041,6 +1111,8 @@ export default function MapViewer() {
       if (flyoversDataSourceRef.current) flyoversDataSourceRef.current.show = nextState;
     } else if (layerKey === "parks") {
       if (parksDataSourceRef.current) parksDataSourceRef.current.show = nextState;
+    } else if (layerKey === "trees") {
+      if (treesDataSourceRef.current) treesDataSourceRef.current.show = nextState;
     } else if (layerKey === "lakes") {
       if (lakesDataSourceRef.current) lakesDataSourceRef.current.show = nextState;
     } else if (layerKey === "roads") {
@@ -1628,6 +1700,13 @@ export default function MapViewer() {
         ),
         duration: 1.8
       });
+
+      setProposedBuildingState({
+        name: `Proposed ${config.buildingType.toUpperCase()} Building`,
+        storeys: config.floors,
+        height: bldgHeightM,
+        coordinates: corners
+      });
     } else {
       const plotWidthM = (config.plotWidthFt || 30) * 0.3048;
       const plotDepthM = (config.plotDepthFt || 40) * 0.3048;
@@ -1712,6 +1791,18 @@ export default function MapViewer() {
         ),
         duration: 1.8
       });
+
+      setProposedBuildingState({
+        name: `Proposed ${config.buildingType.toUpperCase()} Building`,
+        storeys: config.floors,
+        height: bldgHeightM,
+        coordinates: [
+          [lon - halfW, lat - halfD],
+          [lon + halfW, lat - halfD],
+          [lon + halfW, lat + halfD],
+          [lon - halfW, lat + halfD]
+        ]
+      });
     }
   }, []);
 
@@ -1719,6 +1810,7 @@ export default function MapViewer() {
     if (proposedBuildingDSRef.current) {
       proposedBuildingDSRef.current.entities.removeAll();
     }
+    setProposedBuildingState(null);
   }, []);
 
   return (
@@ -1794,6 +1886,7 @@ export default function MapViewer() {
         onClearPlotCorners={handleClearPlotCorners}
         onUndoPlotCorner={handleUndoPlotCorner}
         onSetCustomCorners={handleSetCustomCorners}
+        proposedBuilding={proposedBuildingState}
       />
 
       {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}

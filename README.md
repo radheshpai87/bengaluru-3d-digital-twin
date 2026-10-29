@@ -54,14 +54,28 @@ Engineered for city planners, builders, architects, and everyday citizens, the p
   - Underground metro stations (Majestic Intermodal, Vidhana Soudha, Central College) modeled subterranean with realistic negative depths (`-8m to -14m`).
   - Elevated stations rendered with platform levels and track access without visual clutter.
 
-### 6. 🗺️ Multi-Layer Civic Infrastructure & 243 BBMP Wards
+### 6. 🏛️ Urban:EXPORT & GeoLibre 3D Model Generation & CAD Exporter
+- **Architectural Clay & Typology Shading**:
+  - **UrbanExport Clay**: Crisp matte white plaster finish, dark graphite roof terraces, contact shadows, and 3.2m floor grooves.
+  - **GeoLibre Typology**: Functional land-use zoning colors (Residential Sky Blue, Commercial Amber, Institutional Violet, Civic Rose).
+  - **Height Heatmap & Cyber Twin**: Elevation thermal ramps and midnight tech twins with illuminated floor plates.
+- **3D Procedural Trees & Urban Greenery**:
+  - Automatically populates lush 3D foliage across signature green spaces (Cubbon Park, Lalbagh, lake perimeters) and avenue corridors.
+- **Live OpenStreetMap Overpass Extractor**:
+  - Fetches real-time building footprints and levels within the active viewport or around the custom plot.
+- **Universal 1-Click 3D Model Exports**:
+  - 📦 **Wavefront .OBJ + .MTL**: Direct import into Rhino, AutoCAD, Blender, SketchUp, and Revit.
+  - 🖨️ **3D Printable .STL**: Watertight triangulated solid mesh formatted for 3D slicing software (Bambu Studio, Cura, Prusa).
+  - 🗺️ **3D Cadastral .GeoJSON**: Vector GIS layers with exact building heights, floor levels, and typology attributes.
+
+### 7. 🗺️ Multi-Layer Civic Infrastructure & 243 BBMP Wards
 - **243 BBMP Administrative Wards**: Complete Karnataka K-GIS dataset rendered with terrain-clamped borders, distinct civic fills, and centroid labels.
 - **3D Buildings & Landmarks**: Photorealistic and OSM 3D buildings including Vidhana Soudha, High Court (Attara Kacheri), UB City, Chinnaswamy Stadium, Bangalore Palace, and World Trade Center.
 - **Lakes & Water Bodies**: Ulsoor Lake, Sankey Tank, Bellandur Lake, Varthur Lake, Hebbal Lake, and Agara Lake.
 - **Stormwater Drains (Rajakaluves)**: Primary and secondary flood-mitigation drainage corridors across Koramangala-Challaghatta, Hebbal, and Vrishabhavathi valleys.
 - **Road Network & Expressways**: Outer Ring Road (ORR), Electronic City Elevated Expressway, Airport Expressway (NH 44), and MG Road.
 
-### 7. 🎯 Non-Technical User Experience (Zero Clutter)
+### 8. 🎯 Non-Technical User Experience (Zero Clutter)
 - Default high-resolution Satellite basemap (Google Hybrid / Esri World Imagery).
 - Removed all floating 3D text billboards (Corner letters, edge dimensions, parcel badge, building telemetry badge, station signboards).
 - **1-Click Digital Twin Inspector**: Simply click any building, parcel, or metro line on the globe to open a crisp, plain-English details panel.
@@ -166,6 +180,7 @@ To unlock global **Cesium World Terrain** and worldwide **Cesium OSM Buildings**
 │   ├── components/
 │   │   ├── MapViewer.tsx                 # Core Cesium 3D engine, plot drawing, and click inspector
 │   │   ├── DueDiligencePanel.tsx         # 4-Step Builder Due Diligence & Bangalore One panel
+│   │   ├── UrbanExportPanel.tsx          # UrbanExport & GeoLibre 3D generator and CAD exporter
 │   │   ├── Sidebar.tsx                   # Google Earth-style layer toggles and KML/GeoJSON importer
 │   │   ├── SearchBar.tsx                 # Bengaluru location autocomplete and Nominatim geocoder
 │   │   ├── NavigationControls.tsx        # Floating tilt, zoom, compass, and reset controls
@@ -181,7 +196,9 @@ To unlock global **Cesium World Terrain** and worldwide **Cesium OSM Buildings**
 │   │   └── map.ts                        # Map layer, GIS, and camera TypeScript types
 │   └── utils/
 │       ├── land-due-diligence.ts         # Regulatory calculator, RTC checks, BBMP Table 5 setbacks
-│       └── metro-3d-builder.ts           # 3D continuous viaduct corridors, piers, and stations
+│       ├── metro-3d-builder.ts           # 3D continuous viaduct corridors, piers, and stations
+│       ├── urban-3d-generator.ts         # Overpass OSM 3D extraction and procedural 3D trees
+│       └── urban-3d-exporter.ts          # Watertight OBJ, STL, and GeoJSON 3D model exporter
 ```
 
 ---

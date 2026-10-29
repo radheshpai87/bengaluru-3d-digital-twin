@@ -4,6 +4,7 @@ export interface LayerState {
   flyovers: boolean;
   roads: boolean;
   parks: boolean;
+  trees: boolean;
   lakes: boolean;
   drains: boolean;
   wards: boolean;
@@ -12,7 +13,12 @@ export interface LayerState {
 
 export type BaseMapStyle = "google-streets" | "google-hybrid" | "osm" | "aerial" | "dark";
 export type Mesh3DSource = "osm" | "google";
-export type DigitalTwinStyle = "architectural" | "height-coded" | "cyber-dark";
+export type DigitalTwinStyle =
+  | "architectural"
+  | "urban-clay"
+  | "geolibre-typology"
+  | "height-coded"
+  | "cyber-dark";
 
 export interface ImportedLayer {
   id: string;

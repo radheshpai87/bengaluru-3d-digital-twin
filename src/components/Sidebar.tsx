@@ -15,12 +15,15 @@ import {
   ChevronUp,
   Compass,
   Settings,
-  MapPin
+  MapPin,
+  Box,
+  TreeDeciduous
 } from "lucide-react";
 import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource, DigitalTwinStyle } from "@/types/map";
 import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
 import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
 import DueDiligencePanel from "./DueDiligencePanel";
+import UrbanExportPanel, { UrbanRenderStyle } from "./UrbanExportPanel";
 
 interface SidebarProps {
   layers: LayerState;
@@ -56,6 +59,12 @@ interface SidebarProps {
   onClearPlotCorners?: () => void;
   onUndoPlotCorner?: () => void;
   onSetCustomCorners?: (corners: [number, number][]) => void;
+  proposedBuilding?: {
+    name: string;
+    storeys: number;
+    height: number;
+    coordinates: [number, number][];
+  } | null;
 }
 
 export default function Sidebar({
@@ -80,10 +89,11 @@ export default function Sidebar({
   onToggleDrawPlot = () => {},
   onClearPlotCorners = () => {},
   onUndoPlotCorner = () => {},
-  onSetCustomCorners = () => {}
+  onSetCustomCorners = () => {},
+  proposedBuilding = null
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [activeTab, setActiveTab] = useState<"build" | "explore">("build");
+  const [activeTab, setActiveTab] = useState<"build" | "urban3d" | "explore">("build");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -153,29 +163,40 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* Primary Tabs: Only 2 Clear Options */}
-        <div className="flex border-b border-[#2d2d33] bg-[#141416] p-1.5 gap-1.5">
+        {/* Primary Tabs: 3 Clear Options */}
+        <div className="flex border-b border-[#2d2d33] bg-[#141416] p-1.5 gap-1">
           <button
             onClick={() => setActiveTab("build")}
-            className={`flex-1 py-2 rounded-lg text-center font-semibold text-xs transition flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2 px-1 rounded-lg text-center font-semibold text-xs transition flex items-center justify-center gap-1.5 ${
               activeTab === "build"
                 ? "bg-emerald-600 text-white shadow"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50"
             }`}
           >
-            <Building2 className="w-3.5 h-3.5" />
-            Plan a Plot
+            <Building2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Plan Plot</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("urban3d")}
+            className={`flex-1 py-2 px-1 rounded-lg text-center font-semibold text-xs transition flex items-center justify-center gap-1.5 ${
+              activeTab === "urban3d"
+                ? "bg-indigo-600 text-white shadow"
+                : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50"
+            }`}
+          >
+            <Box className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Urban 3D</span>
           </button>
           <button
             onClick={() => setActiveTab("explore")}
-            className={`flex-1 py-2 rounded-lg text-center font-semibold text-xs transition flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2 px-1 rounded-lg text-center font-semibold text-xs transition flex items-center justify-center gap-1.5 ${
               activeTab === "explore"
                 ? "bg-zinc-800 text-white shadow border border-zinc-700"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50"
             }`}
           >
-            <Compass className="w-3.5 h-3.5 text-sky-400" />
-            Explore City
+            <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className="truncate">Explore</span>
           </button>
         </div>
 
@@ -201,7 +222,23 @@ export default function Sidebar({
             />
           )}
 
-          {/* TAB 2: EXPLORE CITY */}
+          {/* TAB 2: URBAN 3D EXPORT & GENERATOR (UrbanExport & GeoLibre) */}
+          {activeTab === "urban3d" && (
+            <UrbanExportPanel
+              currentLat={currentLat}
+              currentLon={currentLon}
+              currentElevation={currentElevation}
+              activeRenderStyle={twinStyle as UrbanRenderStyle}
+              onSelectRenderStyle={(style) => onSwitchTwinStyle(style as DigitalTwinStyle)}
+              show3DTrees={layers.trees}
+              onToggle3DTrees={() => onToggleLayer("trees")}
+              proposedBuilding={proposedBuilding}
+              plotCorners={plotCorners}
+              onFlyToPrecinct={(lat, lon) => onSelectLocation(lat, lon, 750, -35, 10)}
+            />
+          )}
+
+          {/* TAB 3: EXPLORE CITY */}
           {activeTab === "explore" && (
             <div className="space-y-4">
               {/* Popular Neighborhoods */}
@@ -376,6 +413,27 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.buildings}
                       onChange={() => onToggleLayer("buildings")}
+                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+
+                  {/* 3D Trees & Vegetation */}
+                  <div
+                    onClick={() => onToggleLayer("trees")}
+                    className="flex items-center justify-between p-2.5 rounded-lg bg-[#202024] hover:bg-zinc-800 border border-[#2d2d33] transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <TreeDeciduous className="w-4 h-4 text-emerald-400" />
+                      <div>
+                        <div className="font-medium text-zinc-200 text-xs">3D Trees &amp; Greenery</div>
+                        <div className="text-[10px] text-zinc-400">Cubbon Park, Lalbagh &amp; avenues</div>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={layers.trees}
+                      onChange={() => onToggleLayer("trees")}
                       className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
