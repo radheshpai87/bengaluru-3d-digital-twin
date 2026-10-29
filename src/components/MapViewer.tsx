@@ -64,11 +64,17 @@ function loadCesium(): Promise<any> {
   });
 }
 
-// 1. UrbanExport Architectural Clay Shader - Matte architectural chalk plaster with dark slate roof terraces
-function createArchitecturalShader(Cesium: any) {
+// 1. UrbanExport Architectural Clay Shader - Matte chalk plaster with dark ink outlines
+function createArchitecturalShader(Cesium: any, inkEnabled: boolean = true) {
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_inkEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: inkEnabled ? 1.0 : 0.0
+      }
+    },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
@@ -77,30 +83,44 @@ function createArchitecturalShader(Cesium: any) {
         float dotUp = dot(normalWC, upWC);
         float isRoof = smoothstep(0.40, 0.80, dotUp);
         
-        // Floor plate groove lines every 3.2 meters (UrbanExport / CadMapper standard)
+        // Floor plate groove lines every 3.2 meters
         float heightMeters = length(fsInput.attributes.positionWC);
         float floorMod = fract(heightMeters / 3.2);
         float floorLine = smoothstep(0.0, 0.08, floorMod) * smoothstep(1.0, 0.92, floorMod);
         
-        // UrbanExport Architectural Clay: Crisp white chalk facade + Dark slate graphite roof
-        vec3 roofColor = vec3(0.24, 0.26, 0.30);
-        vec3 baseClay = vec3(0.94, 0.95, 0.97);
-        vec3 shadowClay = vec3(0.72, 0.75, 0.80);
+        // UrbanExport Architectural Clay: Crisp white chalk facade + Clean roof
+        vec3 roofColor = vec3(0.92, 0.93, 0.96);
+        vec3 baseClay = vec3(0.97, 0.98, 1.0);
+        vec3 shadowClay = vec3(0.80, 0.82, 0.86);
         vec3 facadeColor = mix(baseClay, shadowClay, (1.0 - floorLine) * 0.35);
+        vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
         
-        material.diffuse = mix(facadeColor, roofColor, isRoof);
-        material.roughness = mix(0.65, 0.85, isRoof);
-        material.specular = vec3(mix(0.25, 0.05, isRoof));
+        // Crisp architectural ink edge outline on silhouettes (0.0 on silhouette edge)
+        vec3 viewDir = vec3(0.0, 0.0, 1.0);
+        float nDotV = abs(dot(normalEC, viewDir));
+        float inkRim = smoothstep(0.08, 0.22, nDotV);
+        vec3 inkColor = vec3(0.12, 0.12, 0.16);
+        
+        vec3 finalColor = mix(inkColor, surfaceColor, inkRim);
+        material.diffuse = mix(surfaceColor, finalColor, u_inkEnabled);
+        material.roughness = 0.75;
+        material.specular = vec3(0.08);
       }
     `
   });
 }
 
-// 2. GeoLibre Typology Shader - Functional land-use zoning colors (Residential, Commercial, Institutional, Civic)
-function createGeoLibreTypologyShader(Cesium: any) {
+// 2. GeoLibre Typology Shader - Functional land-use zoning colors with crisp ink outlines
+function createGeoLibreTypologyShader(Cesium: any, inkEnabled: boolean = true) {
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_inkEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: inkEnabled ? 1.0 : 0.0
+      }
+    },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
@@ -136,10 +156,18 @@ function createGeoLibreTypologyShader(Cesium: any) {
         facadeColor = mix(facadeColor, facadeColor * 0.70, (1.0 - floorLine) * 0.4);
         
         vec3 roofColor = vec3(0.24, 0.26, 0.30); // Contrast slate roof
+        vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
         
-        material.diffuse = mix(facadeColor, roofColor, isRoof);
+        // Crisp silhouette outline
+        vec3 viewDir = vec3(0.0, 0.0, 1.0);
+        float nDotV = abs(dot(normalEC, viewDir));
+        float inkRim = smoothstep(0.08, 0.22, nDotV);
+        vec3 inkColor = vec3(0.12, 0.12, 0.16);
+        
+        vec3 finalColor = mix(inkColor, surfaceColor, inkRim);
+        material.diffuse = mix(surfaceColor, finalColor, u_inkEnabled);
         material.roughness = mix(0.45, 0.85, isRoof);
-        material.specular = vec3(mix(0.35, 0.05, isRoof));
+        material.specular = mix(0.35, 0.05, isRoof);
       }
     `
   });
@@ -268,7 +296,6 @@ export default function MapViewer() {
   const landmarksDataSourceRef = useRef<any>(null);
   const treesDataSourceRef = useRef<any>(null);
   const treePrimitivesRef = useRef<any>(null);
-  const edgeStageRef = useRef<any>(null);
   const pinDataSourceRef = useRef<any>(null);
   const baseImageryLayerRef = useRef<any>(null);
   const google3DTilesetRef = useRef<any>(null);
@@ -358,28 +385,28 @@ export default function MapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "google-streets") {
+        // CartoDB Positron - Clean architectural white drawing base
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-          subdomains: ["0", "1", "2", "3"],
-          maximumLevel: 20,
-          credit: "© Google Maps"
+          url: "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+          maximumLevel: 19,
+          credit: "© CartoDB, © OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
-      } else if (style === "google-hybrid") {
-        const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
-          subdomains: ["0", "1", "2", "3"],
-          maximumLevel: 20,
-          credit: "© Google Maps, Maxar"
-        });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
-      } else if (style === "aerial") {
-        const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      } else if (style === "google-hybrid" || style === "aerial") {
+        // Esri World Imagery - Ultra-crisp high-res satellite with 100% reliable CORS
+        const satProvider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
           credit: "© Esri, Maxar, Earthstar Geographics"
         });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
+
+        // Transportation reference overlay
+        const transProvider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+          maximumLevel: 19
+        });
+        viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
       } else if (style === "dark") {
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
@@ -388,12 +415,12 @@ export default function MapViewer() {
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else {
-        const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        const satProvider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
-          credit: "© OpenStreetMap contributors"
+          credit: "© Esri, Maxar"
         });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
       }
       setBaseMap(style);
     } catch (err) {
@@ -408,20 +435,16 @@ export default function MapViewer() {
     if (!osmBuildings || !Cesium) return;
 
     if (style === "architectural" || style === "urban-clay") {
-      osmBuildings.customShader = createArchitecturalShader(Cesium);
-      if (edgeStageRef.current) edgeStageRef.current.enabled = true;
+      osmBuildings.customShader = createArchitecturalShader(Cesium, true);
       setShowInkOutlines(true);
     } else if (style === "geolibre-typology") {
-      osmBuildings.customShader = createGeoLibreTypologyShader(Cesium);
-      if (edgeStageRef.current) edgeStageRef.current.enabled = true;
+      osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true);
       setShowInkOutlines(true);
     } else if (style === "height-coded") {
       osmBuildings.customShader = createHeightCodedShader(Cesium);
-      if (edgeStageRef.current) edgeStageRef.current.enabled = false;
       setShowInkOutlines(false);
     } else if (style === "cyber-dark") {
       osmBuildings.customShader = createCyberDarkShader(Cesium);
-      if (edgeStageRef.current) edgeStageRef.current.enabled = false;
       setShowInkOutlines(false);
     }
     setTwinStyle(style);
@@ -497,12 +520,11 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Google Satellite (Hybrid with road network & street labels)
+      // Base imagery provider: Esri World Imagery (High-res global satellite, 100% reliable CORS)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
-        subdomains: ["0", "1", "2", "3"],
-        maximumLevel: 20,
-        credit: "© Google Maps, Maxar"
+        url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        maximumLevel: 19,
+        credit: "© Esri, Maxar, Earthstar Geographics"
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
@@ -522,6 +544,17 @@ export default function MapViewer() {
       });
       viewerRef.current = viewer;
       baseImageryLayerRef.current = viewer.imageryLayers.get(0);
+
+      // Add road labels / transportation overlay on top of satellite imagery
+      try {
+        const transProvider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+          maximumLevel: 19
+        });
+        viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
+      } catch {
+        // non-blocking
+      }
 
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
       viewer.scene.globe.enableLighting = false;
@@ -563,19 +596,6 @@ export default function MapViewer() {
         console.warn("Cesium OSM Buildings load failed:", err);
       }
 
-      // 2b. Add Architectural Ink Outlines (matching UrbanExport screenshot)
-      try {
-        if (Cesium.PostProcessStageLibrary.isEdgeDetectionSupported(viewer.scene)) {
-          const edgeStage = Cesium.PostProcessStageLibrary.createEdgeDetectionStage();
-          edgeStage.uniforms.color = Cesium.Color.fromCssColorString("#18181b");
-          edgeStage.uniforms.length = 0.0013;
-          viewer.scene.postProcessStages.add(edgeStage);
-          edgeStageRef.current = edgeStage;
-        }
-      } catch (err) {
-        console.warn("Architectural ink edge detection not supported:", err);
-      }
-
       // 3. Add 3D Elevated Namma Metro Viaducts, Tracks, Pillars, Stations & Trains
       setLoadingMessage("Constructing 3D elevated Namma Metro viaducts, tracks, stations & trainsets...");
       const metroDS = new Cesium.CustomDataSource("bengaluru-3d-metro");
@@ -607,7 +627,7 @@ export default function MapViewer() {
             height: flyover.deckHeight,
             extrudedHeight: flyover.deckHeight - 2.0,
             material: Cesium.Color.fromCssColorString("#27272a"), // Asphalt deck
-            outline: true,
+            outline: false,
             outlineColor: Cesium.Color.fromCssColorString(flyover.color), // Luminous safety rail
             heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
             extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
@@ -1705,9 +1725,10 @@ export default function MapViewer() {
         },
         polygon: {
           hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          height: 0,
           extrudedHeight: bldgHeightM,
           material: bldgMaterial,
-          outline: true,
+          outline: false,
           outlineColor: bldgOutlineColor,
           outlineWidth: 2,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
@@ -1805,7 +1826,7 @@ export default function MapViewer() {
         box: {
           dimensions: new Cesium.Cartesian3(bldgWidthM, bldgDepthM, bldgHeightM),
           material: bldgMaterial,
-          outline: true,
+          outline: false,
           outlineColor: bldgOutlineColor,
           heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
         }
@@ -1877,7 +1898,7 @@ export default function MapViewer() {
       <div ref={containerRef} className="w-full h-full" id="cesiumContainer" />
 
       {/* Floating Top Bar (Search + UrbanExport Telemetry & Quick Mode Toggles) */}
-      <div className="absolute top-4 left-4 sm:left-88 right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <div className="absolute top-4 left-4 sm:left-[350px] right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="flex items-center gap-2 pointer-events-auto">
           <SearchBar onSelectLocation={flyToLocation} />
         </div>
@@ -1947,10 +1968,16 @@ export default function MapViewer() {
           {/* Ink Outline Toggle */}
           <button
             onClick={() => {
-              if (edgeStageRef.current) {
-                const next = !edgeStageRef.current.enabled;
-                edgeStageRef.current.enabled = next;
-                setShowInkOutlines(next);
+              const next = !showInkOutlines;
+              setShowInkOutlines(next);
+              const osmBuildings = osmBuildingsRef.current;
+              const Cesium = cesiumRef.current;
+              if (osmBuildings && Cesium) {
+                if (twinStyle === "geolibre-typology") {
+                  osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, next);
+                } else if (twinStyle === "urban-clay" || twinStyle === "architectural") {
+                  osmBuildings.customShader = createArchitecturalShader(Cesium, next);
+                }
               }
             }}
             className={`px-2 py-0.5 rounded text-[11px] border transition flex items-center gap-1 ${

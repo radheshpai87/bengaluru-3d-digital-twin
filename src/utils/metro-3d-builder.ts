@@ -375,7 +375,7 @@ function constructPillars(
       box: {
         dimensions: new Cesium.Cartesian3(8.4, 2.6, capThickness),
         material: capColor,
-        outline: true,
+        outline: false,
         outlineColor: Cesium.Color.fromCssColorString("#27272a"),
         heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
         distanceDisplayCondition: distCondition
@@ -450,7 +450,7 @@ function constructContinuousViaduct(
           extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
           cornerType: Cesium.CornerType.ROUNDED,
           material: Cesium.Color.fromCssColorString("#0891b2").withAlpha(0.6),
-          outline: true,
+          outline: false,
           outlineColor: Cesium.Color.fromCssColorString("#06b6d4"),
           distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 8000)
         }
@@ -474,7 +474,7 @@ function constructContinuousViaduct(
         extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
         cornerType: Cesium.CornerType.ROUNDED,
         material: deckColor,
-        outline: true,
+        outline: false,
         outlineColor: Cesium.Color.fromCssColorString("#27272a"),
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 16000)
       }
@@ -495,7 +495,7 @@ function constructContinuousViaduct(
         extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
         cornerType: Cesium.CornerType.ROUNDED,
         material: parapetColor,
-        outline: true,
+        outline: false,
         outlineColor: Cesium.Color.WHITE,
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 12000)
       }
@@ -516,7 +516,7 @@ function constructContinuousViaduct(
         extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
         cornerType: Cesium.CornerType.ROUNDED,
         material: parapetColor,
-        outline: true,
+        outline: false,
         outlineColor: Cesium.Color.WHITE,
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 12000)
       }
@@ -777,7 +777,7 @@ function buildMetroTrain(
       box: {
         dimensions: new Cesium.Cartesian3(2.88, coachLength, 3.2),
         material: Cesium.Color.fromCssColorString("#cbd5e1"),
-        outline: true,
+        outline: false,
         outlineColor: Cesium.Color.fromCssColorString("#64748b"),
         heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
         distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 5500)

@@ -128,36 +128,35 @@ export default function Sidebar({
       {collapsed && (
         <button
           onClick={() => setCollapsed(false)}
-          className="absolute top-4 left-4 z-40 p-2.5 bg-[#1e1e22]/95 backdrop-blur border border-[#333338] text-zinc-300 hover:text-white rounded-xl shadow-xl transition flex items-center gap-2"
+          className="absolute top-4 left-4 z-40 px-3.5 py-2.5 bg-[#121214]/90 backdrop-blur-xl border border-white/10 text-zinc-200 hover:text-white rounded-xl shadow-2xl shadow-black/80 transition flex items-center gap-2 hover:border-emerald-500/50 group cursor-pointer"
           title="Open Menu"
         >
-          <ChevronRight className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs font-medium">Menu</span>
+          <span className="w-2 h-2 rounded-full bg-emerald-400 group-hover:scale-125 transition" />
+          <span className="text-xs font-semibold tracking-wide">Bengaluru 3D</span>
+          <ChevronRight className="w-3.5 h-3.5 text-zinc-400 group-hover:text-emerald-400 transition" />
         </button>
       )}
 
       <aside
-        className={`absolute top-0 left-0 bottom-0 z-40 w-84 sm:w-88 bg-[#18181b]/95 backdrop-blur border-r border-[#2d2d33] flex flex-col transition-transform duration-200 ease-in-out shadow-2xl text-zinc-200 select-none ${
-          collapsed ? "-translate-x-full" : "translate-x-0"
+        className={`absolute top-4 left-4 z-40 w-[326px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] bg-[#121214]/92 backdrop-blur-2xl border border-white/10 rounded-2xl flex flex-col transition-all duration-300 ease-out shadow-2xl shadow-black/90 text-zinc-200 select-none overflow-hidden ${
+          collapsed ? "opacity-0 pointer-events-none -translate-x-8 scale-95" : "opacity-100 translate-x-0 scale-100"
         }`}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-3.5 border-b border-[#2d2d33]">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
-              <h1 className="font-bold text-sm tracking-tight text-zinc-100">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-white/5 bg-white/[0.02]">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
+            <div>
+              <h1 className="font-bold text-xs tracking-tight text-zinc-100">
                 Bengaluru 3D Digital Twin
               </h1>
+              <span className="text-[10px] text-zinc-400">Urban Twin &amp; Due Diligence</span>
             </div>
-            <p className="text-[11px] text-zinc-400 mt-0.5">
-              Interactive 3D City &amp; Land Due Diligence
-            </p>
           </div>
           <button
             onClick={() => setCollapsed(true)}
-            className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition"
-            title="Close Panel"
+            className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-white/10 transition"
+            title="Minimize Panel"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
