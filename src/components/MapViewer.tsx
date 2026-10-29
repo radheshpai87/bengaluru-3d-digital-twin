@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
   LayerState,
   BaseMapStyle,
+  Mesh3DSource,
   ImportedLayer
 } from "@/types/map";
 import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
@@ -65,6 +66,7 @@ export default function MapViewer() {
   const drainsDataSourceRef = useRef<any>(null);
   const pinDataSourceRef = useRef<any>(null);
   const baseImageryLayerRef = useRef<any>(null);
+  const google3DTilesetRef = useRef<any>(null);
 
   // Component state
   const [loading, setLoading] = useState(true);
@@ -72,6 +74,7 @@ export default function MapViewer() {
   const [hasIonToken, setHasIonToken] = useState(false);
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);
+  const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
 
   // Camera & view telemetry
   const [cameraState, setCameraState] = useState({
@@ -132,6 +135,44 @@ export default function MapViewer() {
       console.warn("Failed to switch base map imagery:", err);
     }
   }, []);
+
+  // Switch between Cesium OSM 3D Buildings and Google Photorealistic 3D Tiles
+  const handleSwitchMeshSource = useCallback(async (source: Mesh3DSource) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    try {
+      if (source === "google") {
+        if (osmBuildingsRef.current) osmBuildingsRef.current.show = false;
+        if (custom3DBuildingsDataSourceRef.current) custom3DBuildingsDataSourceRef.current.show = false;
+
+        if (!google3DTilesetRef.current) {
+          setLoading(true);
+          setLoadingMessage("Connecting to Google Photorealistic 3D Tiles...");
+          const gTileset = await Cesium.createGooglePhotorealistic3DTileset({
+            onlyUsingWithGoogleGeocoder: true
+          });
+          viewer.scene.primitives.add(gTileset);
+          google3DTilesetRef.current = gTileset;
+          setLoading(false);
+        } else {
+          google3DTilesetRef.current.show = true;
+        }
+        viewer.scene.globe.show = false;
+      } else {
+        if (google3DTilesetRef.current) google3DTilesetRef.current.show = false;
+        viewer.scene.globe.show = true;
+        if (osmBuildingsRef.current) osmBuildingsRef.current.show = layers.buildings;
+        if (custom3DBuildingsDataSourceRef.current) custom3DBuildingsDataSourceRef.current.show = layers.buildings;
+      }
+      setMeshSource(source);
+    } catch (err) {
+      console.warn("Google 3D Tiles error:", err);
+      setLoading(false);
+      alert("Could not initialize Google Photorealistic 3D Tiles: " + ((err as any)?.message || "Network error"));
+    }
+  }, [layers.buildings]);
 
   // Initialize Cesium
   useEffect(() => {
@@ -666,6 +707,8 @@ export default function MapViewer() {
         onToggleLayer={handleToggleLayer}
         baseMap={baseMap}
         onChangeBaseMap={applyBaseMap}
+        meshSource={meshSource}
+        onSwitchMeshSource={handleSwitchMeshSource}
         importedLayers={importedLayers}
         onToggleImportedLayer={handleToggleImportedLayer}
         onRemoveImportedLayer={handleRemoveImportedLayer}

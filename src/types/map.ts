@@ -7,6 +7,7 @@ export interface LayerState {
 }
 
 export type BaseMapStyle = "osm" | "aerial" | "dark";
+export type Mesh3DSource = "osm" | "google";
 
 export interface ImportedLayer {
   id: string;

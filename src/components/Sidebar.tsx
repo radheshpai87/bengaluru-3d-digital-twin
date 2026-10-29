@@ -17,7 +17,7 @@ import {
   ChevronRight,
   FileCode
 } from "lucide-react";
-import { LayerState, BaseMapStyle, ImportedLayer } from "@/types/map";
+import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource } from "@/types/map";
 import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
 
 interface SidebarProps {
@@ -25,6 +25,8 @@ interface SidebarProps {
   onToggleLayer: (layer: keyof LayerState) => void;
   baseMap: BaseMapStyle;
   onChangeBaseMap: (style: BaseMapStyle) => void;
+  meshSource: Mesh3DSource;
+  onSwitchMeshSource: (source: Mesh3DSource) => void;
   importedLayers: ImportedLayer[];
   onToggleImportedLayer: (id: string) => void;
   onRemoveImportedLayer: (id: string) => void;
@@ -41,6 +43,8 @@ export default function Sidebar({
   onToggleLayer,
   baseMap,
   onChangeBaseMap,
+  meshSource,
+  onSwitchMeshSource,
   importedLayers,
   onToggleImportedLayer,
   onRemoveImportedLayer,
@@ -300,6 +304,41 @@ export default function Sidebar({
                     <div className="text-[10px] text-zinc-400">High-Res Satellite</div>
                   </button>
                 </div>
+              </div>
+
+              {/* 3D Mesh Source */}
+              <div className="pt-2 border-t border-[#2d2d33]">
+                <span className="text-[11px] font-medium text-zinc-400 uppercase tracking-wider block mb-2">
+                  3D Mesh Source
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => onSwitchMeshSource("osm")}
+                    className={`p-2 rounded border text-left transition ${
+                      meshSource === "osm"
+                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-xs">Cesium OSM 3D</div>
+                    <div className="text-[10px] text-zinc-400">Complete Bengaluru 3D</div>
+                  </button>
+
+                  <button
+                    onClick={() => onSwitchMeshSource("google")}
+                    className={`p-2 rounded border text-left transition ${
+                      meshSource === "google"
+                        ? "bg-zinc-800 border-zinc-400 text-zinc-100"
+                        : "bg-[#222226] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <div className="font-medium text-xs">Google 3D Tiles</div>
+                    <div className="text-[10px] text-zinc-400">Google Earth Engine</div>
+                  </button>
+                </div>
+                <p className="text-[10px] text-zinc-500 mt-1.5 leading-relaxed">
+                  Google 3D Tiles uses Google Earth global photogrammetry. Cesium OSM 3D provides building footprints & heights for all of Bengaluru.
+                </p>
               </div>
             </div>
           )}
