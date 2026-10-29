@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Bengaluru 3D Digital Twin",
-  description: "Interactive 3D Map of Bengaluru with 3D buildings, terrain, lakes, and infrastructure layers",
+  title: "NagaraChitra 3D — Bengaluru Digital Twin & Spatial Platform",
+  description: "Real-time 2D and 3D architectural digital twin of Bengaluru with parcel due diligence, 15-minute neighborhood intelligence, and solar climate analytics",
 };
 
 export default function RootLayout({

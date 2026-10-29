@@ -236,7 +236,7 @@ export default function ArchiMapSiteAnalysis({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-white tracking-tight">
-                  archiMap &middot; Site Environmental &amp; Climate Intelligence
+                  NagaraChitra &middot; Site Environmental &amp; Climate Intelligence
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   MassLabs Compatible

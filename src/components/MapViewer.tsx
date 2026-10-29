@@ -372,6 +372,7 @@ export default function MapViewer() {
   const [showArchiMap, setShowArchiMap] = useState(false);
   const [showArchiInspector, setShowArchiInspector] = useState(false);
   const [studioMode, setStudioMode] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<"2D" | "3D">("2D");
   const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
@@ -576,24 +577,57 @@ export default function MapViewer() {
     }
   }, [builderFocusMode, focusRadiusM, siteCoordinates]);
 
-  // archiMap Studio Camera Pitch Switcher (2D top-down vs 3D axonometric)
-  const handleSetCameraPitch = useCallback((pitchDeg: number) => {
+  // NagaraChitra 2D / 3D Mode Switcher (on the exact same map canvas)
+  const handleToggleViewMode = useCallback((mode: "2D" | "3D") => {
+    setViewMode(mode);
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
-    const camera = viewer.camera;
-    viewer.camera.flyTo({
-      destination: camera.position,
-      orientation: {
-        heading: camera.heading,
-        pitch: Cesium.Math.toRadians(pitchDeg),
-        roll: 0
-      },
-      duration: 1.0
-    });
-  }, []);
 
-  // archiMap Solar Clock Synchronizer
+    if (mode === "2D") {
+      // 2D Flat Mode: Hide 3D extrusions & tree canopies
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = false;
+      if (treePrimitivesRef.current) treePrimitivesRef.current.show = false;
+
+      // Smoothly pitch camera directly straight down (-90°) looking at site center
+      const targetHeight = Math.max(focusRadiusM * 2.8, 1400);
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(
+          siteCoordinates.lon,
+          siteCoordinates.lat,
+          targetHeight
+        ),
+        orientation: {
+          heading: 0.0,
+          pitch: Cesium.Math.toRadians(-90.0),
+          roll: 0.0
+        },
+        duration: 1.0
+      });
+    } else {
+      // 3D Isometric Digital Twin Mode: Show 3D buildings & tree primitives
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = layersRef.current.buildings;
+      if (treePrimitivesRef.current) treePrimitivesRef.current.show = layersRef.current.trees;
+
+      // Pitch camera to 3D isometric axonometric perspective looking at site center
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(
+        siteCoordinates.lon,
+        siteCoordinates.lat,
+        siteCoordinates.elevation || 920
+      );
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, focusRadiusM * 0.35);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(25.0),
+          Cesium.Math.toRadians(-35.0),
+          Math.max(focusRadiusM * 2.2, 1200)
+        ),
+        duration: 1.2
+      });
+    }
+  }, [siteCoordinates, focusRadiusM]);
+
+  // NagaraChitra Solar Clock Synchronizer
   const handleSetSolarHour = useCallback((hour: number) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -750,6 +784,9 @@ export default function MapViewer() {
         osmBuildings.cullRequestsWhileMovingMultiplier = 60.0;
         osmBuildings.progressiveResolutionHeightFactor = 0.5;
 
+        // In 2D mode, 3D extruded buildings stay hidden until user clicks "3D"
+        osmBuildings.show = false;
+
         viewer.scene.primitives.add(osmBuildings);
         osmBuildingsRef.current = osmBuildings;
       } catch (err) {
@@ -879,6 +916,8 @@ export default function MapViewer() {
       // 6. Add 3D Procedural Trees across Bengaluru Parks & Avenues (High-Speed Batched Primitives)
       setLoadingMessage("Spawning 3D procedural tree canopies across Bengaluru parks...");
       const treesCollection = create3DTreePrimitives(Cesium, generateBengaluruUrbanTrees());
+      // In 2D mode, 3D tree canopies stay hidden until user clicks "3D"
+      treesCollection.show = false;
       viewer.scene.primitives.add(treesCollection);
       treePrimitivesRef.current = treesCollection;
 
@@ -1047,15 +1086,15 @@ export default function MapViewer() {
         }
       });
 
-      // Fly to initial camera target: Central Bengaluru (Vidhana Soudha / CBD)
+      // Fly to initial camera target: Central Bengaluru 2D Top-Down View (NagaraChitra)
       viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(77.5907, 12.9720, 1600),
+        destination: Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 2400),
         orientation: {
-          heading: Cesium.Math.toRadians(35.0),
-          pitch: Cesium.Math.toRadians(-28.0),
+          heading: 0.0,
+          pitch: Cesium.Math.toRadians(-90.0),
           roll: 0.0
         },
-        duration: 2.0
+        duration: 1.2
       });
 
       if (isMounted) {
@@ -1326,7 +1365,7 @@ export default function MapViewer() {
     if (!viewer || !Cesium) return;
 
     if (layerKey === "buildings") {
-      if (osmBuildingsRef.current) osmBuildingsRef.current.show = nextState;
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = viewMode === "3D" ? nextState : false;
       if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = nextState;
     } else if (layerKey === "metro") {
       if (metroDataSourceRef.current) metroDataSourceRef.current.show = nextState;
@@ -1336,7 +1375,7 @@ export default function MapViewer() {
     } else if (layerKey === "parks") {
       if (parksDataSourceRef.current) parksDataSourceRef.current.show = nextState;
     } else if (layerKey === "trees") {
-      if (treePrimitivesRef.current) treePrimitivesRef.current.show = nextState;
+      if (treePrimitivesRef.current) treePrimitivesRef.current.show = viewMode === "3D" ? nextState : false;
       if (treesDataSourceRef.current) treesDataSourceRef.current.show = nextState;
     } else if (layerKey === "lakes") {
       if (lakesDataSourceRef.current) lakesDataSourceRef.current.show = nextState;
@@ -1361,7 +1400,7 @@ export default function MapViewer() {
         viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
       }
     }
-  }, [layers]);
+  }, [layers, viewMode]);
 
   // Camera Fly-To function (frames target safely above ground without clipping terrain)
   const flyToLocation = useCallback((
@@ -2057,7 +2096,7 @@ export default function MapViewer() {
       {/* Main Cesium container */}
       <div ref={containerRef} className="w-full h-full" id="cesiumContainer" />
 
-      {/* 1:1 archiMap Studio Full-Screen Layout Mode */}
+      {/* 1:1 NagaraChitra Studio Full-Screen Layout Mode */}
       {studioMode ? (
         <ArchiMapStudioOverlay
           currentLat={siteCoordinates.lat}
@@ -2077,8 +2116,11 @@ export default function MapViewer() {
           onCloseStudio={() => setStudioMode(false)}
           onToggleLayer={handleToggleLayer}
           layers={layers}
-          onSetCameraPitch={handleSetCameraPitch}
+          viewMode={viewMode}
+          onToggleViewMode={handleToggleViewMode}
           onSetSolarHour={handleSetSolarHour}
+          onSwitchBaseMap={applyBaseMap}
+          baseMap={baseMap}
         />
       ) : (
         <>
@@ -2088,16 +2130,16 @@ export default function MapViewer() {
               <SearchBar onSelectLocation={flyToLocation} />
             </div>
 
-            {/* Urban:Export Live Status Ribbon (matching uploaded reference) */}
+            {/* NagaraChitra Status Ribbon */}
             <div className="hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-[#18181b]/90 backdrop-blur border border-[#2d2d33] text-zinc-300 text-xs shadow-xl pointer-events-auto">
-              {/* archiMap Studio Switcher */}
+              {/* NagaraChitra Studio Switcher */}
               <button
                 onClick={() => setStudioMode(true)}
                 className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs transition shadow-lg cursor-pointer"
-                title="Switch to 1:1 archiMap Studio View"
+                title="Switch to 1:1 NagaraChitra Studio View"
               >
                 <span>📐</span>
-                <span>archiMap Studio</span>
+                <span>NagaraChitra Studio</span>
               </button>
 
               <div className="h-3.5 w-px bg-zinc-700" />
@@ -2201,7 +2243,7 @@ export default function MapViewer() {
             <span>urban:EXPORT Studio</span>
           </button>
 
-          {/* 1:1 archiMap Due Diligence Inspector Trigger */}
+          {/* NagaraChitra Due Diligence Inspector Trigger */}
           <button
             onClick={() => setShowArchiInspector((prev) => !prev)}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
@@ -2209,17 +2251,17 @@ export default function MapViewer() {
                 ? "bg-amber-400 text-zinc-950 ring-2 ring-amber-300"
                 : "bg-amber-500 hover:bg-amber-400 text-zinc-950"
             }`}
-            title="Open 1:1 archiMap site intelligence (coordinates, India/Karnataka locator map, site summary & transit access)"
+            title="Open NagaraChitra site intelligence (coordinates, India/Karnataka locator map, site summary & transit access)"
           >
             <span>🗺️</span>
-            <span>archiMap</span>
+            <span>NagaraChitra</span>
           </button>
 
-          {/* archiMap Site Environmental & Climate Analysis Trigger */}
+          {/* NagaraChitra Site Environmental & Climate Analysis Trigger */}
           <button
             onClick={() => setShowArchiMap(true)}
             className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/90 hover:bg-orange-400 text-zinc-950 font-bold text-xs transition shadow cursor-pointer"
-            title="Open archiMap site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
+            title="Open NagaraChitra site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
           >
             <span>☀️</span>
             <span>Solar &amp; Wind</span>

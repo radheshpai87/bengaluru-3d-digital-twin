@@ -127,7 +127,7 @@ export default function ArchiMapInspectorPanel({
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
           <span className="font-bold text-xs tracking-wider uppercase text-zinc-300">
-            archiMap &middot; Site Due Diligence
+            NagaraChitra &middot; Site Due Diligence
           </span>
         </div>
         <div className="flex items-center gap-2">

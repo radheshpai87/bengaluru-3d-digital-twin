@@ -46,8 +46,11 @@ interface ArchiMapStudioOverlayProps {
   onCloseStudio: () => void;
   onToggleLayer: (layerKey: keyof LayerState) => void;
   layers: LayerState;
-  onSetCameraPitch?: (pitchDeg: number) => void;
+  viewMode: "2D" | "3D";
+  onToggleViewMode: (mode: "2D" | "3D") => void;
   onSetSolarHour?: (hour: number) => void;
+  onSwitchBaseMap?: (style: any) => void;
+  baseMap?: string;
 }
 
 export default function ArchiMapStudioOverlay({
@@ -62,8 +65,11 @@ export default function ArchiMapStudioOverlay({
   onCloseStudio,
   onToggleLayer,
   layers,
-  onSetCameraPitch,
-  onSetSolarHour
+  viewMode,
+  onToggleViewMode,
+  onSetSolarHour,
+  onSwitchBaseMap,
+  baseMap
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -80,8 +86,7 @@ export default function ArchiMapStudioOverlay({
   const [solarHour, setSolarHour] = useState<number>(12);
   const [dayNight, setDayNight] = useState<"Off" | "On">("Off");
 
-  // Mode & Theme
-  const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
+  // Theme state
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(true);
 
   // Search state
@@ -144,18 +149,6 @@ export default function ArchiMapStudioOverlay({
     onSetFocusRadiusM(radiusM);
   };
 
-  // Handle 2D / 3D toggle
-  const handleToggleViewMode = (mode: "2D" | "3D") => {
-    setViewMode(mode);
-    if (onSetCameraPitch) {
-      if (mode === "2D") {
-        onSetCameraPitch(-90);
-      } else {
-        onSetCameraPitch(-35);
-      }
-    }
-  };
-
   // Handle Solar Hour change
   const handleSolarTimeChange = (hour: number) => {
     setSolarHour(hour);
@@ -164,54 +157,70 @@ export default function ArchiMapStudioOverlay({
     }
   };
 
-  // Calculate circular area in sq mi
+  // Handle View Mode toggle (2D flat OSM vs 3D isometric twin)
+  const handleToggleViewMode = (mode: "2D" | "3D") => {
+    onToggleViewMode(mode);
+  };
+
+  // Calculate dynamic area
+  const radiusM = Math.round((diameterFt / 2) / 3.28084);
+  const radiusKm = radiusM / 1000;
+  const areaSqKm = (Math.PI * radiusKm * radiusKm).toFixed(2);
   const radiusMiles = (diameterFt / 2) / 5280;
   const areaSqMi = (Math.PI * radiusMiles * radiusMiles).toFixed(2);
+  const areaAcres = ((Math.PI * radiusM * radiusM) / 4046.86).toFixed(1);
 
   return (
     <div className="absolute inset-0 pointer-events-none z-30 flex flex-col font-sans select-none overflow-hidden">
       {/* ======================================================== */}
-      {/* 1. TOP NAVIGATION BAR (Exact archiMap Minimalist Black) */}
+      {/* 1. TOP NAVIGATION BAR (NagaraChitra Studio Minimalist Black) */}
       {/* ======================================================== */}
       <header className="h-11 bg-[#121214] border-b border-[#242428] px-3.5 flex items-center justify-between text-zinc-300 text-xs pointer-events-auto shadow-md">
         {/* Left: Brand Logo & Main Navigation Tabs */}
         <div className="flex items-center gap-6">
-          {/* archiMap Logo with orange geometric polyline glyph */}
-          <div className="flex items-center gap-2 cursor-pointer group">
+          {/* NagaraChitra Logo */}
+          <div className="flex items-center gap-2 cursor-pointer group" onClick={() => onFlyToLocation(12.9791, 77.5856)}>
             <div className="w-5 h-5 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
               <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 text-zinc-950 fill-none stroke-current stroke-2">
                 <path d="M3 21h18M3 7v14M21 7v14M7 7V3h10v4M7 7h10" />
               </svg>
             </div>
-            <div className="flex items-baseline">
-              <span className="font-extrabold text-white text-sm tracking-tight">archi</span>
-              <span className="font-light text-zinc-200 text-sm tracking-tight">Map</span>
+            <div className="flex items-baseline gap-1">
+              <span className="font-extrabold text-white text-sm tracking-tight">Nagara</span>
+              <span className="font-light text-amber-400 text-sm tracking-tight">Chitra</span>
+              <span className="text-[10px] text-zinc-500 font-mono ml-0.5">3D</span>
             </div>
           </div>
 
           {/* Clean Uppercase Navigation Links */}
-          <nav className="hidden md:flex items-center gap-5 text-[11px] font-semibold tracking-wider text-zinc-400">
+          <nav className="hidden md:flex items-center gap-4 text-[11px] font-semibold tracking-wider text-zinc-400">
             <button
-              onClick={onOpenArchiInspector}
+              onClick={() => onSwitchBaseMap && onSwitchBaseMap(baseMap === "google-streets" ? "google-hybrid" : "google-streets")}
               className="hover:text-white transition flex items-center gap-1 cursor-pointer"
+              title="Toggle Street Map vs Satellite Base"
             >
-              <span>STYLE</span>
+              <span>{baseMap === "google-streets" ? "SATELLITE" : "STREET MAP"}</span>
             </button>
             <button
               onClick={onOpenSolarClimate}
               className="hover:text-white transition flex items-center gap-1 cursor-pointer"
+              title="Open Sun, Shadows & Climate Analysis"
             >
-              <span>SOURCE</span>
+              <span>SOLAR &amp; CLIMATE</span>
             </button>
-            <button className="hover:text-white transition cursor-pointer">PRICE</button>
-            <button className="hover:text-white transition cursor-pointer">SETTINGS</button>
-            <button className="hover:text-white transition cursor-pointer">HELP</button>
-            <button className="hover:text-white transition cursor-pointer">REVIEW</button>
+            <button
+              onClick={onOpenArchiInspector}
+              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
+              title="Open Parcel Coordinates & BBMP Due Diligence"
+            >
+              <span>SITE DUE DILIGENCE</span>
+            </button>
             <button
               onClick={onOpen3DModeling}
               className="hover:text-amber-400 text-amber-500/90 transition flex items-center gap-1 cursor-pointer"
+              title="Export 3D Model (DXF, OBJ, FBX, IFC, STL)"
             >
-              <span>MORE PRODUCTS</span>
+              <span>EXPORT 3D</span>
               <ArrowUpRight className="w-3 h-3" />
             </button>
           </nav>
@@ -289,12 +298,12 @@ export default function ArchiMapStudioOverlay({
             <span>3D MODELING</span>
           </button>
 
-          {/* User Account Pill */}
+          {/* Workspace Pill */}
           <div className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded bg-[#18181c] border border-zinc-800 text-[11px] text-zinc-300 font-mono">
-            <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-indigo-500 flex items-center justify-center text-[9px] font-bold text-white">
-              A
+            <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-emerald-500 flex items-center justify-center text-[9px] font-bold text-white">
+              N
             </div>
-            <span className="tracking-wider">ABDULLAHASIM4430</span>
+            <span className="tracking-wider">NAGARA_LABS</span>
           </div>
 
           {/* Return to Classic Twin Button */}
@@ -454,21 +463,21 @@ export default function ArchiMapStudioOverlay({
                   />
                 </div>
 
-                {/* Area Statistics */}
+                {/* Dynamic Area Statistics (Indian & International Units) */}
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span className="text-zinc-400">Area</span>
                   <span className="text-zinc-200 font-mono text-[11px]">
-                    {areaSqMi} sq mi / {areaSqMi} sq mi
+                    {areaSqKm} km&sup2; &middot; {areaAcres} ac ({areaSqMi} sq mi)
                   </span>
                 </div>
 
-                {/* Plus tier uses badge */}
+                {/* Spatial Engine Status */}
                 <div className="flex items-center justify-between text-xs py-1">
-                  <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950">
-                    PLUS
+                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    LIVE TWIN
                   </span>
                   <span className="text-[11px] text-zinc-400">
-                    Monthly uses <strong className="text-zinc-200">9 / 10</strong>
+                    Real-time <strong className="text-zinc-200">OSM Spatial</strong>
                   </span>
                 </div>
 
