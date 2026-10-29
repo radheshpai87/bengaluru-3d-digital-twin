@@ -25,6 +25,7 @@ import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
 import { create3DTreePrimitives, generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
+import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -368,6 +369,7 @@ export default function MapViewer() {
   const [showInkOutlines, setShowInkOutlines] = useState(true);
   const [showUrbanStudio, setShowUrbanStudio] = useState(false);
   const [showArchiMap, setShowArchiMap] = useState(false);
+  const [showArchiInspector, setShowArchiInspector] = useState(false);
   const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
@@ -2133,14 +2135,28 @@ export default function MapViewer() {
             <span>urban:EXPORT Studio</span>
           </button>
 
-          {/* archiMap Site Environmental Analysis Trigger */}
+          {/* 1:1 archiMap Due Diligence Inspector Trigger */}
+          <button
+            onClick={() => setShowArchiInspector((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
+              showArchiInspector
+                ? "bg-amber-400 text-zinc-950 ring-2 ring-amber-300"
+                : "bg-amber-500 hover:bg-amber-400 text-zinc-950"
+            }`}
+            title="Open 1:1 archiMap site intelligence (coordinates, India/Karnataka locator map, site summary & transit access)"
+          >
+            <span>🗺️</span>
+            <span>archiMap</span>
+          </button>
+
+          {/* archiMap Site Environmental & Climate Analysis Trigger */}
           <button
             onClick={() => setShowArchiMap(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold transition shadow cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/90 hover:bg-orange-400 text-zinc-950 font-bold text-xs transition shadow cursor-pointer"
             title="Open archiMap site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
           >
             <span>☀️</span>
-            <span>archiMap</span>
+            <span>Solar &amp; Wind</span>
           </button>
 
           <div className="h-3.5 w-px bg-zinc-700" />
@@ -2217,6 +2233,7 @@ export default function MapViewer() {
         proposedBuilding={proposedBuildingState}
         onOpenUrbanStudio={() => setShowUrbanStudio(true)}
         onOpenArchiMap={() => setShowArchiMap(true)}
+        onOpenArchiInspector={() => setShowArchiInspector(true)}
       />
 
       {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
@@ -2307,6 +2324,15 @@ export default function MapViewer() {
           onClose={() => setShowArchiMap(false)}
         />
       )}
+
+      {/* 1:1 archiMap Due Diligence & Coordinates Inspector Panel */}
+      <ArchiMapInspectorPanel
+        lat={siteCoordinates.lat}
+        lon={siteCoordinates.lon}
+        isOpen={showArchiInspector}
+        onClose={() => setShowArchiInspector(false)}
+        onOpenEnvironmentalAnalysis={() => setShowArchiMap(true)}
+      />
     </div>
   );
 }

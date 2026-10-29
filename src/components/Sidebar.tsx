@@ -67,6 +67,7 @@ interface SidebarProps {
   } | null;
   onOpenUrbanStudio?: () => void;
   onOpenArchiMap?: () => void;
+  onOpenArchiInspector?: () => void;
 }
 
 export default function Sidebar({
@@ -94,7 +95,8 @@ export default function Sidebar({
   onSetCustomCorners = () => {},
   proposedBuilding = null,
   onOpenUrbanStudio,
-  onOpenArchiMap
+  onOpenArchiMap,
+  onOpenArchiInspector
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<"build" | "urban3d" | "explore">("build");
@@ -207,22 +209,39 @@ export default function Sidebar({
         <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
           {/* TAB 1: PLAN A PLOT & DUE DILIGENCE */}
           {activeTab === "build" && (
-            <DueDiligencePanel
-              currentLat={currentLat}
-              currentLon={currentLon}
-              currentElevation={currentElevation}
-              isPickingLocation={isPickingLocation}
-              onTogglePickLocation={onTogglePickLocation}
-              onSelectSite={onSelectSite}
-              onPreview3DBuilding={onPreview3DBuilding}
-              onClear3DBuilding={onClear3DBuilding}
-              isDrawingPlot={isDrawingPlot}
-              plotCorners={plotCorners}
-              onToggleDrawPlot={onToggleDrawPlot}
-              onClearPlotCorners={onClearPlotCorners}
-              onUndoPlotCorner={onUndoPlotCorner}
-              onSetCustomCorners={onSetCustomCorners}
-            />
+            <div className="space-y-3">
+              {onOpenArchiInspector && (
+                <button
+                  onClick={onOpenArchiInspector}
+                  className="w-full p-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-zinc-950 font-bold text-xs flex items-center justify-between shadow-lg shadow-amber-500/20 transition cursor-pointer"
+                  title="Open 1:1 archiMap parcel inspector with coordinates, locator map and transit metrics"
+                >
+                  <div className="flex items-center gap-2">
+                    <span>📍</span>
+                    <span>archiMap Site Intelligence</span>
+                  </div>
+                  <span className="text-[10px] font-mono bg-zinc-950/20 px-1.5 py-0.5 rounded">
+                    Inspect &rarr;
+                  </span>
+                </button>
+              )}
+              <DueDiligencePanel
+                currentLat={currentLat}
+                currentLon={currentLon}
+                currentElevation={currentElevation}
+                isPickingLocation={isPickingLocation}
+                onTogglePickLocation={onTogglePickLocation}
+                onSelectSite={onSelectSite}
+                onPreview3DBuilding={onPreview3DBuilding}
+                onClear3DBuilding={onClear3DBuilding}
+                isDrawingPlot={isDrawingPlot}
+                plotCorners={plotCorners}
+                onToggleDrawPlot={onToggleDrawPlot}
+                onClearPlotCorners={onClearPlotCorners}
+                onUndoPlotCorner={onUndoPlotCorner}
+                onSetCustomCorners={onSetCustomCorners}
+              />
+            </div>
           )}
 
           {/* TAB 2: URBAN 3D EXPORT & GENERATOR (UrbanExport & GeoLibre) */}
