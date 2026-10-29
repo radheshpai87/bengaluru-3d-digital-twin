@@ -24,6 +24,7 @@ import { PenTool, RotateCcw } from "lucide-react";
 import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
 import { create3DTreePrimitives, generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
+import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -312,6 +313,7 @@ export default function MapViewer() {
   const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("architectural");
   const [showInkOutlines, setShowInkOutlines] = useState(true);
   const [showUrbanStudio, setShowUrbanStudio] = useState(false);
+  const [showArchiMap, setShowArchiMap] = useState(false);
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
   const [proposedBuildingState, setProposedBuildingState] = useState<{
     name: string;
@@ -2006,6 +2008,16 @@ export default function MapViewer() {
             <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 animate-ping" />
             <span>urban:EXPORT Studio</span>
           </button>
+
+          {/* archiMap Site Environmental Analysis Trigger */}
+          <button
+            onClick={() => setShowArchiMap(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold transition shadow cursor-pointer"
+            title="Open archiMap site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
+          >
+            <span>☀️</span>
+            <span>archiMap</span>
+          </button>
         </div>
       </div>
 
@@ -2061,6 +2073,7 @@ export default function MapViewer() {
         onSetCustomCorners={handleSetCustomCorners}
         proposedBuilding={proposedBuildingState}
         onOpenUrbanStudio={() => setShowUrbanStudio(true)}
+        onOpenArchiMap={() => setShowArchiMap(true)}
       />
 
       {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
@@ -2139,6 +2152,16 @@ export default function MapViewer() {
           initialLat={cameraState.lat}
           initialLon={cameraState.lon}
           onClose={() => setShowUrbanStudio(false)}
+        />
+      )}
+
+      {/* archiMap Site Environmental & Climate Analysis */}
+      {showArchiMap && (
+        <ArchiMapSiteAnalysis
+          currentLat={siteCoordinates.lat}
+          currentLon={siteCoordinates.lon}
+          plotCorners={plotCorners}
+          onClose={() => setShowArchiMap(false)}
         />
       )}
     </div>

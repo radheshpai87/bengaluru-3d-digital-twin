@@ -66,6 +66,7 @@ interface SidebarProps {
     coordinates: [number, number][];
   } | null;
   onOpenUrbanStudio?: () => void;
+  onOpenArchiMap?: () => void;
 }
 
 export default function Sidebar({
@@ -92,7 +93,8 @@ export default function Sidebar({
   onUndoPlotCorner = () => {},
   onSetCustomCorners = () => {},
   proposedBuilding = null,
-  onOpenUrbanStudio
+  onOpenUrbanStudio,
+  onOpenArchiMap
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [activeTab, setActiveTab] = useState<"build" | "urban3d" | "explore">("build");
@@ -225,19 +227,35 @@ export default function Sidebar({
 
           {/* TAB 2: URBAN 3D EXPORT & GENERATOR (UrbanExport & GeoLibre) */}
           {activeTab === "urban3d" && (
-            <UrbanExportPanel
-              currentLat={currentLat}
-              currentLon={currentLon}
-              currentElevation={currentElevation}
-              activeRenderStyle={twinStyle as UrbanRenderStyle}
-              onSelectRenderStyle={(style) => onSwitchTwinStyle(style as DigitalTwinStyle)}
-              show3DTrees={layers.trees}
-              onToggle3DTrees={() => onToggleLayer("trees")}
-              proposedBuilding={proposedBuilding}
-              plotCorners={plotCorners}
-              onFlyToPrecinct={(lat, lon) => onSelectLocation(lat, lon, 750, -35, 10)}
-              onOpenStudio={onOpenUrbanStudio}
-            />
+            <div className="space-y-3">
+              {onOpenArchiMap && (
+                <button
+                  onClick={onOpenArchiMap}
+                  className="w-full p-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-bold text-xs flex items-center justify-between shadow-lg shadow-amber-500/20 transition group cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <span>☀️</span>
+                    <span>archiMap Environmental Analysis</span>
+                  </div>
+                  <span className="text-[10px] font-mono bg-zinc-950/20 px-1.5 py-0.5 rounded">
+                    Open &rarr;
+                  </span>
+                </button>
+              )}
+              <UrbanExportPanel
+                currentLat={currentLat}
+                currentLon={currentLon}
+                currentElevation={currentElevation}
+                activeRenderStyle={twinStyle as UrbanRenderStyle}
+                onSelectRenderStyle={(style) => onSwitchTwinStyle(style as DigitalTwinStyle)}
+                show3DTrees={layers.trees}
+                onToggle3DTrees={() => onToggleLayer("trees")}
+                proposedBuilding={proposedBuilding}
+                plotCorners={plotCorners}
+                onFlyToPrecinct={(lat, lon) => onSelectLocation(lat, lon, 750, -35, 10)}
+                onOpenStudio={onOpenUrbanStudio}
+              />
+            </div>
           )}
 
           {/* TAB 3: EXPLORE CITY */}
