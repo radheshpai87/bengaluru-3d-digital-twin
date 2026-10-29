@@ -182,9 +182,6 @@ To unlock global **Cesium World Terrain** and worldwide **Cesium OSM Buildings**
 │   └── utils/
 │       ├── land-due-diligence.ts         # Regulatory calculator, RTC checks, BBMP Table 5 setbacks
 │       └── metro-3d-builder.ts           # 3D continuous viaduct corridors, piers, and stations
-├── Bengaluru_3D_Digital_Twin_Architecture.drawio # System architecture source diagram
-├── Bengaluru_3D_Digital_Twin_Architecture.svg    # System architecture vector export
-└── Bengaluru_Digital_Twin_Judges_QA.pdf          # Hackathon evaluation & technical QA handbook
 ```
 
 ---
