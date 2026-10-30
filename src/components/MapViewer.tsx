@@ -2241,6 +2241,7 @@ export default function MapViewer() {
               return next;
             });
           }}
+          onSwitchTwinStyle={handleSwitchTwinStyle}
         />
       ) : (
         <>

@@ -23,7 +23,15 @@ import {
   Zap,
   Droplets,
   Plane,
-  Landmark
+  Landmark,
+  Palette,
+  Sparkles,
+  RotateCcw,
+  RotateCw,
+  Copy,
+  Shuffle,
+  X,
+  Check
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -73,7 +81,177 @@ interface ArchiMapStudioOverlayProps {
   onClearArea: () => void;
   isPickingLocation: boolean;
   onTogglePickLocation: () => void;
+  onSwitchTwinStyle?: (style: any) => void;
 }
+
+interface ColorgramColor {
+  hex: string;
+  name: string;
+}
+
+const COLORGRAM_PRESETS: Record<string, ColorgramColor[]> = {
+  Auto: [
+    { hex: "F3F4F1", name: "White Smoke" },
+    { hex: "D4DACE", name: "Pale Sage" },
+    { hex: "B8C5D1", name: "Light Steel Blue" },
+    { hex: "FFFFFF", name: "White" },
+    { hex: "898E94", name: "Gray" }
+  ],
+  Concrete: [
+    { hex: "E5E7EB", name: "Platinum" },
+    { hex: "C4C9D1", name: "Silver Sand" },
+    { hex: "9CA3AF", name: "Raw Cement" },
+    { hex: "FFFFFF", name: "Chalk White" },
+    { hex: "4B5563", name: "Gunmetal" }
+  ],
+  Brick: [
+    { hex: "FAF0E6", name: "Linen" },
+    { hex: "E07A5F", name: "Terracotta" },
+    { hex: "81B29A", name: "Verdigris" },
+    { hex: "F4F1DE", name: "Warm Sand" },
+    { hex: "3D405B", name: "Charcoal" }
+  ],
+  Wood: [
+    { hex: "FDFBF7", name: "Bleached Pine" },
+    { hex: "D4A373", name: "Balsa Wood" },
+    { hex: "CCD5AE", name: "Foliage" },
+    { hex: "FAEDCD", name: "Birch Plywood" },
+    { hex: "5C4033", name: "Dark Walnut" }
+  ],
+  Metal: [
+    { hex: "F1F5F9", name: "Frosted Steel" },
+    { hex: "94A3B8", name: "Zinc Slate" },
+    { hex: "64748B", name: "Cobalt Shadow" },
+    { hex: "FFFFFF", name: "Specular White" },
+    { hex: "334155", name: "Iron Graphite" }
+  ],
+  Mono: [
+    { hex: "F8F9FA", name: "Paper White" },
+    { hex: "E9ECEF", name: "Ghost Gray" },
+    { hex: "CED4DA", name: "Silver" },
+    { hex: "6C757D", name: "Slate" },
+    { hex: "212529", name: "Black Ink" }
+  ],
+  Soft: [
+    { hex: "F7F5F0", name: "Warm Alabaster" },
+    { hex: "E2E3DC", name: "Soft Clay" },
+    { hex: "CAD2C5", name: "Muted Olive" },
+    { hex: "FFFFFF", name: "Pure White" },
+    { hex: "7F8C8D", name: "Graphite" }
+  ],
+  Light: [
+    { hex: "FAFAFA", name: "Titanium White" },
+    { hex: "F4F4F5", name: "Zinc Cloud" },
+    { hex: "E4E4E7", name: "Pale Fog" },
+    { hex: "FFFFFF", name: "Highlight" },
+    { hex: "71717A", name: "Neutral Gray" }
+  ],
+  Dark: [
+    { hex: "0B0F19", name: "Void Obsidian" },
+    { hex: "1E293B", name: "Dark Slate" },
+    { hex: "0EA5E9", name: "Neon Cyan" },
+    { hex: "F8FAFC", name: "Starlight White" },
+    { hex: "64748B", name: "Cool Gray" }
+  ],
+  Warm: [
+    { hex: "FDF8F0", name: "Morning Sun" },
+    { hex: "FCE7D0", name: "Apricot" },
+    { hex: "E8C5A5", name: "Terra Sand" },
+    { hex: "FFFFFF", name: "White Cream" },
+    { hex: "8C6239", name: "Warm Umber" }
+  ],
+  Cold: [
+    { hex: "F0F4F8", name: "Arctic Ice" },
+    { hex: "D9E2EC", name: "Glacier Blue" },
+    { hex: "BCCCDC", name: "Periwinkle" },
+    { hex: "FFFFFF", name: "Frost White" },
+    { hex: "486581", name: "Deep Navy" }
+  ],
+  Pastel: [
+    { hex: "FDFBF7", name: "Chalk" },
+    { hex: "D8E2DC", name: "Sage Mist" },
+    { hex: "FFE5D9", name: "Blush Sand" },
+    { hex: "FFFFFF", name: "Paper White" },
+    { hex: "9D8189", name: "Muted Mauve" }
+  ],
+  Vintage: [
+    { hex: "F4EAD4", name: "Parchment" },
+    { hex: "D6C7A1", name: "Antique Straw" },
+    { hex: "A89F82", name: "Weathered Stone" },
+    { hex: "FDF6E2", name: "Old Paper" },
+    { hex: "5E5244", name: "Sepia Brown" }
+  ],
+  Spring: [
+    { hex: "F7FBF4", name: "Spring Dew" },
+    { hex: "D1E7DD", name: "Mint Bud" },
+    { hex: "A3CFBB", name: "Lawn Green" },
+    { hex: "FFFFFF", name: "Sunlight" },
+    { hex: "406343", name: "Forest Leaf" }
+  ],
+  Summer: [
+    { hex: "FEFCE8", name: "Solar Light" },
+    { hex: "FEF08A", name: "Summer Dune" },
+    { hex: "BAE6FD", name: "Sky Azure" },
+    { hex: "FFFFFF", name: "Chalk" },
+    { hex: "854D0E", name: "Dry Earth" }
+  ],
+  Autumn: [
+    { hex: "FFFBEB", name: "Autumn Haze" },
+    { hex: "FDE68A", name: "Golden Oak" },
+    { hex: "F97316", name: "Maple Amber" },
+    { hex: "FFFFFF", name: "Linen" },
+    { hex: "7C2D12", name: "Rust Brown" }
+  ],
+  Winter: [
+    { hex: "F8FAFC", name: "Winter Snow" },
+    { hex: "E2E8F0", name: "Ice Sheet" },
+    { hex: "94A3B8", name: "Winter Cloud" },
+    { hex: "FFFFFF", name: "Frost" },
+    { hex: "334155", name: "Granite Peak" }
+  ],
+  Earth: [
+    { hex: "FBF6F0", name: "Chalk Soil" },
+    { hex: "C86D51", name: "Laterite Red" },
+    { hex: "A8BBA2", name: "Olive Shrub" },
+    { hex: "E8D8C8", name: "Adobe Clay" },
+    { hex: "4A3B32", name: "Basalt Dark" }
+  ],
+  Nature: [
+    { hex: "F4F7F4", name: "Morning Mist" },
+    { hex: "A3B18A", name: "Cubbon Moss" },
+    { hex: "588157", name: "Forest Green" },
+    { hex: "DAD7CD", name: "Gravel Path" },
+    { hex: "344E41", name: "Deep Canopy" }
+  ],
+  Sky: [
+    { hex: "F0F9FF", name: "Atmosphere" },
+    { hex: "BAE6FD", name: "Cirrus Blue" },
+    { hex: "38BDF8", name: "Clear Stratum" },
+    { hex: "FFFFFF", name: "Cloud White" },
+    { hex: "0369A1", name: "Zenith Deep" }
+  ],
+  Sea: [
+    { hex: "ECFEFF", name: "Foam" },
+    { hex: "A5F3FC", name: "Coastal Aqua" },
+    { hex: "06B6D4", name: "Ulsoor Wave" },
+    { hex: "FFFFFF", name: "Whitecap" },
+    { hex: "155E75", name: "Deep Trench" }
+  ],
+  Sunset: [
+    { hex: "FFF1F2", name: "Twilight Rose" },
+    { hex: "FECDD3", name: "Coral Sunset" },
+    { hex: "FB7185", name: "Alpenglow" },
+    { hex: "FFFFFF", name: "Radiance" },
+    { hex: "881337", name: "Dusk Crimson" }
+  ],
+  Night: [
+    { hex: "090D16", name: "Midnight City" },
+    { hex: "1E293B", name: "Dark Concrete" },
+    { hex: "0EA5E9", name: "Neon Cyan" },
+    { hex: "F8FAFC", name: "Luminary" },
+    { hex: "64748B", name: "Shadow Slate" }
+  ]
+};
 
 export default function ArchiMapStudioOverlay({
   currentLat,
@@ -95,7 +273,8 @@ export default function ArchiMapStudioOverlay({
   hasSelectedArea,
   onClearArea,
   isPickingLocation,
-  onTogglePickLocation
+  onTogglePickLocation,
+  onSwitchTwinStyle
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -122,6 +301,43 @@ export default function ArchiMapStudioOverlay({
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+
+  // Colorgram Palette State
+  const [showColorgram, setShowColorgram] = useState(false);
+  const [activePreset, setActivePreset] = useState("Auto");
+  const [currentColors, setCurrentColors] = useState<ColorgramColor[]>(COLORGRAM_PRESETS.Auto);
+  const [copiedHex, setCopiedHex] = useState<string | null>(null);
+
+  const handleApplyPalette = (presetKey: string) => {
+    setActivePreset(presetKey);
+    const cols = COLORGRAM_PRESETS[presetKey] || COLORGRAM_PRESETS.Auto;
+    setCurrentColors(cols);
+    if (onSwitchTwinStyle) {
+      if (presetKey === "Dark" || presetKey === "Night") {
+        onSwitchTwinStyle("cyber-dark");
+      } else if (presetKey === "Concrete" || presetKey === "Mono") {
+        onSwitchTwinStyle("architectural");
+      } else if (presetKey === "Wood" || presetKey === "Brick") {
+        onSwitchTwinStyle("urban-clay");
+      } else if (presetKey === "Nature" || presetKey === "Earth") {
+        onSwitchTwinStyle("geolibre-typology");
+      } else {
+        onSwitchTwinStyle("architectural");
+      }
+    }
+  };
+
+  const handleCopyColor = (hex: string) => {
+    navigator.clipboard?.writeText(`#${hex}`);
+    setCopiedHex(hex);
+    setTimeout(() => setCopiedHex(null), 1500);
+  };
+
+  const handleRandomGenerate = () => {
+    const keys = Object.keys(COLORGRAM_PRESETS);
+    const randomKey = keys[Math.floor(Math.random() * keys.length)];
+    handleApplyPalette(randomKey);
+  };
 
   // Accordion states for right rail
   const [neighborhoodOpen, setNeighborhoodOpen] = useState(true);
@@ -361,6 +577,20 @@ export default function ArchiMapStudioOverlay({
             title="Site Coordinates & Parcel Inspector"
           >
             <span className="font-serif text-xs font-bold">Φ</span>
+          </button>
+
+          {/* Colorgram Palette Tool Trigger */}
+          <button
+            onClick={() => setShowColorgram(!showColorgram)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer shadow-sm ${
+              showColorgram
+                ? "bg-amber-500 text-zinc-950 font-bold shadow-amber-500/20 shadow-md"
+                : "bg-[#1e1e22] hover:bg-[#28282e] text-zinc-200 border border-zinc-700/60"
+            }`}
+            title="Colorgram - 1:1 Palette & Material Editor"
+          >
+            <Palette className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Colorgram</span>
           </button>
 
           <div className="h-4 w-px bg-zinc-800" />
@@ -1086,6 +1316,179 @@ export default function ArchiMapStudioOverlay({
         >
           {leftOpen ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
         </button>
+
+        {/* ======================================================== */}
+        {/* COLORGRAM PALETTE DRAWER (1:1 with ArchiMap Colorgram) */}
+        {/* ======================================================== */}
+        {showColorgram && (
+          <div
+            className="absolute top-3 z-40 w-80 bg-[#141416]/95 backdrop-blur-xl border border-zinc-800 rounded-xl shadow-2xl overflow-hidden pointer-events-auto flex flex-col animate-in fade-in zoom-in-95 duration-200 select-none"
+            style={{ left: leftOpen ? "18.5rem" : "1.5rem" }}
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#18181c] border-b border-zinc-800">
+              <div className="flex items-center gap-2">
+                <div className="w-5 h-5 rounded flex items-center justify-center bg-gradient-to-tr from-amber-500 to-rose-500 text-white font-bold text-[10px]">
+                  |||
+                </div>
+                <span className="font-bold text-white text-xs tracking-tight">Colorgram</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => handleApplyPalette("Auto")}
+                  className="text-[10px] text-zinc-400 hover:text-white underline transition cursor-pointer"
+                >
+                  My Palettes
+                </button>
+                <button
+                  onClick={() => setShowColorgram(false)}
+                  className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Color Swatch Bars (5 Architectural Bands) */}
+            <div className="divide-y divide-zinc-800/80">
+              {currentColors.map((col, idx) => (
+                <div
+                  key={idx}
+                  className="px-3 py-2 flex items-center justify-between group transition"
+                  style={{ backgroundColor: `#${col.hex}14` }}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="w-4 h-4 rounded shadow-sm border border-black/20"
+                      style={{ backgroundColor: `#${col.hex}` }}
+                    />
+                    <div>
+                      <div className="font-mono font-bold text-xs text-white uppercase tracking-wider">
+                        {col.hex}
+                      </div>
+                      <div className="text-[10px] text-zinc-400">
+                        {col.name}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Row Icons */}
+                  <div className="flex items-center gap-1.5 text-zinc-500 group-hover:text-zinc-300 transition">
+                    <button
+                      onClick={() => handleCopyColor(col.hex)}
+                      className="p-1 hover:text-white rounded hover:bg-white/10 transition"
+                      title="Copy hex code"
+                    >
+                      {copiedHex === col.hex ? (
+                        <Check className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                    </button>
+                    <button
+                      onClick={handleRandomGenerate}
+                      className="p-1 hover:text-white rounded hover:bg-white/10 transition"
+                      title="Randomize hue"
+                    >
+                      <Shuffle className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Bottom Actions & Presets */}
+            <div className="p-3 bg-[#16161a] border-t border-zinc-800 space-y-2.5">
+              {/* Primary Action Buttons */}
+              <div className="space-y-1.5">
+                <button
+                  onClick={handleRandomGenerate}
+                  className="w-full py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Generate</span>
+                </button>
+                <button
+                  onClick={() => handleApplyPalette(activePreset)}
+                  className="w-full py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-extrabold text-xs transition shadow cursor-pointer"
+                >
+                  Apply
+                </button>
+              </div>
+
+              {/* Stepper & History */}
+              <div className="flex items-center justify-between text-zinc-400 text-xs px-1">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleRandomGenerate}
+                    className="p-1 hover:text-white rounded hover:bg-zinc-800 transition cursor-pointer"
+                    title="Undo"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={handleRandomGenerate}
+                    className="p-1 hover:text-white rounded hover:bg-zinc-800 transition cursor-pointer"
+                    title="Redo"
+                  >
+                    <RotateCw className="w-3 h-3" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-1.5 font-mono text-[11px] bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5">
+                  <span>5</span>
+                </div>
+              </div>
+
+              {/* Material Preset Pills */}
+              <div className="space-y-1">
+                <div className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
+                  Materials
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {["Auto", "Concrete", "Brick", "Wood", "Metal"].map((mat) => (
+                    <button
+                      key={mat}
+                      onClick={() => handleApplyPalette(mat)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer border ${
+                        activePreset === mat
+                          ? "bg-amber-500 text-black border-amber-400 shadow-sm"
+                          : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-white"
+                      }`}
+                    >
+                      {mat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Environmental / Mood Preset Pills */}
+              <div className="space-y-1">
+                <div className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
+                  Styles &amp; Moods
+                </div>
+                <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
+                  {[
+                    "Mono", "Soft", "Light", "Dark", "Warm", "Cold",
+                    "Pastel", "Vintage", "Spring", "Summer", "Autumn", "Winter",
+                    "Earth", "Nature", "Sky", "Sea", "Sunset", "Night"
+                  ].map((mood) => (
+                    <button
+                      key={mood}
+                      onClick={() => handleApplyPalette(mood)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer border ${
+                        activePreset === mood
+                          ? "bg-amber-500 text-black border-amber-400 shadow-sm"
+                          : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-white"
+                      }`}
+                    >
+                      {mood}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* -------------------------------------------------------- */}
         {/* CENTER CANVAS FLOATING OVERLAYS (North & Sun Compass) */}
