@@ -214,7 +214,7 @@ export default function AuthModal() {
         <div className="px-6 py-2 bg-zinc-950/80 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400">
           <span className="font-mono text-[10px] text-emerald-400 flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            HS256 JWT Security
+            Verified Municipal Session
           </span>
           <a
             href="/login"

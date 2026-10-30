@@ -24,7 +24,9 @@ export async function verifyJwtToken(token: string): Promise<JwtUserPayload | nu
     const { payload } = await jwtVerify(token, key);
     return payload as unknown as JwtUserPayload;
   } catch (err) {
-    console.warn("JWT verification failed:", err);
+    if (process.env.DEBUG_AUTH) {
+      console.warn("JWT verification failed:", err);
+    }
     return null;
   }
 }

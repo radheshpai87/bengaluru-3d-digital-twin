@@ -661,9 +661,9 @@ export default function LandingPage() {
               <div className="w-10 h-10 rounded-xl bg-pink-500/10 border border-pink-500/20 flex items-center justify-center text-pink-400">
                 <Lock className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-bold text-white">Stateless HS256 JWT Security</h3>
+              <h3 className="text-base font-bold text-white">Enterprise Security &amp; Access Control</h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Cryptographically signed JWT sessions stored in HTTP-only SameSite cookies with role-based access
+                Secure session management stored in HTTP-only SameSite cookies with role-based access
                 for municipal planners, architects, and developers.
               </p>
             </div>

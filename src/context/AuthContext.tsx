@@ -55,15 +55,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  // Restore stored session and verify JWT on mount
+  // Restore stored session and verify token on mount
   useEffect(() => {
     async function initAuth() {
       try {
         const storedToken = localStorage.getItem(STORAGE_TOKEN_KEY);
-        const storedUser = localStorage.getItem(STORAGE_USER_KEY);
 
         if (storedToken) {
-          // Verify JWT with backend
+          // Verify session token with backend
           const res = await fetch("/api/auth/me", {
             headers: { Authorization: `Bearer ${storedToken}` }
           });
@@ -72,28 +71,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(data.user);
             setToken(storedToken);
             return;
-          }
-        }
-
-        if (storedUser) {
-          setUser(JSON.parse(storedUser));
-        } else {
-          // Auto login default demo Architect with a real signed JWT
-          const loginRes = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: "architect@naksha.ai", password: "demo_password_2026" })
-          });
-          const loginData = await loginRes.json();
-          if (loginData.success && loginData.user) {
-            setUser(loginData.user);
-            setToken(loginData.token);
-            localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(loginData.user));
-            localStorage.setItem(STORAGE_TOKEN_KEY, loginData.token);
+          } else {
+            // Expired or invalid token: clean up
+            localStorage.removeItem(STORAGE_USER_KEY);
+            localStorage.removeItem(STORAGE_TOKEN_KEY);
           }
         }
       } catch {
-        // non-blocking
+        // Non-blocking initialization
       }
     }
 
