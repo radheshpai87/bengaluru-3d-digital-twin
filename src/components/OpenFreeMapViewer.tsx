@@ -17,6 +17,9 @@ import ArchiMapStudioOverlay, { ActivePlotData, ActiveBuildingConfig } from "@/c
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
+import PlatesManagerPanel from "@/components/PlatesManagerPanel";
+import { PlateItem } from "@/types/plates";
+import { DEFAULT_27_PLATES, generateStrataPlatesGeoJSON } from "@/utils/planetary-computer";
 import { PenTool, RotateCcw } from "lucide-react";
 import {
   createRectangularCorners,
@@ -130,6 +133,11 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     coordinates: [number, number][];
   } | null>(null);
   void setProposedBuildingState;
+
+  // 27 Plates & Microsoft Planetary Computer State
+  const [showPlates, setShowPlates] = useState<boolean>(true);
+  const [plates, setPlates] = useState<PlateItem[]>(DEFAULT_27_PLATES);
+  const [activePlateId, setActivePlateId] = useState<string | null>(null);
 
   // 4-Corner Plot Polygon Drawing State
   const [isDrawingPlot, setIsDrawingPlot] = useState<boolean>(false);
@@ -273,29 +281,50 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     isExplodedRef.current = next;
     setIsExploded(next);
 
+    const sSrc = map.getSource("precinct-strata-plates") as maplibregl.GeoJSONSource;
+    if (sSrc) {
+      if (next) {
+        const strataData = generateStrataPlatesGeoJSON(
+          siteCoordinatesRef.current.lon,
+          siteCoordinatesRef.current.lat,
+          focusRadiusMRef.current
+        );
+        sSrc.setData(strataData);
+      } else {
+        sSrc.setData({ type: "FeatureCollection", features: [] });
+      }
+    }
+
     if (map.getLayer("building-3d")) {
       map.setPaintProperty(
         "building-3d",
         "fill-extrusion-base",
-        next ? 65 : ["coalesce", ["get", "render_min_height"], 0]
+        next ? 144 : ["coalesce", ["get", "render_min_height"], 0]
       );
       map.setPaintProperty(
         "building-3d",
         "fill-extrusion-height",
         next
-          ? ["+", ["coalesce", ["get", "render_height"], 15], 65]
+          ? ["+", ["coalesce", ["get", "render_height"], 15], 144]
           : ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12]
       );
     }
 
     if (map.getLayer("proposed-building-extrusion")) {
-      map.setPaintProperty("proposed-building-extrusion", "fill-extrusion-base", next ? 65 : 0);
+      map.setPaintProperty("proposed-building-extrusion", "fill-extrusion-base", next ? 144 : 0);
       map.setPaintProperty(
         "proposed-building-extrusion",
         "fill-extrusion-height",
-        next ? ["+", ["get", "height"], 65] : ["get", "height"]
+        next ? ["+", ["get", "height"], 144] : ["get", "height"]
       );
     }
+
+    // Pitch & angle camera to match Image 0 architectural axonometric exploded strata view
+    map.easeTo({
+      pitch: next ? 62 : 60,
+      bearing: next ? 42 : 0,
+      duration: 1400
+    });
   }, []);
 
   // Toggle 2D / 3D Mode
@@ -651,6 +680,23 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         }
       });
 
+      // 6. Add 3D Strata Plates & Axonometric Plumb Posts Layer (Image 0 reference)
+      map.addSource("precinct-strata-plates", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "precinct-strata-extrusion",
+        type: "fill-extrusion",
+        source: "precinct-strata-plates",
+        paint: {
+          "fill-extrusion-color": ["get", "color"],
+          "fill-extrusion-base": ["get", "base"],
+          "fill-extrusion-height": ["get", "height"],
+          "fill-extrusion-opacity": ["get", "opacity"]
+        }
+      });
+
       // A. Interactive Center Draggable Pin (Drag to move circle center)
       const centerEl = document.createElement("div");
       centerEl.className = "flex flex-col items-center cursor-grab active:cursor-grabbing select-none";
@@ -682,6 +728,11 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         const cSrc = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
         if (cSrc) {
           cSrc.setData(createCircleGeoJSON(newLon, newLat, focusRadiusMRef.current));
+        }
+
+        if (isExplodedRef.current) {
+          const sSrc = map.getSource("precinct-strata-plates") as maplibregl.GeoJSONSource;
+          if (sSrc) sSrc.setData(generateStrataPlatesGeoJSON(newLon, newLat, focusRadiusMRef.current));
         }
 
         if (resizeMarkerRef.current) {
@@ -734,6 +785,11 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         const cSrc = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
         if (cSrc) {
           cSrc.setData(createCircleGeoJSON(cLon, cLat, newRadius));
+        }
+
+        if (isExplodedRef.current) {
+          const sSrc = map.getSource("precinct-strata-plates") as maplibregl.GeoJSONSource;
+          if (sSrc) sSrc.setData(generateStrataPlatesGeoJSON(cLon, cLat, newRadius));
         }
       });
 
@@ -945,6 +1001,25 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         buildingConfig={buildingConfig}
         onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
         siteEvaluation={siteEvaluation}
+        showPlates={showPlates}
+        onToggleShowPlates={() => setShowPlates(!showPlates)}
+        isExploded={isExploded}
+        onToggleExplode={handleToggleExplode}
+      />
+
+      {/* 27 Plates & Microsoft Planetary Computer Panel */}
+      <PlatesManagerPanel
+        isOpen={showPlates}
+        onClose={() => setShowPlates(false)}
+        isExploded={isExploded}
+        onToggleExplode={handleToggleExplode}
+        plates={plates}
+        onPlatesChange={(updated) => setPlates(updated)}
+        onSelectPlate={(plate) => {
+          setActivePlateId(plate.id);
+        }}
+        activePlateId={activePlateId}
+        siteCoordinates={siteCoordinates}
       />
 
       {/* 4-Corner Plot Polygon Guide HUD */}

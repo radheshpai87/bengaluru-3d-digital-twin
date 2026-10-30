@@ -30,6 +30,9 @@ import UrbanExportStudio from "@/components/UrbanExportStudio";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapStudioOverlay, { ActivePlotData, ActiveBuildingConfig } from "@/components/ArchiMapStudioOverlay";
+import PlatesManagerPanel from "@/components/PlatesManagerPanel";
+import { PlateItem } from "@/types/plates";
+import { DEFAULT_27_PLATES } from "@/utils/planetary-computer";
 import { useAuth } from "@/context/AuthContext";
 
 // Helper to compute perimeter handle point at circle edge
@@ -486,6 +489,9 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
   const [isExploded, setIsExploded] = useState(false);
   const isExplodedRef = useRef(false);
   const explodePlumbLinesDSRef = useRef<any>(null);
+  const [showPlates, setShowPlates] = useState<boolean>(false);
+  const [plates, setPlates] = useState<PlateItem[]>(DEFAULT_27_PLATES);
+  const [activePlateId, setActivePlateId] = useState<string | null>(null);
   const [studioMode, setStudioMode] = useState<boolean>(true);
   const studioModeRef = useRef<boolean>(true);
   useEffect(() => {
@@ -2715,6 +2721,10 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
           buildingConfig={buildingConfig}
           onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
           siteEvaluation={siteEvaluation}
+          showPlates={showPlates}
+          onToggleShowPlates={() => setShowPlates(!showPlates)}
+          isExploded={isExploded}
+          onToggleExplode={handleToggleExplode}
         />
       ) : (
         <>
@@ -3090,6 +3100,21 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
         onOpenEnvironmentalAnalysis={() => setShowArchiMap(true)}
         isExploded={isExploded}
         onToggleExplode={handleToggleExplode}
+      />
+
+      {/* 27 Plates & Microsoft Planetary Computer Panel */}
+      <PlatesManagerPanel
+        isOpen={showPlates}
+        onClose={() => setShowPlates(false)}
+        isExploded={isExploded}
+        onToggleExplode={handleToggleExplode}
+        plates={plates}
+        onPlatesChange={(updated) => setPlates(updated)}
+        onSelectPlate={(plate) => {
+          setActivePlateId(plate.id);
+        }}
+        activePlateId={activePlateId}
+        siteCoordinates={siteCoordinates}
       />
     </div>
   );

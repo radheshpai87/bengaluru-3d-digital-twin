@@ -93,6 +93,11 @@ interface ArchiMapStudioOverlayProps {
   buildingConfig?: ActiveBuildingConfig;
   onUpdateBuildingConfig?: (config: Partial<ActiveBuildingConfig>) => void;
   siteEvaluation?: SiteEvaluationResult | null;
+  // Plates & Exploded Strata Props
+  showPlates?: boolean;
+  onToggleShowPlates?: () => void;
+  isExploded?: boolean;
+  onToggleExplode?: (exploded: boolean) => void;
 }
 
 export interface ActivePlotData {
@@ -309,7 +314,11 @@ export default function ArchiMapStudioOverlay({
   onClearPlot = () => {},
   buildingConfig = { floors: 4, buildingType: "residential", roadWidthM: 12 },
   onUpdateBuildingConfig = () => {},
-  siteEvaluation
+  siteEvaluation,
+  showPlates = false,
+  onToggleShowPlates,
+  isExploded = false,
+  onToggleExplode
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -560,6 +569,35 @@ export default function ArchiMapStudioOverlay({
             >
               <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
               <span>DUE DILIGENCE</span>
+            </button>
+            <button
+              onClick={() => onToggleShowPlates && onToggleShowPlates()}
+              className={`transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                showPlates
+                  ? "bg-amber-500 text-zinc-950 font-bold shadow-md shadow-amber-500/20"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+              title="27 Exploded Strata Plates (Microsoft Planetary Computer & Urban 3D)"
+            >
+              <Layers className="w-3.5 h-3.5 text-amber-400" />
+              <span>PLATES</span>
+              <span className={`text-[9px] font-mono px-1 rounded-full ${
+                showPlates ? "bg-zinc-950 text-amber-400" : "bg-zinc-800 text-amber-300 border border-zinc-700"
+              }`}>
+                27
+              </span>
+            </button>
+            <button
+              onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
+              className={`transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                isExploded
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/50 font-bold"
+                  : "text-zinc-400 hover:text-amber-400"
+              }`}
+              title="Toggle 3D Axonometric Exploded Strata Discs"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>{isExploded ? "EXPLODED ON" : "EXPLODE 3D"}</span>
             </button>
             <button
               onClick={onOpen3DModeling}
@@ -1277,6 +1315,38 @@ export default function ArchiMapStudioOverlay({
                   GIS &amp; 3D LAYERS
                 </div>
                 <span className="text-[10px] text-emerald-400 font-mono">OpenFreeMap</span>
+              </div>
+
+              {/* 27 Exploded Strata Plates CTA */}
+              <div className="p-2.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-transparent border border-amber-500/30 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-amber-400" />
+                    <div>
+                      <div className="text-xs font-bold text-amber-300">27 PLATES &amp; STRATA</div>
+                      <div className="text-[10px] text-zinc-400">Microsoft Planetary Computer</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onToggleShowPlates && onToggleShowPlates()}
+                    className="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[10px] transition cursor-pointer shadow-sm"
+                  >
+                    View Plates
+                  </button>
+                </div>
+                <div className="flex items-center justify-between pt-1 border-t border-zinc-800 text-[10px]">
+                  <span className="text-zinc-400">3D Exploded Axonometric:</span>
+                  <button
+                    onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
+                    className={`px-2 py-0.5 rounded font-mono font-semibold transition cursor-pointer ${
+                      isExploded
+                        ? "bg-emerald-500 text-zinc-950 font-bold"
+                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+                    }`}
+                  >
+                    {isExploded ? "Exploded Active" : "Explode Discs"}
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1.5">
