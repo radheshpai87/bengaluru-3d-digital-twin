@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, Copy } from "lucide-react";
+import { safeLink, sanitizeAnswer } from "@/lib/ai-guards";
 
 interface AIResponseRendererProps {
   content: string;
@@ -11,11 +12,14 @@ interface AIResponseRendererProps {
 
 export default function AIResponseRenderer({ content }: AIResponseRendererProps) {
   // Pre-clean content to handle any edge cases
-  const sanitizedContent = content || "";
+  const sanitizedContent = sanitizeAnswer(content || "");
 
   return (
     <div className="ai-markdown-renderer text-xs text-zinc-200 leading-relaxed font-sans max-w-none break-words">
       <ReactMarkdown
+        skipHtml
+        disallowedElements={["img", "iframe", "script", "object", "embed"]}
+        urlTransform={safeLink}
         remarkPlugins={[remarkGfm]}
         components={{
           // Headings
@@ -140,7 +144,7 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
           // Safe Links
           a: ({ href, children }) => {
             // Block unsafe schemes like javascript:
-            const safeHref = href && /^(https?:\/\/|mailto:|#)/i.test(href) ? href : "#";
+            const safeHref = href ? safeLink(href) : "";
             return (
               <a
                 href={safeHref}
