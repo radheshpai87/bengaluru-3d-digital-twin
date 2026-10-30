@@ -431,6 +431,9 @@ export default function MapViewer() {
   const [showUrbanStudio, setShowUrbanStudio] = useState(false);
   const [showArchiMap, setShowArchiMap] = useState(false);
   const [showArchiInspector, setShowArchiInspector] = useState(false);
+  const [isExploded, setIsExploded] = useState(false);
+  const isExplodedRef = useRef(false);
+  const explodePlumbLinesDSRef = useRef<any>(null);
   const [studioMode, setStudioMode] = useState<boolean>(true);
   const studioModeRef = useRef<boolean>(true);
   useEffect(() => {
@@ -772,6 +775,96 @@ export default function MapViewer() {
     }
   }, [baseMap, viewMode]);
 
+  // Archimaps Exploded Axonometric View: lifts trees (+45m), 3D buildings (+110m) and draws strata plumb lines
+  const handleToggleExplode = useCallback((forcedState?: boolean) => {
+    const Cesium = cesiumRef.current;
+    const viewer = viewerRef.current;
+    const osmBuildings = osmBuildingsRef.current;
+    if (!Cesium || !viewer) return;
+
+    const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
+    isExplodedRef.current = nextState;
+    setIsExploded(nextState);
+
+    const center = Cesium.Cartesian3.fromDegrees(
+      siteCoordinatesRef.current.lon,
+      siteCoordinatesRef.current.lat,
+      siteCoordinatesRef.current.elevation || 920
+    );
+    const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
+
+    // 1. Shift 3D Buildings Layer vertically by +110 meters
+    if (osmBuildings) {
+      if (nextState) {
+        const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
+          upVector,
+          110.0,
+          new Cesium.Cartesian3()
+        );
+        osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
+      } else {
+        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
+      }
+    }
+
+    // 2. Shift Trees Layer vertically by +45 meters
+    const r = focusRadiusMRef.current;
+    const lat = siteCoordinatesRef.current.lat;
+    const lon = siteCoordinatesRef.current.lon;
+    if (treePrimitivesRef.current) {
+      viewer.scene.primitives.remove(treePrimitivesRef.current);
+      treePrimitivesRef.current = null;
+    }
+    const trees = generateBengaluruUrbanTrees(lat, lon, r);
+    if (nextState) {
+      trees.forEach((t) => {
+        t.elevation = (t.elevation || 920) + 45.0;
+      });
+    }
+    const newTreeColl = create3DTreePrimitives(Cesium, trees);
+    newTreeColl.show = viewMode === "3D";
+    viewer.scene.primitives.add(newTreeColl);
+    treePrimitivesRef.current = newTreeColl;
+
+    // 3. Draw architectural plumb lines connecting strata layers
+    if (explodePlumbLinesDSRef.current) {
+      viewer.dataSources.remove(explodePlumbLinesDSRef.current);
+      explodePlumbLinesDSRef.current = null;
+    }
+
+    if (nextState) {
+      const plumbDS = new Cesium.CustomDataSource("archimap-explode-plumb-lines");
+      const cardinalAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+      const cosLat = Math.cos((lat * Math.PI) / 180);
+
+      cardinalAngles.forEach((ang, idx) => {
+        const pX = Math.cos(ang) * (r * 0.92);
+        const pY = Math.sin(ang) * (r * 0.92);
+        const pLon = lon + pX / (111320 * cosLat);
+        const pLat = lat + pY / 111320;
+        const groundZ = siteCoordinatesRef.current.elevation || 920;
+
+        plumbDS.entities.add({
+          name: `Strata Guide Post ${idx + 1}`,
+          polyline: {
+            positions: [
+              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ),
+              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + 160)
+            ],
+            width: 1.5,
+            material: new Cesium.PolylineDashMaterialProperty({
+              color: Cesium.Color.WHITE.withAlpha(0.65),
+              dashLength: 16.0
+            })
+          }
+        });
+      });
+
+      viewer.dataSources.add(plumbDS);
+      explodePlumbLinesDSRef.current = plumbDS;
+    }
+  }, [viewMode]);
+
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
     setHasSelectedArea(false);
@@ -949,6 +1042,9 @@ export default function MapViewer() {
       });
       viewerRef.current = viewer;
       baseImageryLayerRef.current = viewer.imageryLayers.get(0);
+      if (viewer.cesiumWidget) {
+        viewer.cesiumWidget.showErrorPanel = false;
+      }
 
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
       viewer.scene.globe.enableLighting = false;
@@ -2640,22 +2736,27 @@ export default function MapViewer() {
         />
       </div>
 
-      {/* Bottom Status Telemetry Bar */}
-      <div className="absolute right-4 bottom-2 z-30 hidden md:block">
-        <StatusBar
-          lat={cameraState.lat}
-          lon={cameraState.lon}
-          height={cameraState.height}
-          heading={cameraState.heading}
-          pitch={cameraState.pitch}
-          terrainActive={layers.terrain}
-        />
-      </div>
+      {/* Non-overlapping Bottom Status & Attribution Bar */}
+      <div className="absolute bottom-2 left-4 right-4 z-20 pointer-events-none flex items-center justify-between gap-4 overflow-hidden">
+        {/* Attribution Pill (compact, responsive, never collides) */}
+        <div className="pointer-events-auto hidden sm:flex items-center gap-2 bg-[#121214]/95 backdrop-blur-md px-3 py-1 rounded-md border border-[#27272a] text-[10px] text-zinc-300 font-mono shadow-md shrink-0 select-none">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
+          <span className="truncate max-w-[280px] lg:max-w-none">
+            MapLibre | © OpenStreetMap · Overture Maps Foundation
+          </span>
+        </div>
 
-      {/* MapLibre | OpenFreeMap | OSM Official Attribution */}
-      <div className="absolute left-4 bottom-2 z-30 pointer-events-auto hidden sm:flex items-center gap-2 bg-[#121214]/90 backdrop-blur-md px-3 py-1 rounded-md border border-[#27272a] text-[10px] text-zinc-300 font-mono shadow-lg">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-        <span>MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap</span>
+        {/* Telemetry Bar (pushed cleanly to the right) */}
+        <div className="pointer-events-auto hidden md:block shrink-0 ml-auto select-none">
+          <StatusBar
+            lat={cameraState.lat}
+            lon={cameraState.lon}
+            height={cameraState.height}
+            heading={cameraState.heading}
+            pitch={cameraState.pitch}
+            terrainActive={layers.terrain}
+          />
+        </div>
       </div>
 
       {/* Cesium Ion Token Modal */}
@@ -2694,6 +2795,8 @@ export default function MapViewer() {
         isOpen={showArchiInspector}
         onClose={() => setShowArchiInspector(false)}
         onOpenEnvironmentalAnalysis={() => setShowArchiMap(true)}
+        isExploded={isExploded}
+        onToggleExplode={handleToggleExplode}
       />
     </div>
   );

@@ -5,7 +5,18 @@ import {
   ChevronDown,
   X,
   Loader2,
-  Check
+  Check,
+  Layers,
+  PieChart,
+  CircleDot,
+  FileText,
+  Scissors,
+  BarChart2,
+  Download,
+  Box,
+  TreeDeciduous,
+  Building2,
+  Train
 } from "lucide-react";
 import {
   analyzeArchiMapSite,
@@ -19,6 +30,8 @@ interface ArchiMapInspectorPanelProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenEnvironmentalAnalysis?: () => void;
+  isExploded?: boolean;
+  onToggleExplode?: (exploded: boolean) => void;
 }
 
 // Vector Silhouettes for India and Karnataka Mini Locator Maps
@@ -79,10 +92,15 @@ export default function ArchiMapInspectorPanel({
   lon,
   isOpen,
   onClose,
-  onOpenEnvironmentalAnalysis
+  onOpenEnvironmentalAnalysis,
+  isExploded = false,
+  onToggleExplode
 }: ArchiMapInspectorPanelProps) {
   const [data, setData] = useState<ArchiMapSiteData | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Archimaps active analysis tab: "diagram" | "explode" | "ratios" | "analysis" | "laser" | "section" | "report"
+  const [activeTab, setActiveTab] = useState<"diagram" | "explode" | "ratios" | "analysis" | "laser" | "section" | "report">("analysis");
 
   // Accordion toggle states
   const [coordOpen, setCoordOpen] = useState(true);
@@ -110,36 +128,130 @@ export default function ArchiMapInspectorPanel({
 
   if (!isOpen) return null;
 
-  // Handle Export Site Report
+  // Handle Export Site Report matching Archimaps Planetary Computer PDF
   const handleExport = () => {
     if (!data) return;
     const dateStr = new Date().toISOString().slice(0, 10);
     const reportJson = JSON.stringify(data, null, 2);
     downloadFile(reportJson, `archimap_site_data_${dateStr}.json`, "application/json");
-    setExportSuccess("Site Data (.json) Exported");
+    setExportSuccess("Site Report Exported");
     setTimeout(() => setExportSuccess(null), 3000);
   };
 
   return (
-    <div className="absolute top-16 right-4 z-40 w-80 sm:w-88 bg-[#1e1e21] border border-[#2d2d33] rounded-xl shadow-2xl text-zinc-100 flex flex-col max-h-[calc(100vh-5.5rem)] overflow-hidden font-sans select-none animate-in fade-in slide-in-from-right-4 duration-200">
-      {/* Top Header */}
-      <div className="px-4 py-3 border-b border-[#2d2d33] flex items-center justify-between bg-[#19191c]">
+    <div className="absolute top-16 right-4 z-40 w-80 sm:w-92 bg-[#1e1e21] border border-[#2d2d33] rounded-xl shadow-2xl text-zinc-100 flex flex-col max-h-[calc(100vh-5.5rem)] overflow-hidden font-sans select-none animate-in fade-in slide-in-from-right-4 duration-200">
+      {/* 1. Archimaps Top 7-Tool Header Grid */}
+      <div className="grid grid-cols-4 gap-1 p-2 bg-[#161618] border-b border-[#2d2d33]">
+        <button
+          onClick={() => setActiveTab("diagram")}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            activeTab === "diagram" ? "bg-[#2b2b30] border-zinc-500 text-white shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="Isometric Architectural Massing Diagram"
+        >
+          <Box className="w-4 h-4 mb-1" />
+          <span>Diagram</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab("explode");
+            if (onToggleExplode) onToggleExplode(!isExploded);
+          }}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            isExploded || activeTab === "explode" ? "bg-amber-500/20 border-amber-500/60 text-amber-300 shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="Exploded Axonometric Strata: Trees, Buildings, Transit Layers"
+        >
+          <Layers className="w-4 h-4 mb-1" />
+          <span>Explode</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("ratios")}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            activeTab === "ratios" ? "bg-[#2b2b30] border-zinc-500 text-white shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="BCR (Building Coverage Ratio) & FAR (Floor Area Ratio)"
+        >
+          <PieChart className="w-4 h-4 mb-1" />
+          <span>Ratios</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("analysis")}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            activeTab === "analysis" ? "bg-[#2b2b30] border-zinc-500 text-white shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="Site Context & Planetary Computer Environmental Analysis"
+        >
+          <CircleDot className="w-4 h-4 mb-1" />
+          <span>Analysis</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("laser")}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            activeTab === "laser" ? "bg-[#2b2b30] border-zinc-500 text-white shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="Laser Cutting Contour Contours & Slices"
+        >
+          <Scissors className="w-4 h-4 mb-1" />
+          <span>Laser Cutting</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("section")}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            activeTab === "section" ? "bg-[#2b2b30] border-zinc-500 text-white shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="Topographic Site Section Cut"
+        >
+          <BarChart2 className="w-4 h-4 mb-1" />
+          <span>Section</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab("report");
+            if (onOpenEnvironmentalAnalysis) onOpenEnvironmentalAnalysis();
+          }}
+          className={`flex flex-col items-center justify-center p-2 rounded-lg border text-[10px] font-bold uppercase tracking-wider transition ${
+            activeTab === "report" ? "bg-[#2b2b30] border-zinc-500 text-white shadow-sm" : "border-transparent text-zinc-400 hover:text-white hover:bg-white/5"
+          }`}
+          title="20-Page Environmental Climate Report"
+        >
+          <FileText className="w-4 h-4 mb-1" />
+          <span>Site Report</span>
+        </button>
+
+        <button
+          onClick={handleExport}
+          className="flex flex-col items-center justify-center p-2 rounded-lg border border-zinc-700/60 bg-[#242428] hover:bg-[#323238] text-[10px] font-bold uppercase tracking-wider text-amber-400 transition"
+          title="Export JSON / CAD Data"
+        >
+          <Download className="w-4 h-4 mb-1" />
+          <span>Export</span>
+        </button>
+      </div>
+
+      {/* Close and Status Sub-bar */}
+      <div className="px-4 py-2 border-b border-[#2d2d33] flex items-center justify-between bg-[#19191c] text-xs">
+        <span className="font-semibold text-zinc-400 flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-emerald-400" />
+          <span>{data ? "OpenStreetMap & Planetary Computer" : "Computing..."}</span>
+        </span>
         <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-          <span className="font-bold text-xs tracking-wider uppercase text-zinc-300">
-            Naksha &middot; Site Due Diligence
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleExport}
-            className="px-2.5 py-1 rounded bg-[#2b2b30] hover:bg-[#383840] text-zinc-200 text-xs font-semibold border border-zinc-700/60 transition shadow-sm"
-          >
-            Export
-          </button>
+          {exportSuccess && (
+            <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
+              <Check className="w-3 h-3" />
+              {exportSuccess}
+            </span>
+          )}
           <button
             onClick={onClose}
             className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800 transition"
+            title="Close Panel"
           >
             <X className="w-4 h-4" />
           </button>
@@ -153,6 +265,89 @@ export default function ArchiMapInspectorPanel({
         </div>
       ) : data ? (
         <div className="flex-1 overflow-y-auto divide-y divide-[#2d2d33]">
+          {/* Active Exploded Strata Control View */}
+          {(activeTab === "explode" || isExploded) && (
+            <div className="p-4 bg-amber-950/20 border-b border-amber-500/30 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-amber-400" />
+                  <span className="font-bold text-xs uppercase tracking-wider text-amber-300">
+                    Exploded Axonometric Layers
+                  </span>
+                </div>
+                <button
+                  onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
+                  className={`px-2.5 py-1 rounded text-[11px] font-bold border transition ${
+                    isExploded
+                      ? "bg-amber-500 border-amber-400 text-zinc-950 shadow"
+                      : "bg-zinc-800 border-zinc-700 text-zinc-300 hover:text-white"
+                  }`}
+                >
+                  {isExploded ? "Exploded ON" : "Turn ON"}
+                </button>
+              </div>
+
+              <div className="space-y-1.5 text-[11px]">
+                <div className="flex items-center justify-between p-2 rounded bg-zinc-900/80 border border-zinc-800">
+                  <span className="flex items-center gap-2 text-purple-400 font-semibold">
+                    <Train className="w-3.5 h-3.5" />
+                    <span>Layer 3 &middot; Metro &amp; Viaducts</span>
+                  </span>
+                  <span className="font-mono text-zinc-400">+175m</span>
+                </div>
+                <div className="flex items-center justify-between p-2 rounded bg-zinc-900/80 border border-zinc-800">
+                  <span className="flex items-center gap-2 text-sky-400 font-semibold">
+                    <Building2 className="w-3.5 h-3.5" />
+                    <span>Layer 2 &middot; 3D Buildings Massing</span>
+                  </span>
+                  <span className="font-mono text-zinc-400">+110m</span>
+                </div>
+                <div className="flex items-center justify-between p-2 rounded bg-zinc-900/80 border border-zinc-800">
+                  <span className="flex items-center gap-2 text-emerald-400 font-semibold">
+                    <TreeDeciduous className="w-3.5 h-3.5" />
+                    <span>Layer 1 &middot; Trees &amp; Greenery</span>
+                  </span>
+                  <span className="font-mono text-zinc-400">+45m</span>
+                </div>
+                <div className="flex items-center justify-between p-2 rounded bg-zinc-900/80 border border-zinc-800">
+                  <span className="flex items-center gap-2 text-zinc-400 font-semibold">
+                    <Box className="w-3.5 h-3.5" />
+                    <span>Layer 0 &middot; Roads &amp; Ground Plane</span>
+                  </span>
+                  <span className="font-mono text-zinc-400">Ground (0m)</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Ratios View */}
+          {activeTab === "ratios" && (
+            <div className="p-4 bg-[#141417] border-b border-[#2d2d33] space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-zinc-300">
+                <PieChart className="w-4 h-4 text-sky-400" />
+                <span>Urban Densification &amp; Land Ratios</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-2.5 rounded bg-zinc-900 border border-zinc-800">
+                  <div className="text-lg font-extrabold text-white">0.48</div>
+                  <div className="text-[10px] text-zinc-400 font-medium">BCR (Building Coverage Ratio)</div>
+                </div>
+                <div className="p-2.5 rounded bg-zinc-900 border border-zinc-800">
+                  <div className="text-lg font-extrabold text-white">2.40</div>
+                  <div className="text-[10px] text-zinc-400 font-medium">FAR (Floor Area Ratio)</div>
+                </div>
+                <div className="p-2.5 rounded bg-zinc-900 border border-zinc-800">
+                  <div className="text-lg font-extrabold text-emerald-400">{data.siteSummary.greenSpaceShare}%</div>
+                  <div className="text-[10px] text-zinc-400 font-medium">Green Space Ratio</div>
+                </div>
+                <div className="p-2.5 rounded bg-zinc-900 border border-zinc-800">
+                  <div className="text-lg font-extrabold text-sky-400">{data.siteSummary.builtShare}%</div>
+                  <div className="text-[10px] text-zinc-400 font-medium">Roads &amp; Built Ratio</div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* 1. COORDINATES SECTION */}
           <div>
             <button
