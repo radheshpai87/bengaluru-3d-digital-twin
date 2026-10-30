@@ -493,8 +493,10 @@ export default function MapViewer() {
 
       if (style === "google-streets" || style === "osm") {
         // Architectural Positron Map (Exact Match with ArchiMap Screenshot 2)
+        const cartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
+        const keyParam = cartoKey && cartoKey.trim() ? `?key=${cartoKey.trim()}` : "";
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+          url: `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png${keyParam}`,
           subdomains: ["a", "b", "c", "d"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
@@ -502,8 +504,10 @@ export default function MapViewer() {
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "dark") {
         // Dark Architectural Base
+        const cartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
+        const keyParam = cartoKey && cartoKey.trim() ? `?key=${cartoKey.trim()}` : "";
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+          url: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png${keyParam}`,
           subdomains: ["a", "b", "c", "d"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
@@ -812,8 +816,10 @@ export default function MapViewer() {
       }
 
       // Base imagery provider: Architectural Positron (Exact Match with ArchiMap Screenshot 2)
+      const initCartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
+      const initKeyParam = initCartoKey && initCartoKey.trim() ? `?key=${initCartoKey.trim()}` : "";
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+        url: `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png${initKeyParam}`,
         subdomains: ["a", "b", "c", "d"],
         maximumLevel: 19,
         credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
