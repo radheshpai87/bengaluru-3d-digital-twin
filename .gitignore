@@ -27,6 +27,7 @@ yarn-error.log*
 
 # cesium static assets (copied from node_modules)
 /public/cesium/
+/public/maplibre-gl-worker.mjs
 
 # local env files
 .env*.local

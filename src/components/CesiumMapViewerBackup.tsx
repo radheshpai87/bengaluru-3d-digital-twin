@@ -1,0 +1,2805 @@
+"use client";
+
+import React, { useEffect, useRef, useState, useCallback } from "react";
+import {
+  LayerState,
+  BaseMapStyle,
+  Mesh3DSource,
+  DigitalTwinStyle,
+  ImportedLayer,
+  InspectorData
+} from "@/types/map";
+import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
+import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
+import { BENGALURU_METRO_LINES } from "@/data/bengaluru-metro-3d";
+import { construct3DMetroNetwork } from "@/utils/metro-3d-builder";
+import { BENGALURU_FLYOVERS_3D } from "@/data/bengaluru-flyovers-3d";
+import Sidebar from "@/components/Sidebar";
+import SearchBar from "@/components/SearchBar";
+import NavigationControls from "@/components/NavigationControls";
+import StatusBar from "@/components/StatusBar";
+import TokenModal from "@/components/TokenModal";
+import DigitalTwinInspector from "@/components/DigitalTwinInspector";
+import { PenTool, RotateCcw } from "lucide-react";
+import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
+import { create3DTreePrimitives, generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
+import UrbanExportStudio from "@/components/UrbanExportStudio";
+import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
+import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
+import ArchiMapStudioOverlay from "@/components/ArchiMapStudioOverlay";
+import { useAuth } from "@/context/AuthContext";
+
+const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
+
+function loadCesium(): Promise<any> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  window.CESIUM_BASE_URL = "/cesium";
+
+  if (!document.querySelector('link[href="/cesium/Widgets/widgets.css"]')) {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "/cesium/Widgets/widgets.css";
+    document.head.appendChild(link);
+  }
+
+  const ensurePrototypes = (C: any) => {
+    if (!C) return;
+    if (C.CesiumWidget && C.CesiumWidget.prototype) {
+      C.CesiumWidget.prototype.showErrorPanel = function () {};
+    }
+    if (C.Viewer && C.Viewer.prototype) {
+      C.Viewer.prototype.showErrorPanel = function () {};
+    }
+  };
+
+  if (window.Cesium) {
+    ensurePrototypes(window.Cesium);
+    return Promise.resolve(window.Cesium);
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[src="/cesium/Cesium.js"]');
+    if (existing) {
+      if (window.Cesium) {
+        ensurePrototypes(window.Cesium);
+        resolve(window.Cesium);
+      } else {
+        existing.addEventListener("load", () => {
+          ensurePrototypes(window.Cesium);
+          resolve(window.Cesium);
+        });
+        existing.addEventListener("error", reject);
+      }
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "/cesium/Cesium.js";
+    script.async = true;
+    script.onload = () => {
+      ensurePrototypes(window.Cesium);
+      resolve(window.Cesium);
+    };
+    script.onerror = (err) => {
+      reject(new Error("Failed to load /cesium/Cesium.js: " + err));
+    };
+    document.body.appendChild(script);
+  });
+}
+
+// 1. UrbanExport Architectural Clay Shader - Matte chalk plaster with dark ink outlines
+function createArchitecturalShader(
+  Cesium: any,
+  inkEnabled: boolean = true,
+  focusEnabled: boolean = false,
+  focusCenterWC: any = null,
+  focusRadius: number = 1000
+) {
+  const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_inkEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: inkEnabled ? 1.0 : 0.0
+      },
+      u_focusEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusEnabled ? 1.0 : 0.0
+      },
+      u_focusCenterWC: {
+        type: Cesium.UniformType.VEC3,
+        value: centerWC
+      },
+      u_focusRadius: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusRadius
+      }
+    },
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        // Builder Focus Mode: Clip buildings beyond the active site precinct (Horizontal Ground Distance)
+        if (u_focusEnabled > 0.5) {
+          vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
+          vec3 up = normalize(u_focusCenterWC);
+          vec3 horizDiff = diff - dot(diff, up) * up;
+          float horizDist = length(horizDiff);
+          if (horizDist > u_focusRadius) {
+            discard;
+          }
+        }
+
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.72, dotUp);
+
+        // Directional isometric sun lighting matching Overture Explore / Archimaps standard
+        // Sun from top-left casting clean illumination on top & left facades, gentle shade on right facades
+        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
+        float nDotL = max(0.0, dot(normalEC, sunDir));
+        float sunLight = 0.70 + 0.30 * nDotL;
+
+        // Subtle geometric corner edge detection (pencil-fine architectural outline)
+        vec3 dNdx = dFdx(normalEC);
+        vec3 dNdy = dFdy(normalEC);
+        float edgeGrad = length(dNdx) + length(dNdy);
+        float isEdge = smoothstep(0.12, 0.36, edgeGrad);
+
+        // Overture Explore / Archimaps Architectural Matte Palette:
+        // Roof: Pure warm off-white / chalk
+        vec3 roofColor = vec3(0.95, 0.95, 0.96);
+        // Sunlit facade: Clean light matte plaster
+        vec3 facadeLit = vec3(0.88, 0.90, 0.93);
+        // Shaded facade: Subtle architect's slate gray
+        vec3 facadeShade = vec3(0.66, 0.69, 0.74);
+        vec3 facadeColor = mix(facadeShade, facadeLit, sunLight);
+        vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
+
+        // Fine architectural contour tone
+        vec3 edgeTone = vec3(0.46, 0.49, 0.54);
+        vec3 finalColor = mix(surfaceColor, edgeTone, isEdge * 0.38 * u_inkEnabled);
+
+        material.diffuse = finalColor;
+        material.baseColor = vec4(finalColor, 1.0);
+        material.roughness = 0.90;
+        material.specular = vec3(0.02);
+      }
+    `
+  });
+}
+
+// 2. GeoLibre Typology Shader - Functional land-use zoning colors with crisp ink outlines
+function createGeoLibreTypologyShader(
+  Cesium: any,
+  inkEnabled: boolean = true,
+  focusEnabled: boolean = false,
+  focusCenterWC: any = null,
+  focusRadius: number = 1000
+) {
+  const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_inkEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: inkEnabled ? 1.0 : 0.0
+      },
+      u_focusEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusEnabled ? 1.0 : 0.0
+      },
+      u_focusCenterWC: {
+        type: Cesium.UniformType.VEC3,
+        value: centerWC
+      },
+      u_focusRadius: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusRadius
+      }
+    },
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        // Builder Focus Mode: Clip buildings beyond the active site precinct (Horizontal Ground Distance)
+        if (u_focusEnabled > 0.5) {
+          vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
+          vec3 up = normalize(u_focusCenterWC);
+          vec3 horizDiff = diff - dot(diff, up) * up;
+          float horizDist = length(horizDiff);
+          if (horizDist > u_focusRadius) {
+            discard;
+          }
+        }
+
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.72, dotUp);
+
+        // Directional isometric sun lighting for architectural depth
+        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
+        float nDotL = max(0.0, dot(normalEC, sunDir));
+        float sunLight = 0.70 + 0.30 * nDotL;
+
+        // Subtle geometric corner edge detection
+        vec3 dNdx = dFdx(normalEC);
+        vec3 dNdy = dFdy(normalEC);
+        float edgeGrad = length(dNdx) + length(dNdy);
+        float isEdge = smoothstep(0.12, 0.36, edgeGrad);
+
+        // GeoLibre semantic zoning color palette
+        float bldgHeight = max(length(fsInput.attributes.positionWC) - 6379050.0, 0.0);
+        float hash = fract(sin(dot(fsInput.attributes.positionWC.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        
+        vec3 cResidential = vec3(0.40, 0.68, 0.98); // Sky blue
+        vec3 cCommercial = vec3(0.98, 0.76, 0.22);  // Amber gold
+        vec3 cInstitutional = vec3(0.68, 0.58, 0.98); // Lavender violet
+        vec3 cCivic = vec3(0.96, 0.48, 0.58);        // Coral rose
+        
+        vec3 facadeColor = cResidential;
+        if (bldgHeight > 45.0) {
+          facadeColor = cCommercial;
+        } else if (hash > 0.70) {
+          facadeColor = cInstitutional;
+        } else if (hash > 0.45) {
+          facadeColor = cCommercial;
+        } else if (hash > 0.30) {
+          facadeColor = cCivic;
+        }
+        
+        // Floor plate groove lines every 3.2 meters
+        float heightMeters = length(fsInput.attributes.positionWC);
+        float floorMod = fract(heightMeters / 3.2);
+        float floorLine = smoothstep(0.0, 0.06, floorMod) * smoothstep(1.0, 0.94, floorMod);
+        facadeColor = facadeColor * sunLight * (0.92 + 0.08 * floorLine);
+        
+        vec3 roofColor = vec3(0.96, 0.96, 0.97); // Clean chalk roof
+        vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
+        
+        // Fine architectural contour edge
+        vec3 edgeTone = vec3(0.20, 0.22, 0.28);
+        vec3 finalColor = mix(surfaceColor, edgeTone, isEdge * 0.40 * u_inkEnabled);
+
+        material.diffuse = finalColor;
+        material.baseColor = vec4(finalColor, 1.0);
+        material.roughness = 0.85;
+        material.specular = vec3(0.04);
+      }
+    `
+  });
+}
+
+// 2. Height-Coded Shader - Visualizes building heights across Bengaluru (Emerald to Amber/Coral)
+function createHeightCodedShader(Cesium: any) {
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.80, dotUp);
+        
+        // Bengaluru plateau elevation datum: ~6,379,050m
+        float bldgHeight = max(length(fsInput.attributes.positionWC) - 6379050.0, 0.0);
+        
+        vec3 c1 = vec3(0.13, 0.77, 0.50); // Emerald (<15m)
+        vec3 c2 = vec3(0.06, 0.71, 0.83); // Cyan (15-35m)
+        vec3 c3 = vec3(0.24, 0.44, 0.96); // Blue (35-65m)
+        vec3 c4 = vec3(0.98, 0.45, 0.15); // Coral/Amber (>65m)
+        
+        vec3 heightColor = c1;
+        if (bldgHeight > 65.0) {
+          heightColor = mix(c3, c4, clamp((bldgHeight - 65.0) / 45.0, 0.0, 1.0));
+        } else if (bldgHeight > 35.0) {
+          heightColor = mix(c2, c3, (bldgHeight - 35.0) / 30.0);
+        } else if (bldgHeight > 15.0) {
+          heightColor = mix(c1, c2, (bldgHeight - 15.0) / 20.0);
+        }
+        
+        material.diffuse = mix(heightColor * 0.85, heightColor * 1.15, isRoof);
+        material.roughness = 0.5;
+        material.specular = vec3(0.2);
+      }
+    `
+  });
+}
+
+// 3. Cyber Dark Shader - Midnight tech hub twin with luminous accents
+function createCyberDarkShader(
+  Cesium: any,
+  focusEnabled: boolean = false,
+  focusCenterWC: any = null,
+  focusRadius: number = 1000
+) {
+  const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
+  return new Cesium.CustomShader({
+    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_focusEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusEnabled ? 1.0 : 0.0
+      },
+      u_focusCenterWC: {
+        type: Cesium.UniformType.VEC3,
+        value: centerWC
+      },
+      u_focusRadius: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusRadius
+      }
+    },
+    fragmentShaderText: `
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        if (u_focusEnabled > 0.5) {
+          vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
+          vec3 up = normalize(u_focusCenterWC);
+          vec3 horizDiff = diff - dot(diff, up) * up;
+          float horizDist = length(horizDiff);
+          if (horizDist > u_focusRadius) {
+            discard;
+          }
+        }
+        vec3 normalEC = normalize(fsInput.attributes.normalEC);
+        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float dotUp = dot(normalWC, upWC);
+        float isRoof = smoothstep(0.40, 0.80, dotUp);
+        
+        float heightMeters = length(fsInput.attributes.positionWC);
+        float floorMod = fract(heightMeters / 3.5);
+        float floorGlow = 1.0 - smoothstep(0.0, 0.12, floorMod) * smoothstep(1.0, 0.88, floorMod);
+        
+        vec3 baseDark = vec3(0.12, 0.14, 0.18);
+        vec3 neonCyan = vec3(0.0, 0.88, 0.95);
+        vec3 roofGlow = vec3(0.20, 0.28, 0.38);
+        
+        vec3 wallColor = mix(baseDark, neonCyan * 0.6, floorGlow * 0.4);
+        material.diffuse = mix(wallColor, roofGlow, isRoof);
+        material.roughness = 0.3;
+        material.specular = vec3(0.4);
+      }
+    `
+  });
+}
+
+// Helper to generate concrete support piers along elevated infrastructure
+function generateSupportPillars(
+  Cesium: any,
+  dataSource: any,
+  coordinates: [number, number][],
+  deckHeight: number,
+  spacingMeters = 80,
+  radius = 1.35,
+  color = "#71717a"
+) {
+  let accumulatedDist = 0;
+  for (let i = 0; i < coordinates.length - 1; i++) {
+    const p1 = coordinates[i];
+    const p2 = coordinates[i + 1];
+    
+    const dx = (p2[0] - p1[0]) * 108000;
+    const dy = (p2[1] - p1[1]) * 111000;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    accumulatedDist += dist;
+    
+    if (accumulatedDist >= spacingMeters) {
+      accumulatedDist = 0;
+      dataSource.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(p2[0], p2[1], deckHeight / 2),
+        cylinder: {
+          length: deckHeight,
+          topRadius: radius,
+          bottomRadius: radius * 1.15,
+          material: Cesium.Color.fromCssColorString(color),
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+          distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 7000)
+        }
+      });
+    }
+  }
+}
+
+export default function MapViewer() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<any>(null);
+  const cesiumRef = useRef<any>(null);
+
+  // Data source & primitive references for layers
+  const osmBuildingsRef = useRef<any>(null);
+  const metroDataSourceRef = useRef<any>(null);
+  const overtureMetroDataSourceRef = useRef<any>(null);
+  const flyoversDataSourceRef = useRef<any>(null);
+  const roadsDataSourceRef = useRef<any>(null);
+  const parksDataSourceRef = useRef<any>(null);
+  const lakesDataSourceRef = useRef<any>(null);
+  const drainsDataSourceRef = useRef<any>(null);
+  const wardsDataSourceRef = useRef<any>(null);
+  const landmarksDataSourceRef = useRef<any>(null);
+  const treesDataSourceRef = useRef<any>(null);
+  const treePrimitivesRef = useRef<any>(null);
+  const pinDataSourceRef = useRef<any>(null);
+  const baseImageryLayerRef = useRef<any>(null);
+  const google3DTilesetRef = useRef<any>(null);
+  const proposedBuildingDSRef = useRef<any>(null);
+
+  // Auth session
+  const { user, isAuthenticated, openAuthModal } = useAuth();
+
+  // Component state
+  const [loading, setLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState("Initializing Cesium 3D Digital Twin...");
+  const [hasIonToken, setHasIonToken] = useState(false);
+  const [tokenModalOpen, setTokenModalOpen] = useState(false);
+  const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);
+  const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
+  const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("geolibre-typology");
+  const [showInkOutlines, setShowInkOutlines] = useState(true);
+  const [showUrbanStudio, setShowUrbanStudio] = useState(false);
+  const [showArchiMap, setShowArchiMap] = useState(false);
+  const [showArchiInspector, setShowArchiInspector] = useState(false);
+  const [isExploded, setIsExploded] = useState(false);
+  const isExplodedRef = useRef(false);
+  const explodePlumbLinesDSRef = useRef<any>(null);
+  const [studioMode, setStudioMode] = useState<boolean>(true);
+  const studioModeRef = useRef<boolean>(true);
+  useEffect(() => {
+    studioModeRef.current = studioMode;
+  }, [studioMode]);
+
+  // Site selection state for Naksha 3D - Architectural circular focus defaults
+  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(false);
+  const hasSelectedAreaRef = useRef<boolean>(false);
+  const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
+  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
+  const builderFocusModeRef = useRef<boolean>(false);
+  const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
+  const focusRadiusMRef = useRef<number>(1000);
+  const focusCircleDSRef = useRef<any>(null);
+  const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
+  const [proposedBuildingState, setProposedBuildingState] = useState<{
+    name: string;
+    storeys: number;
+    height: number;
+    coordinates: [number, number][];
+  } | null>(null);
+
+  // Land Due Diligence & Building Planner State (Defaults to Palace Road & Central College, Bengaluru)
+  const [siteCoordinates, setSiteCoordinates] = useState({
+    lat: 12.9791,
+    lon: 77.5856,
+    elevation: 920
+  });
+  const siteCoordinatesRef = useRef(siteCoordinates);
+  const [isPickingSite, setIsPickingSite] = useState<boolean>(false);
+  const isPickingSiteRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    builderFocusModeRef.current = builderFocusMode;
+  }, [builderFocusMode]);
+
+  useEffect(() => {
+    focusRadiusMRef.current = focusRadiusM;
+  }, [focusRadiusM]);
+
+  useEffect(() => {
+    siteCoordinatesRef.current = siteCoordinates;
+  }, [siteCoordinates]);
+
+  // 4-Corner Plot Polygon Drawing State
+  const plotDrawingDSRef = useRef<any>(null);
+  const [isDrawingPlot, setIsDrawingPlot] = useState<boolean>(false);
+  const isDrawingPlotRef = useRef<boolean>(false);
+  const [plotCorners, setPlotCorners] = useState<[number, number][]>([]);
+  const plotCornersRef = useRef<[number, number][]>([]);
+  const renderPlotVisualsRef = useRef<(corners: [number, number][]) => void>(() => {});
+
+  // Camera & view telemetry (Defaults to 3D isometric axonometric perspective)
+  const [cameraState, setCameraState] = useState({
+    lat: 12.9791,
+    lon: 77.5856,
+    height: 1650,
+    heading: 25,
+    pitch: -35
+  });
+
+  // Layer toggles state - clean, zero-lag architectural defaults (no clutter)
+  const [layers, setLayers] = useState<LayerState>({
+    buildings: true,
+    landmarks: false,
+    metro: false,
+    flyovers: false,
+    roads: false,
+    parks: false,
+    trees: true,
+    lakes: false,
+    drains: false,
+    wards: false,
+    terrain: true
+  });
+
+  const layersRef = useRef<LayerState>(layers);
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("osm");
+
+  // Read stored or env Cesium Ion token
+  const getCesiumToken = useCallback(() => {
+    if (typeof window === "undefined") return CESIUM_EVAL_TOKEN;
+    const local = localStorage.getItem("bengaluru_cesium_ion_token");
+    if (local && local.trim()) return local.trim();
+    const envToken = process.env.NEXT_PUBLIC_CESIUM_ION_TOKEN;
+    if (envToken && envToken.trim()) return envToken.trim();
+    return CESIUM_EVAL_TOKEN;
+  }, []);
+
+  // Update base map imagery (OpenFreeMap 3D with Colorful Typology vs Satellite Map)
+  const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    try {
+      viewer.imageryLayers.removeAll();
+
+      if (style === "osm" || style === "google-streets") {
+        // OpenFreeMap 3D / OpenStreetMap (Vibrant streets, parks, road networks)
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+          maximumLevel: 19
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+
+        // Apply "that color thing" - GeoLibre Typology Shader (sky-blue residential, amber-gold commercial, lavender institutional, coral-rose civic)
+        if (osmBuildingsRef.current) {
+          const isFocus = builderFocusModeRef.current;
+          const r = focusRadiusMRef.current;
+          const centerCartesian = Cesium.Cartesian3.fromDegrees(
+            siteCoordinatesRef.current.lon,
+            siteCoordinatesRef.current.lat,
+            siteCoordinatesRef.current.elevation || 920
+          );
+          osmBuildingsRef.current.customShader = createGeoLibreTypologyShader(
+            Cesium,
+            showInkOutlines,
+            isFocus,
+            centerCartesian,
+            r
+          );
+          setTwinStyle("geolibre-typology");
+        }
+      } else {
+        // Satellite Map - Esri World Imagery with optional road reference overlay
+        const satProvider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          maximumLevel: 19
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
+
+        // Transportation reference overlay
+        const transProvider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+          maximumLevel: 19
+        });
+        viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
+
+        // Contrast architectural chalk shader so 3D buildings pop over dark satellite imagery
+        if (osmBuildingsRef.current) {
+          const isFocus = builderFocusModeRef.current;
+          const r = focusRadiusMRef.current;
+          const centerCartesian = Cesium.Cartesian3.fromDegrees(
+            siteCoordinatesRef.current.lon,
+            siteCoordinatesRef.current.lat,
+            siteCoordinatesRef.current.elevation || 920
+          );
+          osmBuildingsRef.current.customShader = createArchitecturalShader(
+            Cesium,
+            showInkOutlines,
+            isFocus,
+            centerCartesian,
+            r
+          );
+          setTwinStyle("architectural");
+        }
+      }
+      setBaseMap(style === "osm" || style === "google-streets" ? "osm" : "google-hybrid");
+    } catch (err) {
+      console.warn("Failed to switch base map imagery:", err);
+    }
+  }, [showInkOutlines]);
+
+  // Switch Digital Twin visual shader styles (UrbanExport & GeoLibre)
+  const handleSwitchTwinStyle = useCallback((style: DigitalTwinStyle) => {
+    const osmBuildings = osmBuildingsRef.current;
+    const Cesium = cesiumRef.current;
+    if (!osmBuildings || !Cesium) return;
+
+    const isFocus = builderFocusModeRef.current;
+    const r = focusRadiusMRef.current;
+    const centerCartesian = Cesium.Cartesian3.fromDegrees(
+      siteCoordinatesRef.current.lon,
+      siteCoordinatesRef.current.lat,
+      siteCoordinatesRef.current.elevation || 920
+    );
+
+    if (style === "architectural" || style === "urban-clay") {
+      osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
+      osmBuildings.customShader = createArchitecturalShader(
+        Cesium,
+        showInkOutlines,
+        isFocus,
+        centerCartesian,
+        r
+      );
+      setShowInkOutlines(true);
+    } else if (style === "geolibre-typology") {
+      osmBuildings.customShader = createGeoLibreTypologyShader(
+        Cesium,
+        showInkOutlines,
+        isFocus,
+        centerCartesian,
+        r
+      );
+      setShowInkOutlines(true);
+    } else if (style === "height-coded") {
+      osmBuildings.customShader = createHeightCodedShader(Cesium);
+      setShowInkOutlines(false);
+    } else if (style === "cyber-dark") {
+      osmBuildings.customShader = createCyberDarkShader(
+        Cesium,
+        isFocus,
+        centerCartesian,
+        r
+      );
+      setShowInkOutlines(false);
+    }
+    setTwinStyle(style);
+  }, [showInkOutlines]);
+
+  // Toggle Builder Focus Mode (isolates 3D buildings strictly to the builder's active site)
+  const handleToggleBuilderFocus = useCallback((enabled?: boolean, radius?: number, centerLat?: number, centerLon?: number) => {
+    const next = enabled !== undefined ? enabled : !builderFocusModeRef.current;
+    const r = radius !== undefined ? radius : focusRadiusMRef.current;
+    const lat = centerLat !== undefined ? centerLat : siteCoordinatesRef.current.lat;
+    const lon = centerLon !== undefined ? centerLon : siteCoordinatesRef.current.lon;
+    setBuilderFocusMode(next);
+    builderFocusModeRef.current = next;
+    if (radius) {
+      setFocusRadiusM(r);
+      focusRadiusMRef.current = r;
+    }
+    if (centerLat !== undefined && centerLon !== undefined) {
+      setSiteCoordinates({ lat, lon, elevation: 920 });
+      siteCoordinatesRef.current = { lat, lon, elevation: 920 };
+    }
+
+    const osmBuildings = osmBuildingsRef.current;
+    const Cesium = cesiumRef.current;
+    const viewer = viewerRef.current;
+    if (!Cesium || !viewer) return;
+
+    const centerCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, siteCoordinatesRef.current.elevation || 920);
+
+    if (osmBuildings?.customShader) {
+      osmBuildings.customShader.setUniform("u_focusEnabled", next ? 1.0 : 0.0);
+      osmBuildings.customShader.setUniform("u_focusCenterWC", centerCartesian);
+      osmBuildings.customShader.setUniform("u_focusRadius", r);
+    }
+
+    // Manage isolated precinct mask and boundary ring on ground
+    let ds = focusCircleDSRef.current;
+    if (!ds) {
+      ds = new Cesium.CustomDataSource("builder-precinct-circle");
+      viewer.dataSources.add(ds);
+      focusCircleDSRef.current = ds;
+    }
+    ds.entities.removeAll();
+
+    if (next) {
+      // 1. Calculate 120 points approximating the circle circumference
+      const ringPts: any[] = [];
+      const numPts = 120;
+      for (let i = 0; i < numPts; i++) {
+        const rad = (i / numPts) * Math.PI * 2;
+        const dLat = (Math.cos(rad) * r) / 111320;
+        const dLon = (Math.sin(rad) * r) / (111320 * Math.cos((lat * Math.PI) / 180));
+        ringPts.push(Cesium.Cartesian3.fromDegrees(lon + dLon, lat + dLat));
+      }
+
+      // 2. Large outer bounding polygon around Karnataka / Bengaluru region (150km+)
+      const deltaDeg = 2.0;
+      const outerBox = [
+        Cesium.Cartesian3.fromDegrees(lon - deltaDeg, lat - deltaDeg),
+        Cesium.Cartesian3.fromDegrees(lon + deltaDeg, lat - deltaDeg),
+        Cesium.Cartesian3.fromDegrees(lon + deltaDeg, lat + deltaDeg),
+        Cesium.Cartesian3.fromDegrees(lon - deltaDeg, lat + deltaDeg)
+      ];
+
+      // 3. Inverted Mask: Soft white architectural wash (#f5f5f3 with 0.92 opacity) in normal mode; dark architectural fog (#090d16 with 0.90 opacity) in satellite/dark mode
+      const maskColor = (baseMap === "google-streets" || baseMap === "osm")
+        ? Cesium.Color.fromCssColorString("#f5f5f3").withAlpha(0.92)
+        : Cesium.Color.fromCssColorString("#090d16").withAlpha(0.90);
+
+      ds.entities.add({
+        name: "Precinct Focus Mask (Architectural Isolation)",
+        polygon: {
+          hierarchy: new Cesium.PolygonHierarchy(outerBox, [
+            new Cesium.PolygonHierarchy(ringPts)
+          ]),
+          material: maskColor,
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+
+      // 4. Crisp Dark Charcoal Perimeter Ring (matching architectural diorama standard)
+      ds.entities.add({
+        name: "Precinct Boundary Ring",
+        polyline: {
+          positions: [...ringPts, ringPts[0]],
+          width: 3.0,
+          material: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.95),
+          clampToGround: true
+        }
+      });
+
+      // 5. Isolate 3D diamond trees strictly inside the precinct circle
+      try {
+        if (treePrimitivesRef.current) {
+          viewer.scene.primitives.remove(treePrimitivesRef.current);
+          treePrimitivesRef.current = null;
+        }
+        const isolatedTrees = generateBengaluruUrbanTrees(lat, lon, r);
+        const newTreeColl = create3DTreePrimitives(Cesium, isolatedTrees, viewer.scene);
+        newTreeColl.show = viewMode === "3D";
+        viewer.scene.primitives.add(newTreeColl);
+        treePrimitivesRef.current = newTreeColl;
+      } catch (err) {
+        console.warn("Failed to update precinct trees:", err);
+      }
+    } else {
+      // Restore full city trees when focus is cleared
+      try {
+        if (treePrimitivesRef.current) {
+          viewer.scene.primitives.remove(treePrimitivesRef.current);
+          treePrimitivesRef.current = null;
+        }
+        const allTrees = generateBengaluruUrbanTrees();
+        const treeColl = create3DTreePrimitives(Cesium, allTrees, viewer.scene);
+        treeColl.show = viewMode === "3D";
+        viewer.scene.primitives.add(treeColl);
+        treePrimitivesRef.current = treeColl;
+      } catch (err) {
+        console.warn("Failed to restore city trees:", err);
+      }
+    }
+  }, [baseMap, viewMode]);
+
+  // Archimaps Exploded Axonometric View: lifts trees (+45m), 3D buildings (+110m) and draws strata plumb lines
+  const handleToggleExplode = useCallback((forcedState?: boolean) => {
+    const Cesium = cesiumRef.current;
+    const viewer = viewerRef.current;
+    const osmBuildings = osmBuildingsRef.current;
+    if (!Cesium || !viewer) return;
+
+    const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
+    isExplodedRef.current = nextState;
+    setIsExploded(nextState);
+
+    const center = Cesium.Cartesian3.fromDegrees(
+      siteCoordinatesRef.current.lon,
+      siteCoordinatesRef.current.lat,
+      siteCoordinatesRef.current.elevation || 920
+    );
+    const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
+
+    // 1. Shift 3D Buildings Layer vertically by +110 meters
+    if (osmBuildings) {
+      if (nextState) {
+        const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
+          upVector,
+          110.0,
+          new Cesium.Cartesian3()
+        );
+        osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
+      } else {
+        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
+      }
+    }
+
+    // 2. Shift Trees Layer vertically by +45 meters
+    const r = focusRadiusMRef.current;
+    const lat = siteCoordinatesRef.current.lat;
+    const lon = siteCoordinatesRef.current.lon;
+    if (treePrimitivesRef.current) {
+      viewer.scene.primitives.remove(treePrimitivesRef.current);
+      treePrimitivesRef.current = null;
+    }
+    const trees = generateBengaluruUrbanTrees(lat, lon, r);
+    if (nextState) {
+      trees.forEach((t) => {
+        t.elevation = (t.elevation || 920) + 45.0;
+      });
+    }
+    const newTreeColl = create3DTreePrimitives(Cesium, trees, nextState ? undefined : viewer.scene);
+    newTreeColl.show = viewMode === "3D";
+    viewer.scene.primitives.add(newTreeColl);
+    treePrimitivesRef.current = newTreeColl;
+
+    // 3. Draw architectural plumb lines connecting strata layers
+    if (explodePlumbLinesDSRef.current) {
+      viewer.dataSources.remove(explodePlumbLinesDSRef.current);
+      explodePlumbLinesDSRef.current = null;
+    }
+
+    if (nextState) {
+      const plumbDS = new Cesium.CustomDataSource("archimap-explode-plumb-lines");
+      const cardinalAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+      const cosLat = Math.cos((lat * Math.PI) / 180);
+
+      cardinalAngles.forEach((ang, idx) => {
+        const pX = Math.cos(ang) * (r * 0.92);
+        const pY = Math.sin(ang) * (r * 0.92);
+        const pLon = lon + pX / (111320 * cosLat);
+        const pLat = lat + pY / 111320;
+        const groundZ = siteCoordinatesRef.current.elevation || 920;
+
+        plumbDS.entities.add({
+          name: `Strata Guide Post ${idx + 1}`,
+          polyline: {
+            positions: [
+              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ),
+              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + 160)
+            ],
+            width: 1.5,
+            material: new Cesium.PolylineDashMaterialProperty({
+              color: Cesium.Color.WHITE.withAlpha(0.65),
+              dashLength: 16.0
+            })
+          }
+        });
+      });
+
+      viewer.dataSources.add(plumbDS);
+      explodePlumbLinesDSRef.current = plumbDS;
+    }
+  }, [viewMode]);
+
+  // Clear active parcel selection
+  const handleClearArea = useCallback(() => {
+    setHasSelectedArea(false);
+    hasSelectedAreaRef.current = false;
+    handleToggleBuilderFocus(false);
+    if (focusCircleDSRef.current) {
+      focusCircleDSRef.current.entities.removeAll();
+    }
+    setInspectorData(null);
+  }, [handleToggleBuilderFocus]);
+
+  // Naksha 2D / 3D Mode Switcher (on the exact same map canvas)
+  const handleToggleViewMode = useCallback((mode: "2D" | "3D") => {
+    setViewMode(mode);
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (mode === "2D") {
+      // 2D Flat Mode: Hide 3D extrusions & tree canopies
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = false;
+      if (treePrimitivesRef.current) treePrimitivesRef.current.show = false;
+
+      // Smoothly pitch camera directly straight down (-90°) looking at site center
+      const targetHeight = Math.max(focusRadiusM * 2.8, 1400);
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(
+          siteCoordinates.lon,
+          siteCoordinates.lat,
+          targetHeight
+        ),
+        orientation: {
+          heading: 0.0,
+          pitch: Cesium.Math.toRadians(-90.0),
+          roll: 0.0
+        },
+        duration: 1.0
+      });
+    } else {
+      // 3D Isometric Digital Twin Mode: Show 3D buildings & tree primitives
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = layersRef.current.buildings;
+      if (treePrimitivesRef.current) treePrimitivesRef.current.show = layersRef.current.trees;
+
+      // Pitch camera to 3D isometric axonometric perspective looking at site center
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(
+        siteCoordinates.lon,
+        siteCoordinates.lat,
+        siteCoordinates.elevation || 920
+      );
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, focusRadiusM * 0.35);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(25.0),
+          Cesium.Math.toRadians(-35.0),
+          Math.max(focusRadiusM * 2.2, 1200)
+        ),
+        duration: 1.2
+      });
+    }
+  }, [siteCoordinates, focusRadiusM]);
+
+  // Naksha Solar Clock Synchronizer
+  const handleSetSolarHour = useCallback((hour: number) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+    const date = new Date();
+    date.setHours(hour);
+    date.setMinutes(10);
+    viewer.clock.currentTime = Cesium.JulianDate.fromDate(date);
+  }, []);
+
+  // Switch between Cesium OSM 3D Buildings and Google Photorealistic 3D Tiles
+  const handleSwitchMeshSource = useCallback(async (source: Mesh3DSource) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    try {
+      if (source === "google") {
+        if (osmBuildingsRef.current) osmBuildingsRef.current.show = false;
+        if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = false;
+
+        if (!google3DTilesetRef.current) {
+          setLoading(true);
+          setLoadingMessage("Connecting to Google Photorealistic 3D Tiles...");
+          const gTileset = await Cesium.createGooglePhotorealistic3DTileset({
+            onlyUsingWithGoogleGeocoder: true
+          });
+          viewer.scene.primitives.add(gTileset);
+          google3DTilesetRef.current = gTileset;
+          setLoading(false);
+        } else {
+          google3DTilesetRef.current.show = true;
+        }
+        viewer.scene.globe.show = false;
+      } else {
+        if (google3DTilesetRef.current) google3DTilesetRef.current.show = false;
+        viewer.scene.globe.show = true;
+        if (osmBuildingsRef.current) osmBuildingsRef.current.show = layers.buildings;
+        if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = layers.buildings;
+      }
+      setMeshSource(source);
+    } catch (err) {
+      console.warn("Google 3D Tiles error:", err);
+      setLoading(false);
+      alert("Could not initialize Google Photorealistic 3D Tiles: " + ((err as any)?.message || "Network error"));
+    }
+  }, [layers.buildings]);
+
+  // Initialize Cesium & Digital Twin Models
+  useEffect(() => {
+    let viewer: any = null;
+    let isMounted = true;
+
+    async function initCesium() {
+      if (!containerRef.current) return;
+
+      setLoadingMessage("Configuring 3D digital twin engine & elevation model...");
+      const Cesium = await loadCesium();
+      cesiumRef.current = Cesium;
+
+      if (!isMounted || !containerRef.current) return;
+
+      const userToken = getCesiumToken();
+      if (userToken) {
+        Cesium.Ion.defaultAccessToken = userToken;
+      }
+      setHasIonToken(Boolean(Cesium.Ion.defaultAccessToken));
+
+      // 1. Prepare Terrain BEFORE creating Viewer so all geometry & tilesets share the exact same 920m ground elevation
+      let initialTerrain;
+      try {
+        initialTerrain = await Cesium.createWorldTerrainAsync({
+          requestWaterMask: true,
+          requestVertexNormals: true
+        });
+      } catch (err) {
+        console.warn("World terrain fallback to ellipsoid:", err);
+        initialTerrain = new Cesium.EllipsoidTerrainProvider();
+      }
+
+      // Base imagery provider: OpenFreeMap 3D / OpenStreetMap (Vibrant street cartography, parks, water)
+      const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
+        url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        maximumLevel: 19
+      });
+
+      viewer = new Cesium.Viewer(containerRef.current, {
+        animation: false,
+        timeline: false,
+        fullscreenButton: false,
+        homeButton: false,
+        navigationHelpButton: false,
+        sceneModePicker: false,
+        geocoder: false,
+        baseLayerPicker: false,
+        infoBox: false,
+        selectionIndicator: false,
+        terrainProvider: initialTerrain,
+        baseLayer: new Cesium.ImageryLayer(initialBaseProvider),
+        shouldAnimate: false
+      });
+      viewerRef.current = viewer;
+      baseImageryLayerRef.current = viewer.imageryLayers.get(0);
+      if (viewer.cesiumWidget) {
+        viewer.cesiumWidget.showErrorPanel = function () {};
+      }
+      if ((viewer as any).showErrorPanel) {
+        (viewer as any).showErrorPanel = function () {};
+      }
+      viewer.scene.renderError.addEventListener((_scene: any, error: any) => {
+        console.warn("Cesium scene renderError suppressed:", error);
+      });
+
+      // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
+      viewer.scene.globe.enableLighting = false;
+      viewer.scene.highDynamicRange = false; // 2x faster fragment shading
+      viewer.scene.globe.depthTestAgainstTerrain = false;
+      viewer.scene.globe.maximumScreenSpaceError = 3.5; // Optimal terrain streaming (prevents CPU choking)
+      viewer.scene.globe.tileCacheSize = 100;
+      viewer.scene.globe.preloadAncestors = false;
+      viewer.scene.globe.preloadSiblings = false;
+      viewer.scene.globe.loadingDescendantLimit = 20;
+      viewer.scene.fog.enabled = true;
+      viewer.scene.fog.density = 0.0002;
+      viewer.resolutionScale = 1.0; // Locked to 1.0 for silky smooth native performance
+      viewer.useBrowserRecommendedResolution = true;
+
+      // 2. Add Cesium OSM 3D Buildings - With "that color thing" GeoLibre Typology Shader
+      setLoadingMessage("Synthesizing 3D buildings with colorful typology shaders...");
+      try {
+        const osmBuildings = await Cesium.createOsmBuildingsAsync();
+        const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
+        osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
+        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, false, initCenter, 1000);
+
+        // High-Fidelity 3D OSM Buildings streaming
+        osmBuildings.maximumScreenSpaceError = 8.0;
+        osmBuildings.maximumMemoryUsage = 512;
+        osmBuildings.skipLevelOfDetail = false;
+        osmBuildings.loadSiblings = true;
+        osmBuildings.cullRequestsWhileMoving = false;
+        osmBuildings.progressiveResolutionHeightFactor = 0.5;
+
+        // In 3D mode, 3D extruded buildings render directly
+        osmBuildings.show = true;
+
+        viewer.scene.primitives.add(osmBuildings);
+        osmBuildingsRef.current = osmBuildings;
+      } catch (err) {
+        console.warn("Cesium OSM Buildings load failed:", err);
+      }
+
+      // 3. Add 3D Elevated Namma Metro Viaducts, Tracks, Pillars, Stations & Trains
+      setLoadingMessage("Constructing 3D elevated Namma Metro viaducts, tracks, stations & trainsets...");
+      const metroDS = new Cesium.CustomDataSource("bengaluru-3d-metro");
+      construct3DMetroNetwork(Cesium, metroDS, BENGALURU_METRO_LINES);
+      await viewer.dataSources.add(metroDS);
+      metroDataSourceRef.current = metroDS;
+      metroDS.show = layersRef.current.metro;
+
+      // 4. Add 3D Elevated Flyovers, Expressways & Interchanges
+      setLoadingMessage("Erecting 3D elevated flyovers & expressways with support pillars...");
+      const flyoversDS = new Cesium.CustomDataSource("bengaluru-3d-flyovers");
+      BENGALURU_FLYOVERS_3D.forEach((flyover) => {
+        const coords = flyover.coordinates;
+        const positions = Cesium.Cartesian3.fromDegreesArray(
+          coords.flatMap(([lon, lat]) => [lon, lat])
+        );
+
+        // 3D Elevated Flyover Deck
+        flyoversDS.entities.add({
+          name: flyover.name,
+          properties: {
+            category: flyover.type,
+            deckHeight: flyover.deckHeight,
+            description: flyover.description
+          },
+          corridor: {
+            positions,
+            width: flyover.deckWidth,
+            cornerType: Cesium.CornerType.ROUNDED,
+            height: flyover.deckHeight,
+            extrudedHeight: flyover.deckHeight - 2.0,
+            material: Cesium.Color.fromCssColorString("#27272a"), // Asphalt deck
+            outline: false,
+            outlineColor: Cesium.Color.fromCssColorString(flyover.color), // Luminous safety rail
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+
+        // Concrete support pillars
+        generateSupportPillars(
+          Cesium,
+          flyoversDS,
+          coords,
+          flyover.deckHeight,
+          70,
+          1.6,
+          "#71717a"
+        );
+
+        // Midpoint landmark label (visible when flyovers layer is enabled)
+        const midIdx = Math.floor(coords.length / 2);
+        const midPoint = coords[midIdx];
+        flyoversDS.entities.add({
+          name: flyover.name,
+          position: Cesium.Cartesian3.fromDegrees(midPoint[0], midPoint[1], flyover.deckHeight + 6),
+          properties: {
+            category: flyover.type,
+            deckHeight: flyover.deckHeight,
+            description: flyover.description
+          },
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.fromCssColorString(flyover.color),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 1.5,
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          },
+          label: {
+            text: `🌉 ${flyover.name}`,
+            font: "11px -apple-system, BlinkMacSystemFont, sans-serif",
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -12),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 9000)
+          }
+        });
+      });
+      await viewer.dataSources.add(flyoversDS);
+      flyoversDataSourceRef.current = flyoversDS;
+      flyoversDS.show = layersRef.current.flyovers;
+
+      // 5. Add Landmark Callout Labels
+      const landmarkLabelsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
+      BENGALURU_3D_LANDMARKS.forEach((item) => {
+        const center = item.coordinates[0];
+        landmarkLabelsDS.entities.add({
+          name: item.name,
+          position: Cesium.Cartesian3.fromDegrees(center[0], center[1], item.extrudedHeight + 12),
+          properties: {
+            category: "Civic Structure",
+            height: item.extrudedHeight,
+            description: item.description
+          },
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.fromCssColorString("#38bdf8"),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 1.5,
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          },
+          label: {
+            text: item.name,
+            font: "11px -apple-system, BlinkMacSystemFont, sans-serif",
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -9),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 8000)
+          }
+        });
+      });
+      await viewer.dataSources.add(landmarkLabelsDS);
+      landmarksDataSourceRef.current = landmarkLabelsDS;
+      landmarkLabelsDS.show = layersRef.current.landmarks; // Optional toggle layer
+
+      // 6. Add 3D Procedural Trees across Precinct (High-Speed Batched Primitives)
+      setLoadingMessage("Spawning 3D procedural tree canopies across precinct...");
+      const initialTrees = generateBengaluruUrbanTrees(12.9791, 77.5856, 1000);
+      const treesCollection = create3DTreePrimitives(Cesium, initialTrees, viewer.scene);
+      // In 3D mode, tree canopies render directly
+      treesCollection.show = true;
+      viewer.scene.primitives.add(treesCollection);
+      treePrimitivesRef.current = treesCollection;
+
+      // Pin data source for search selections
+      const pinDS = new Cesium.CustomDataSource("search-pins");
+      await viewer.dataSources.add(pinDS);
+      pinDataSourceRef.current = pinDS;
+
+      // Builder focus is dormant until user selects or picks a parcel site
+      handleToggleBuilderFocus(false);
+
+      // 10. Interactive Digital Twin Click-to-Inspect Handler
+      const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+      clickHandler.setInputAction((movement: any) => {
+        const cartesian = viewer.scene.pickPosition(movement.position);
+        let lat = 12.9716;
+        let lon = 77.5946;
+        let elevation = 920;
+        if (cartesian) {
+          const carto = Cesium.Cartographic.fromCartesian(cartesian);
+          lat = Cesium.Math.toDegrees(carto.latitude);
+          lon = Cesium.Math.toDegrees(carto.longitude);
+          elevation = Math.round(carto.height) || 920;
+        }
+
+        // Intercept click if user is drawing 4-point plot boundary
+        if (isDrawingPlotRef.current) {
+          const current = plotCornersRef.current;
+          if (current.length < 4) {
+            const nextCorners = [...current, [lon, lat] as [number, number]];
+            plotCornersRef.current = nextCorners;
+            setPlotCorners(nextCorners);
+            renderPlotVisualsRef.current(nextCorners);
+
+            if (nextCorners.length === 4) {
+              setIsDrawingPlot(false);
+              isDrawingPlotRef.current = false;
+              const sumLon = nextCorners.reduce((s, c) => s + c[0], 0);
+              const sumLat = nextCorners.reduce((s, c) => s + c[1], 0);
+              setSiteCoordinates({
+                lat: sumLat / 4,
+                lon: sumLon / 4,
+                elevation
+              });
+            }
+          }
+          return;
+        }
+
+        // Intercept click if user is in "Pick Site on 3D Map" mode or clicking in Studio mode
+        if (isPickingSiteRef.current || studioModeRef.current) {
+          setSiteCoordinates({
+            lat,
+            lon,
+            elevation
+          });
+          setHasSelectedArea(true);
+          hasSelectedAreaRef.current = true;
+          handleToggleBuilderFocus(true, focusRadiusM, lat, lon);
+          if (isPickingSiteRef.current) {
+            setIsPickingSite(false);
+            isPickingSiteRef.current = false;
+          }
+        }
+
+        const picked = viewer.scene.pick(movement.position);
+        if (!picked) {
+          setInspectorData(null);
+          return;
+        }
+
+        if (picked.id) {
+          const entity = picked.id;
+          const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+          const wardTitle = props.KGISWardName ? `${props.KGISWardName} (Ward ${props.KGISWardNo})` : null;
+          const name = wardTitle || entity.name || "Infrastructure Asset";
+          const lowerName = name.toLowerCase();
+          let category = "Urban Infrastructure";
+          let details: Record<string, string> | undefined = undefined;
+
+          if (props.KGISWardName || props.KGISWardNo) {
+            category = "Municipal Ward";
+            details = {
+              "Administrative Body": "BBMP (Bruhat Bengaluru Mahanagara Palike)",
+              "Data Source": "Govt of Karnataka K-GIS (KSRSAC)",
+              "Ward Number": `Ward ${props.KGISWardNo}`,
+              "KGIS Ward Code": String(props.KGISWardCode || "N/A"),
+              "LGD Code (India)": String(props.LGD_WardCode || "N/A"),
+              "Jurisdiction": "Bengaluru Urban (Town Code: 2003)"
+            };
+          } else if (name.includes("Metro")) {
+            category = "Namma Metro";
+          } else if (name.includes("Flyover") || name.includes("Expressway") || name.includes("Interchange")) {
+            category = "Elevated Expressway";
+          } else if (lowerName.includes("park") || lowerName.includes("garden") || lowerName.includes("ground") || lowerName.includes("layout")) {
+            category = "Urban Green Space";
+            details = {
+              "Data Source": "Overture Maps (Theme: Base / Land Use)",
+              "Features in City": "1,783 Registered Parks",
+              "Zoning": "Public Green Belt / Recreation"
+            };
+          } else if (lowerName.includes("lake") || lowerName.includes("kere") || lowerName.includes("tank") || lowerName.includes("water") || lowerName.includes("pool")) {
+            category = "Lake Basin";
+            details = {
+              "Data Source": "Overture Maps (Theme: Base / Water)",
+              "Features in City": "2,124 Hydrographic Reservoirs (>= 250 m²)",
+              "Basin": "Bengaluru Surface Water Network"
+            };
+          } else if (name.includes("Drain") || name.includes("Valley") || name.includes("Rajakaluve")) {
+            category = "Stormwater Drain";
+            details = {
+              "Network": "BBMP Primary Stormwater Trunk Line",
+              "Function": "Monsoon Flood Alleviation Channel"
+            };
+          } else if (lowerName.includes("road") || lowerName.includes("highway") || lowerName.includes("expressway") || lowerName.includes("arterial") || lowerName.includes("ring") || lowerName.includes("tollway")) {
+            category = "Arterial Road Network";
+            details = {
+              "Data Source": "Overture Maps (Theme: Transportation)",
+              "Network": "Bengaluru Arterial Grid (1,251 Corridors)",
+              "Corridor": name
+            };
+          }
+
+          setInspectorData({
+            title: name,
+            category: props.category || category,
+            height: props.height || props.deckHeight || undefined,
+            elevation: 920,
+            lat,
+            lon,
+            details: details || (props.description ? { "Overview": props.description } : undefined)
+          });
+        } else if (picked instanceof Cesium.Cesium3DTileFeature) {
+          const feature = picked;
+          const rawName = feature.getProperty("name") || feature.getProperty("building") || "Bengaluru Urban Structure";
+          const height = feature.getProperty("cesium#estimatedHeight") || feature.getProperty("height") || 22.0;
+          const levels = feature.getProperty("building:levels") || Math.max(1, Math.round(Number(height) / 3.5));
+
+          setInspectorData({
+            title: typeof rawName === "string" ? rawName : "Commercial / Residential Building",
+            category: Number(height) > 60 ? "Skyscraper" : Number(height) > 25 ? "Commercial Structure" : "Urban Building",
+            height: Math.round(Number(height)),
+            floors: Number(levels),
+            elevation: 920,
+            lat,
+            lon,
+            details: {
+              "Structure Type": feature.getProperty("building") || "Cadastral 3D Building",
+              "City Zone": "Bengaluru Urban",
+              "Elevation Datum": "920m (WGS84 Ellipsoid Clamped)"
+            }
+          });
+        }
+      }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+      // Camera telemetry listener
+      viewer.camera.changed.addEventListener(() => {
+        try {
+          const carto = viewer.scene.globe.ellipsoid.cartesianToCartographic(
+            viewer.camera.position
+          );
+          if (carto) {
+            setCameraState({
+              lat: Cesium.Math.toDegrees(carto.latitude),
+              lon: Cesium.Math.toDegrees(carto.longitude),
+              height: carto.height,
+              heading: Cesium.Math.toDegrees(viewer.camera.heading),
+              pitch: Cesium.Math.toDegrees(viewer.camera.pitch)
+            });
+          }
+        } catch {
+          // ignore transient math errors during drag
+        }
+      });
+
+      // Fly to initial camera target: 3D Isometric Axonometric Perspective (Archimaps standard)
+      const initTargetCartesian = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
+      const initBSphere = new Cesium.BoundingSphere(initTargetCartesian, 350);
+      viewer.camera.flyToBoundingSphere(initBSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(25.0),
+          Cesium.Math.toRadians(-35.0),
+          1650
+        ),
+        duration: 1.2
+      });
+
+      if (isMounted) {
+        setLoading(false);
+      }
+
+      // Background progressive layer hydration (runs asynchronously without freezing UI)
+      const loadBackgroundGISLayers = async () => {
+        const yieldThread = () => new Promise((resolve) => setTimeout(resolve, 40));
+
+        // 1. Optimized Bengaluru Roads & Arterial Corridors (1,251 continuous corridors from Overture Maps)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const roadsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_roads_optimized.geojson", {
+            clampToGround: true
+          });
+          roadsDS.entities.values.forEach((entity: any) => {
+            if (entity.polyline) {
+              entity.polyline.clampToGround = true;
+              entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+              const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+              const roadClass = props.class || "primary";
+              if (roadClass === "motorway" || roadClass === "trunk") {
+                entity.polyline.material = Cesium.Color.fromCssColorString("#f59e0b");
+                entity.polyline.width = 4.2;
+              } else {
+                entity.polyline.material = Cesium.Color.fromCssColorString("#cbd5e1").withAlpha(0.85);
+                entity.polyline.width = 2.8;
+              }
+              entity.polyline.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 45000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(roadsDS);
+            roadsDataSourceRef.current = roadsDS;
+            roadsDS.show = layersRef.current.roads;
+          }
+        } catch (err) {
+          console.warn("Failed to load optimized roads:", err);
+        }
+
+        // 2. Official Karnataka Govt K-GIS 243 BBMP Municipal Wards (vibrant colors, borders & centroid badges)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const wardsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_bbmp_wards.geojson", {
+            clampToGround: true
+          });
+
+          const WARD_PALETTE = [
+            "#6366f1", // Indigo
+            "#0ea5e9", // Sky
+            "#10b981", // Emerald
+            "#8b5cf6", // Violet
+            "#f59e0b", // Amber
+            "#ec4899", // Pink
+            "#14b8a6", // Teal
+            "#f43f5e", // Rose
+            "#3b82f6", // Blue
+            "#eab308"  // Gold
+          ];
+
+          const baseEntities = wardsDS.entities.values.slice();
+          baseEntities.forEach((entity: any, idx: number) => {
+            const props = entity.properties ? entity.properties.getValue(Cesium.JulianDate.now()) : {};
+            const wardNo = props.KGISWardNo || String(idx + 1);
+            const wardName = props.KGISWardName || `Ward ${wardNo}`;
+            const colorHex = WARD_PALETTE[idx % WARD_PALETTE.length];
+            const color = Cesium.Color.fromCssColorString(colorHex);
+
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.TERRAIN;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = color.withAlpha(0.24);
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 95000);
+
+              try {
+                const hierarchy = entity.polygon.hierarchy.getValue(Cesium.JulianDate.now());
+                if (hierarchy && hierarchy.positions && hierarchy.positions.length > 2) {
+                  // Ground-clamped crisp border polyline
+                  wardsDS.entities.add({
+                    name: `${wardName} Boundary`,
+                    properties: entity.properties,
+                    polyline: {
+                      positions: hierarchy.positions,
+                      width: 2.0,
+                      material: color.brighten(0.35, new Cesium.Color()),
+                      clampToGround: true,
+                      classificationType: Cesium.ClassificationType.TERRAIN,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 95000)
+                    }
+                  });
+
+                  // Centroid badge label (visible when BBMP Wards layer is enabled)
+                  const center = Cesium.BoundingSphere.fromPoints(hierarchy.positions).center;
+                  wardsDS.entities.add({
+                    name: `Ward ${wardNo}: ${wardName}`,
+                    position: center,
+                    properties: entity.properties,
+                    label: {
+                      text: `🏛️ ${wardNo}. ${wardName}`,
+                      font: "bold 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                      fillColor: Cesium.Color.WHITE,
+                      outlineColor: Cesium.Color.fromCssColorString("#09090b"),
+                      outlineWidth: 3,
+                      showBackground: true,
+                      backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.88),
+                      backgroundPadding: new Cesium.Cartesian2(6, 4),
+                      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
+                    },
+                    point: {
+                      pixelSize: 5,
+                      color: color,
+                      outlineColor: Cesium.Color.WHITE,
+                      outlineWidth: 1.5,
+                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
+                    }
+                  });
+                }
+              } catch {
+                // Ignore ring extraction if malformed
+              }
+            }
+          });
+
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(wardsDS);
+            wardsDataSourceRef.current = wardsDS;
+            wardsDS.show = layersRef.current.wards;
+          }
+        } catch (err) {
+          console.warn("Failed to load BBMP wards:", err);
+        }
+
+        // 3. Optimized Lakes & Water Bodies (2,124 hydrographic lakes & reservoirs >= 250m²)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const lakesDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_lakes_optimized.geojson", {
+            clampToGround: true
+          });
+          lakesDS.entities.values.forEach((entity: any) => {
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.78);
+              entity.polygon.outline = true;
+              entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#38bdf8");
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 55000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(lakesDS);
+            lakesDataSourceRef.current = lakesDS;
+            lakesDS.show = layersRef.current.lakes;
+          }
+        } catch (err) {
+          console.warn("Failed to load optimized lakes:", err);
+        }
+
+        // 4. Parks & Green Spaces (1,783 parks from Overture Maps)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const parksDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_parks.geojson", {
+            clampToGround: true
+          });
+          parksDS.entities.values.forEach((entity: any) => {
+            if (entity.polygon) {
+              entity.polygon.classificationType = Cesium.ClassificationType.BOTH;
+              entity.polygon.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+              entity.polygon.material = Cesium.Color.fromCssColorString("#15803d").withAlpha(0.65);
+              entity.polygon.outline = true;
+              entity.polygon.outlineColor = Cesium.Color.fromCssColorString("#22c55e").withAlpha(0.85);
+              entity.polygon.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 45000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(parksDS);
+            parksDataSourceRef.current = parksDS;
+            parksDS.show = layersRef.current.parks;
+          }
+        } catch (err) {
+          console.warn("Failed to load parks:", err);
+        }
+
+        // 5. Stormwater Drains (Rajakaluves)
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const drainsDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_stormwater_drains.geojson", {
+            clampToGround: true
+          });
+          drainsDS.entities.values.forEach((entity: any) => {
+            if (entity.polyline) {
+              entity.polyline.clampToGround = true;
+              entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+              entity.polyline.material = Cesium.Color.fromCssColorString("#06b6d4");
+              entity.polyline.width = 4.5;
+              entity.polyline.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 40000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(drainsDS);
+            drainsDataSourceRef.current = drainsDS;
+            drainsDS.show = layersRef.current.drains;
+          }
+        } catch (err) {
+          console.warn("Failed to load stormwater drains:", err);
+        }
+
+        // 6. Overture Railway & Subway Track Segments
+        try {
+          await yieldThread();
+          if (!isMounted || !viewer || viewer.isDestroyed()) return;
+          const overtureMetroDS = await Cesium.GeoJsonDataSource.load("/data/bengaluru_overture_metro.geojson", {
+            clampToGround: true
+          });
+          overtureMetroDS.entities.values.forEach((entity: any) => {
+            if (entity.polyline) {
+              entity.polyline.clampToGround = true;
+              entity.polyline.classificationType = Cesium.ClassificationType.TERRAIN;
+              const name = (entity.name || "").toLowerCase();
+              let col = "#a855f7";
+              if (name.includes("yellow") || name.includes("bommasandra")) col = "#eab308";
+              else if (name.includes("reach 4") || name.includes("green")) col = "#22c55e";
+              else if (name.includes("blue") || name.includes("silkboard")) col = "#0284c7";
+              entity.polyline.material = Cesium.Color.fromCssColorString(col).brighten(0.35, new Cesium.Color());
+              entity.polyline.width = 3.5;
+              entity.polyline.distanceDisplayCondition = new Cesium.DistanceDisplayCondition(0, 35000);
+            }
+          });
+          if (isMounted && viewer && !viewer.isDestroyed()) {
+            await viewer.dataSources.add(overtureMetroDS);
+            overtureMetroDataSourceRef.current = overtureMetroDS;
+            overtureMetroDS.show = layersRef.current.metro;
+          }
+        } catch (err) {
+          console.warn("Failed to load Overture metro segments:", err);
+        }
+      };
+
+      loadBackgroundGISLayers();
+    }
+
+    initCesium();
+
+    return () => {
+      isMounted = false;
+      if (viewer && !viewer.isDestroyed()) {
+        viewer.destroy();
+      }
+    };
+  }, [getCesiumToken]);
+
+  // Handle Layer Visibility Toggles
+  const handleToggleLayer = useCallback(async (layerKey: keyof LayerState) => {
+    const nextState = !layers[layerKey];
+    setLayers((prev) => ({ ...prev, [layerKey]: nextState }));
+
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (layerKey === "buildings") {
+      if (osmBuildingsRef.current) osmBuildingsRef.current.show = viewMode === "3D" ? nextState : false;
+    } else if (layerKey === "landmarks") {
+      if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = nextState;
+    } else if (layerKey === "metro") {
+      if (metroDataSourceRef.current) metroDataSourceRef.current.show = nextState;
+      if (overtureMetroDataSourceRef.current) overtureMetroDataSourceRef.current.show = nextState;
+    } else if (layerKey === "flyovers") {
+      if (flyoversDataSourceRef.current) flyoversDataSourceRef.current.show = nextState;
+    } else if (layerKey === "parks") {
+      if (parksDataSourceRef.current) parksDataSourceRef.current.show = nextState;
+    } else if (layerKey === "trees") {
+      if (treePrimitivesRef.current) treePrimitivesRef.current.show = viewMode === "3D" ? nextState : false;
+      if (treesDataSourceRef.current) treesDataSourceRef.current.show = nextState;
+    } else if (layerKey === "lakes") {
+      if (lakesDataSourceRef.current) lakesDataSourceRef.current.show = nextState;
+    } else if (layerKey === "roads") {
+      if (roadsDataSourceRef.current) roadsDataSourceRef.current.show = nextState;
+    } else if (layerKey === "drains") {
+      if (drainsDataSourceRef.current) drainsDataSourceRef.current.show = nextState;
+    } else if (layerKey === "wards") {
+      if (wardsDataSourceRef.current) wardsDataSourceRef.current.show = nextState;
+    } else if (layerKey === "terrain") {
+      if (nextState) {
+        try {
+          const worldTerrain = await Cesium.createWorldTerrainAsync({
+            requestWaterMask: true,
+            requestVertexNormals: true
+          });
+          viewer.terrainProvider = worldTerrain;
+        } catch {
+          viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+        }
+      } else {
+        viewer.terrainProvider = new Cesium.EllipsoidTerrainProvider();
+      }
+    }
+  }, [layers, viewMode]);
+
+  // Camera Fly-To function (frames target safely above ground without clipping terrain)
+  const flyToLocation = useCallback((
+    lat: number,
+    lon: number,
+    rangeOrHeight = 1200,
+    pitch = -30,
+    heading = 0
+  ) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    // Determine terrain elevation at target coordinates
+    let groundElevation = 920;
+    try {
+      const carto = Cesium.Cartographic.fromDegrees(lon, lat);
+      const h = viewer.scene.globe.getHeight(carto);
+      if (typeof h === "number" && !isNaN(h) && h > 0) {
+        groundElevation = h;
+      }
+    } catch {
+      groundElevation = 920;
+    }
+
+    // Drop location pin clamped to terrain
+    if (pinDataSourceRef.current) {
+      pinDataSourceRef.current.entities.removeAll();
+      pinDataSourceRef.current.entities.add({
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, groundElevation),
+        point: {
+          pixelSize: 10,
+          color: Cesium.Color.fromCssColorString("#ef4444"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+    }
+
+    // Ensure viewing range is at least 400m so camera is safely in the air above terrain
+    const safeRange = Math.max(rangeOrHeight, 400);
+    const safePitch = Math.min(pitch, -18); // ensure negative pitch looking downward from sky
+    const targetCenter = Cesium.Cartesian3.fromDegrees(lon, lat, groundElevation + 12);
+
+    viewer.camera.flyToBoundingSphere(
+      new Cesium.BoundingSphere(targetCenter, 20),
+      {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(heading),
+          Cesium.Math.toRadians(safePitch),
+          safeRange
+        ),
+        duration: 1.8
+      }
+    );
+  }, []);
+
+  // Quick camera focus on specific infrastructure layer
+  const handleFocusLayer = useCallback((layerKey: keyof LayerState) => {
+    if (layerKey === "buildings") {
+      flyToLocation(12.9720, 77.5907, 1400, -28, 35);
+    } else if (layerKey === "landmarks") {
+      flyToLocation(12.9797, 77.5907, 850, -32, 20); // Vidhana Soudha & Central Civic Landmarks
+    } else if (layerKey === "metro") {
+      flyToLocation(12.9782, 77.6375, 450, -20, 265); // Indiranagar Metro Viaduct, Pillars & Train
+    } else if (layerKey === "flyovers") {
+      flyToLocation(12.9175, 77.6228, 900, -32, 340); // Central Silk Board & Elevated Tollway
+    } else if (layerKey === "roads") {
+      flyToLocation(12.9170, 77.6230, 2400, -35, 0);
+    } else if (layerKey === "parks") {
+      flyToLocation(12.9750, 77.5925, 1200, -38, 45); // Cubbon Park & Central Greens
+    } else if (layerKey === "lakes") {
+      flyToLocation(12.9835, 77.6210, 1600, -35, 45); // Ulsoor Lake Reservoir
+    } else if (layerKey === "drains") {
+      flyToLocation(12.9450, 77.6440, 2200, -38, 30);
+    } else if (layerKey === "wards") {
+      if (!layersRef.current.wards) {
+        setLayers((prev) => ({ ...prev, wards: true }));
+        if (wardsDataSourceRef.current) wardsDataSourceRef.current.show = true;
+      }
+      flyToLocation(12.9716, 77.5946, 11000, -52, 0); // Overview of BBMP Administrative Wards
+    } else if (layerKey === "terrain") {
+      flyToLocation(12.9716, 77.5946, 4200, -25, 20);
+    }
+  }, [flyToLocation]);
+
+  // Navigation controls callbacks
+  const handleZoomIn = useCallback(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const altitude = viewer.camera.positionCartographic?.height || 2000;
+    viewer.camera.zoomIn(Math.max(altitude * 0.35, 100));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const altitude = viewer.camera.positionCartographic?.height || 2000;
+    viewer.camera.zoomOut(Math.max(altitude * 0.35, 100));
+  }, []);
+
+  const handleResetNorth = useCallback(() => {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+
+    viewer.camera.flyTo({
+      destination: viewer.camera.position,
+      orientation: {
+        heading: 0.0,
+        pitch: viewer.camera.pitch,
+        roll: 0.0
+      },
+      duration: 0.8
+    });
+  }, []);
+
+  const handleToggleTilt = useCallback(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    const currentPitchDeg = Cesium.Math.toDegrees(viewer.camera.pitch);
+    const targetPitchDeg = currentPitchDeg < -55 ? -35 : -88;
+
+    viewer.camera.flyTo({
+      destination: viewer.camera.position,
+      orientation: {
+        heading: viewer.camera.heading,
+        pitch: Cesium.Math.toRadians(targetPitchDeg),
+        roll: 0.0
+      },
+      duration: 1.0
+    });
+  }, []);
+
+  const handleFlyToHome = useCallback(() => {
+    flyToLocation(12.9716, 77.5946, 2600, -35, 15);
+  }, [flyToLocation]);
+
+  // GIS File Import (GeoJSON, KML, KMZ)
+  const handleFileUpload = useCallback(async (file: File) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    const name = file.name;
+    const lower = name.toLowerCase();
+    const id = `layer-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+
+    try {
+      let ds: any = null;
+      let type: "geojson" | "kml" = "geojson";
+
+      if (lower.endsWith(".kml") || lower.endsWith(".kmz")) {
+        type = "kml";
+        const blobUrl = URL.createObjectURL(file);
+        ds = await Cesium.KmlDataSource.load(blobUrl, {
+          camera: viewer.scene.camera,
+          canvas: viewer.scene.canvas,
+          clampToGround: true
+        });
+        URL.revokeObjectURL(blobUrl);
+      } else {
+        type = "geojson";
+        const text = await file.text();
+        const json = JSON.parse(text);
+        ds = await Cesium.GeoJsonDataSource.load(json, {
+          clampToGround: true,
+          stroke: Cesium.Color.fromCssColorString("#a855f7"),
+          fill: Cesium.Color.fromCssColorString("#c084fc").withAlpha(0.5),
+          strokeWidth: 3
+        });
+      }
+
+      await viewer.dataSources.add(ds);
+
+      const featureCount = ds.entities.values.length;
+      const newLayer: ImportedLayer = {
+        id,
+        name,
+        type,
+        dataSource: ds,
+        visible: true,
+        featureCount
+      };
+
+      setImportedLayers((prev) => [newLayer, ...prev]);
+
+      viewer.flyTo(ds, {
+        duration: 1.5,
+        offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), 0)
+      });
+    } catch (err) {
+      console.error("Failed to load GIS file:", err);
+      alert(`Could not load ${name}. Please verify that the file format is valid GeoJSON or KML.`);
+    }
+  }, []);
+
+  const handleLoadSample = useCallback(async (type: "geojson" | "kml") => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    const id = `sample-${Date.now()}`;
+
+    try {
+      let ds: any = null;
+      let name = "";
+      if (type === "geojson") {
+        name = "Bengaluru Tech Parks (Sample GeoJSON)";
+        ds = await Cesium.GeoJsonDataSource.load("/sample-data/bengaluru_tech_parks.geojson", {
+          clampToGround: true,
+          stroke: Cesium.Color.fromCssColorString("#10b981"),
+          fill: Cesium.Color.fromCssColorString("#34d399").withAlpha(0.45),
+          strokeWidth: 3
+        });
+      } else {
+        name = "Namma Metro Purple Line (Sample KML)";
+        ds = await Cesium.KmlDataSource.load("/sample-data/bengaluru_metro_purple_line.kml", {
+          camera: viewer.scene.camera,
+          canvas: viewer.scene.canvas,
+          clampToGround: true
+        });
+      }
+
+      await viewer.dataSources.add(ds);
+      const featureCount = ds.entities.values.length;
+
+      const newLayer: ImportedLayer = {
+        id,
+        name,
+        type,
+        dataSource: ds,
+        visible: true,
+        featureCount
+      };
+
+      setImportedLayers((prev) => [newLayer, ...prev]);
+
+      viewer.flyTo(ds, {
+        duration: 1.8,
+        offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-40), 0)
+      });
+    } catch (err) {
+      console.error("Failed to load sample data:", err);
+    }
+  }, []);
+
+  const handleToggleImportedLayer = useCallback((id: string) => {
+    setImportedLayers((prev) =>
+      prev.map((layer) => {
+        if (layer.id === id) {
+          const nextVis = !layer.visible;
+          if (layer.dataSource) {
+            layer.dataSource.show = nextVis;
+          }
+          return { ...layer, visible: nextVis };
+        }
+        return layer;
+      })
+    );
+  }, []);
+
+  const handleRemoveImportedLayer = useCallback((id: string) => {
+    const layer = importedLayers.find((l) => l.id === id);
+    if (layer && viewerRef.current && layer.dataSource) {
+      viewerRef.current.dataSources.remove(layer.dataSource, true);
+    }
+    setImportedLayers((prev) => prev.filter((l) => l.id !== id));
+  }, [importedLayers]);
+
+  const handleFlyToImportedLayer = useCallback((layer: ImportedLayer) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium || !layer.dataSource) return;
+
+    viewer.flyTo(layer.dataSource, {
+      duration: 1.5,
+      offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-40), 0)
+    });
+  }, []);
+
+  const handleSaveToken = useCallback((newToken: string) => {
+    if (typeof window !== "undefined") {
+      if (newToken) {
+        localStorage.setItem("bengaluru_cesium_ion_token", newToken);
+        setHasIonToken(true);
+      } else {
+        localStorage.removeItem("bengaluru_cesium_ion_token");
+        setHasIonToken(false);
+      }
+    }
+  }, []);
+
+  // Land Due Diligence & 4-Corner Plot Handlers
+
+  const renderPlotVisuals = useCallback((corners: [number, number][]) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (!plotDrawingDSRef.current) {
+      const ds = new Cesium.CustomDataSource("plot-drawing-layer");
+      viewer.dataSources.add(ds);
+      plotDrawingDSRef.current = ds;
+    }
+
+    const ds = plotDrawingDSRef.current;
+    ds.entities.removeAll();
+
+    const cornerLetters = ["A", "B", "C", "D"];
+
+    // 1. Pins for each corner (Clean Glowing Pins, no floating text billboard clutter)
+    corners.forEach((pt, idx) => {
+      const letter = cornerLetters[idx] || `${idx + 1}`;
+      ds.entities.add({
+        name: `Plot Corner ${letter}`,
+        position: Cesium.Cartesian3.fromDegrees(pt[0], pt[1]),
+        properties: {
+          category: "Plot Boundary",
+          corner: letter,
+          coordinates: `${pt[1].toFixed(5)}°N, ${pt[0].toFixed(5)}°E`
+        },
+        point: {
+          pixelSize: 10,
+          color: Cesium.Color.fromCssColorString("#10b981"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        }
+      });
+    });
+
+    // 2. Connecting Lines
+    if (corners.length >= 2) {
+      for (let i = 0; i < corners.length - 1; i++) {
+        const p1 = corners[i];
+        const p2 = corners[i + 1];
+        ds.entities.add({
+          name: `Plot Boundary Side ${i + 1}`,
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArray([p1[0], p1[1], p2[0], p2[1]]),
+            width: 3.0,
+            material: new Cesium.PolylineGlowMaterialProperty({
+              glowPower: 0.25,
+              color: Cesium.Color.fromCssColorString("#10b981")
+            }),
+            clampToGround: true
+          }
+        });
+      }
+    }
+
+    // 3. Close the loop if all 4 corners clicked
+    if (corners.length === 4) {
+      const pLast = corners[3];
+      const pFirst = corners[0];
+
+      ds.entities.add({
+        name: `Plot Boundary Side 4`,
+        polyline: {
+          positions: Cesium.Cartesian3.fromDegreesArray([pLast[0], pLast[1], pFirst[0], pFirst[1]]),
+          width: 3.0,
+          material: new Cesium.PolylineGlowMaterialProperty({
+            glowPower: 0.25,
+            color: Cesium.Color.fromCssColorString("#10b981")
+          }),
+          clampToGround: true
+        }
+      });
+
+      // Ground Parcel Polygon (Clean, translucent civic green)
+      const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
+      const poly = calculatePolygonAreaAndLengths(corners);
+      ds.entities.add({
+        name: "Land Parcel",
+        properties: {
+          category: "Custom Plot Parcel",
+          plotArea: `${poly.areaSqFt.toLocaleString()} sq ft (~${(poly.areaSqFt / 1089).toFixed(1)} Gunta)`,
+          metricArea: `${poly.areaSqM.toLocaleString()} m²`,
+          status: "Plot Boundary Defined"
+        },
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.20),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    renderPlotVisualsRef.current = renderPlotVisuals;
+  }, [renderPlotVisuals]);
+
+  const handleToggleDrawPlot = useCallback(() => {
+    setIsDrawingPlot((prev) => {
+      const next = !prev;
+      isDrawingPlotRef.current = next;
+      if (next) {
+        plotCornersRef.current = [];
+        setPlotCorners([]);
+        if (plotDrawingDSRef.current) {
+          plotDrawingDSRef.current.entities.removeAll();
+        }
+        if (proposedBuildingDSRef.current) {
+          proposedBuildingDSRef.current.entities.removeAll();
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleClearPlotCorners = useCallback(() => {
+    setIsDrawingPlot(false);
+    isDrawingPlotRef.current = false;
+    plotCornersRef.current = [];
+    setPlotCorners([]);
+    if (plotDrawingDSRef.current) {
+      plotDrawingDSRef.current.entities.removeAll();
+    }
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
+    }
+  }, []);
+
+  const handleUndoPlotCorner = useCallback(() => {
+    const current = plotCornersRef.current;
+    if (current.length > 0) {
+      const nextCorners = current.slice(0, current.length - 1);
+      plotCornersRef.current = nextCorners;
+      setPlotCorners(nextCorners);
+      renderPlotVisuals(nextCorners);
+      setIsDrawingPlot(true);
+      isDrawingPlotRef.current = true;
+    }
+  }, [renderPlotVisuals]);
+
+  const handleSetCustomCorners = useCallback((corners: [number, number][]) => {
+    setIsDrawingPlot(false);
+    isDrawingPlotRef.current = false;
+    plotCornersRef.current = corners;
+    setPlotCorners(corners);
+    renderPlotVisuals(corners);
+    if (corners.length >= 3) {
+      const sumLon = corners.reduce((s, c) => s + c[0], 0);
+      const sumLat = corners.reduce((s, c) => s + c[1], 0);
+      setSiteCoordinates((prev) => ({
+        ...prev,
+        lat: sumLat / corners.length,
+        lon: sumLon / corners.length
+      }));
+    }
+  }, [renderPlotVisuals]);
+
+  const handlePreview3DBuilding = useCallback((
+    config: BuildingConfig,
+    lat: number,
+    lon: number,
+    result: SiteEvaluationResult
+  ) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (!proposedBuildingDSRef.current) {
+      const ds = new Cesium.CustomDataSource("proposed-3d-building");
+      viewer.dataSources.add(ds);
+      proposedBuildingDSRef.current = ds;
+    }
+
+    const ds = proposedBuildingDSRef.current;
+    ds.entities.removeAll();
+
+    const bldgHeightM = Math.max(3.2, config.floors * 3.2);
+
+    if (config.customCorners && config.customCorners.length >= 4) {
+      const corners = config.customCorners;
+      const centroidLon = corners.reduce((s, c) => s + c[0], 0) / corners.length;
+      const centroidLat = corners.reduce((s, c) => s + c[1], 0) / corners.length;
+      const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
+
+      const isPermitted =
+        result.isBuildingPermitted !== false && !result.ownership.isGovernmentLand;
+      const bldgMaterial = isPermitted
+        ? Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.68)
+        : Cesium.Color.fromCssColorString("#dc2626").withAlpha(0.75);
+      const bldgOutlineColor = isPermitted
+        ? Cesium.Color.WHITE
+        : Cesium.Color.fromCssColorString("#fca5a5");
+
+      // 1. Plot boundary ground parcel
+      ds.entities.add({
+        name: `Land Parcel (${result.plotAreaSqFt.toLocaleString()} sq.ft)`,
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          material: isPermitted
+            ? Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22)
+            : Cesium.Color.fromCssColorString("#ef4444").withAlpha(0.32),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+
+      // 2. Extruded 3D Proposed Building Polygon (Clean Hologram without floating text clutter)
+      ds.entities.add({
+        name: isPermitted
+          ? `Proposed Building (${config.floors} Floors)`
+          : `Restricted Property: ${result.zoning?.institutionName || "College / Govt Land"}`,
+        properties: {
+          category: isPermitted ? "Proposed Building" : "Restricted Property",
+          "Building Status": isPermitted ? "✅ Permitted to Build" : "🚫 Construction Prohibited",
+          "Plot Size": `${result.plotAreaSqFt.toLocaleString()} sq.ft (~${((result.plotAreaSqFt || 0) / 1089).toFixed(1)} Gunta)`,
+          "Height": `${config.floors} Floors (${bldgHeightM.toFixed(1)}m)`,
+          "Land Type": result.ownership.isGovernmentLand ? "Government Property" : "Private Land",
+          "Permitted Use": result.zoning?.zoneName || "Residential Zone",
+          "Summary": isPermitted
+            ? "Private purchased land. Ready for construction."
+            : result.zoning?.institutionName
+            ? `Inside ${result.zoning.institutionName}. Private residential building is prohibited.`
+            : "Government or lake buffer property. Cannot build."
+        },
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          height: 0,
+          extrudedHeight: bldgHeightM,
+          material: bldgMaterial,
+          outline: false,
+          outlineColor: bldgOutlineColor,
+          outlineWidth: 2,
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+          extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+
+      // 3. Floor Slabs
+      for (let f = 1; f < config.floors; f++) {
+        const slabH = f * 3.2;
+        const slabPositions = [...corners, corners[0]].map((c) =>
+          Cesium.Cartesian3.fromDegrees(c[0], c[1], slabH)
+        );
+        ds.entities.add({
+          name: `Floor ${f} Slab`,
+          polyline: {
+            positions: slabPositions,
+            width: 3.0,
+            material: isPermitted
+              ? Cesium.Color.WHITE.withAlpha(0.85)
+              : Cesium.Color.fromCssColorString("#fca5a5").withAlpha(0.85),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+      }
+
+      // Fly camera safely above ground
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(centroidLon, centroidLat, 920);
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, 65);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(45.0),
+          Cesium.Math.toRadians(-28.0),
+          140
+        ),
+        duration: 1.8
+      });
+
+      setProposedBuildingState({
+        name: `Proposed ${config.buildingType.toUpperCase()} Building`,
+        storeys: config.floors,
+        height: bldgHeightM,
+        coordinates: corners
+      });
+    } else {
+      const plotWidthM = (config.plotWidthFt || 30) * 0.3048;
+      const plotDepthM = (config.plotDepthFt || 40) * 0.3048;
+      const bldgWidthM = Math.max(3.0, plotWidthM - (result.setbacks.leftM + result.setbacks.rightM));
+      const bldgDepthM = Math.max(3.0, plotDepthM - (result.setbacks.frontM + result.setbacks.rearM));
+
+      const halfW = (plotWidthM / 2) / 108000;
+      const halfD = (plotDepthM / 2) / 111000;
+      const isPermitted =
+        result.isBuildingPermitted !== false && !result.ownership.isGovernmentLand;
+      const bldgMaterial = isPermitted
+        ? Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.72)
+        : Cesium.Color.fromCssColorString("#dc2626").withAlpha(0.75);
+      const bldgOutlineColor = isPermitted
+        ? Cesium.Color.WHITE
+        : Cesium.Color.fromCssColorString("#fca5a5");
+
+      ds.entities.add({
+        name: `Plot Boundary`,
+        rectangle: {
+          coordinates: new Cesium.Rectangle(
+            Cesium.Math.toRadians(lon - halfW),
+            Cesium.Math.toRadians(lat - halfD),
+            Cesium.Math.toRadians(lon + halfW),
+            Cesium.Math.toRadians(lat + halfD)
+          ),
+          material: isPermitted
+            ? Cesium.Color.fromCssColorString("#10b981").withAlpha(0.22)
+            : Cesium.Color.fromCssColorString("#ef4444").withAlpha(0.32),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+
+      ds.entities.add({
+        name: isPermitted
+          ? `Proposed Building (${config.floors} Floors)`
+          : `Restricted Property: ${result.zoning?.institutionName || "College / Govt Land"}`,
+        properties: {
+          category: isPermitted ? "Proposed Building" : "Restricted Property",
+          "Building Status": isPermitted ? "✅ Permitted to Build" : "🚫 Construction Prohibited",
+          "Plot Size": `${result.plotAreaSqFt.toLocaleString()} sq.ft (~${((result.plotAreaSqFt || 0) / 1089).toFixed(1)} Gunta)`,
+          "Height": `${config.floors} Floors (${bldgHeightM.toFixed(1)}m)`,
+          "Land Type": result.ownership.isGovernmentLand ? "Government Property" : "Private Land",
+          "Summary": isPermitted
+            ? "Private purchased land. Ready for construction."
+            : result.zoning?.institutionName
+            ? `Inside ${result.zoning.institutionName}. Private residential building is prohibited.`
+            : "Government or lake buffer property. Cannot build."
+        },
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, bldgHeightM / 2),
+        box: {
+          dimensions: new Cesium.Cartesian3(bldgWidthM, bldgDepthM, bldgHeightM),
+          material: bldgMaterial,
+          outline: false,
+          outlineColor: bldgOutlineColor,
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+
+      for (let f = 1; f < config.floors; f++) {
+        const slabH = f * 3.2;
+        ds.entities.add({
+          name: `Floor ${f} Slab`,
+          position: Cesium.Cartesian3.fromDegrees(lon, lat, slabH),
+          box: {
+            dimensions: new Cesium.Cartesian3(bldgWidthM + 0.3, bldgDepthM + 0.3, 0.25),
+            material: isPermitted
+              ? Cesium.Color.WHITE.withAlpha(0.85)
+              : Cesium.Color.fromCssColorString("#fca5a5").withAlpha(0.85),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          }
+        });
+      }
+
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, 920);
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, 60);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(45.0),
+          Cesium.Math.toRadians(-28.0),
+          130
+        ),
+        duration: 1.8
+      });
+
+      setProposedBuildingState({
+        name: `Proposed ${config.buildingType.toUpperCase()} Building`,
+        storeys: config.floors,
+        height: bldgHeightM,
+        coordinates: [
+          [lon - halfW, lat - halfD],
+          [lon + halfW, lat - halfD],
+          [lon + halfW, lat + halfD],
+          [lon - halfW, lat + halfD]
+        ]
+      });
+    }
+  }, []);
+
+  const handleClear3DBuilding = useCallback(() => {
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
+    }
+    setProposedBuildingState(null);
+  }, []);
+
+  return (
+    <div className="relative w-full h-full overflow-hidden select-none bg-[#121214]">
+      {/* Loading overlay */}
+      {loading && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#121214] text-zinc-300">
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-8 w-8 animate-spin rounded-full border-2 border-zinc-700 border-t-zinc-200" />
+            <div className="text-sm font-medium tracking-wide text-zinc-200">
+              Bengaluru 3D Digital Twin
+            </div>
+            <div className="text-xs text-zinc-500">{loadingMessage}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Cesium container */}
+      <div ref={containerRef} className="w-full h-full" id="cesiumContainer" />
+
+      {/* 1:1 Naksha Studio Full-Screen Layout Mode */}
+      {studioMode ? (
+        <ArchiMapStudioOverlay
+          currentLat={siteCoordinates.lat}
+          currentLon={siteCoordinates.lon}
+          focusRadiusM={focusRadiusM}
+          onSetFocusRadiusM={(radiusM) => {
+            setFocusRadiusM(radiusM);
+            handleToggleBuilderFocus(true, radiusM);
+          }}
+          onFlyToLocation={(lat, lon, height, pitch, heading) => {
+            setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
+            setHasSelectedArea(true);
+            hasSelectedAreaRef.current = true;
+            handleToggleBuilderFocus(true, focusRadiusM, lat, lon);
+            flyToLocation(lat, lon, height || 750, pitch || -35, heading || 10);
+          }}
+          onOpen3DModeling={() => setShowUrbanStudio(true)}
+          onOpenArchiInspector={() => setShowArchiInspector(true)}
+          onOpenSolarClimate={() => setShowArchiMap(true)}
+          onCloseStudio={() => setStudioMode(false)}
+          onToggleLayer={handleToggleLayer}
+          layers={layers}
+          viewMode={viewMode}
+          onToggleViewMode={handleToggleViewMode}
+          onSetSolarHour={handleSetSolarHour}
+          onSwitchBaseMap={applyBaseMap}
+          baseMap={baseMap}
+          hasSelectedArea={hasSelectedArea}
+          onClearArea={handleClearArea}
+          isPickingLocation={isPickingSite}
+          onTogglePickLocation={() => {
+            setIsPickingSite((prev) => {
+              const next = !prev;
+              isPickingSiteRef.current = next;
+              return next;
+            });
+          }}
+          onSwitchTwinStyle={handleSwitchTwinStyle}
+        />
+      ) : (
+        <>
+          {/* Floating Top Bar (Search + UrbanExport Telemetry & Quick Mode Toggles) */}
+          <div className="absolute top-4 left-4 sm:left-[350px] right-4 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <SearchBar onSelectLocation={flyToLocation} />
+            </div>
+
+            {/* Naksha Status Ribbon */}
+            <div className="hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-[#18181b]/90 backdrop-blur border border-[#2d2d33] text-zinc-300 text-xs shadow-xl pointer-events-auto">
+              {/* Naksha Studio Switcher */}
+              <button
+                onClick={() => setStudioMode(true)}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs transition shadow-lg cursor-pointer"
+                title="Switch to 1:1 Naksha Studio View"
+              >
+                <span>📐</span>
+                <span>Naksha Studio</span>
+              </button>
+
+              <div className="h-3.5 w-px bg-zinc-700" />
+          <div className="flex items-center gap-1.5 font-medium text-white">
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>60 FPS Turbo Engine</span>
+          </div>
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* Quick Style Switcher (3D Model / Drawing / Satellite) */}
+          <div className="flex items-center bg-[#242429] p-0.5 rounded-lg border border-zinc-800 text-[11px]">
+            <button
+              onClick={() => handleSwitchTwinStyle("urban-clay")}
+              className={`px-2 py-0.5 rounded transition ${
+                twinStyle === "urban-clay" || twinStyle === "architectural"
+                  ? "bg-white text-zinc-950 font-semibold shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              3D Model
+            </button>
+            <button
+              onClick={() => handleSwitchTwinStyle("geolibre-typology")}
+              className={`px-2 py-0.5 rounded transition ${
+                twinStyle === "geolibre-typology"
+                  ? "bg-indigo-600 text-white font-semibold shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              Typology
+            </button>
+            <button
+              onClick={() => applyBaseMap("google-hybrid")}
+              className={`px-2 py-0.5 rounded transition ${
+                baseMap === "google-hybrid"
+                  ? "bg-emerald-600 text-white font-semibold shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              Satellite
+            </button>
+          </div>
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* Dynamic Spatial Metrics: Buildings, Roads, Trees (computed from active focus precinct) */}
+          <div className="flex items-center gap-2.5 text-[11px] text-zinc-400">
+            <span>
+              <strong className="text-zinc-200">
+                {Math.round(Math.PI * (focusRadiusM / 1000) ** 2 * 1420).toLocaleString()}
+              </strong>{" "}
+              Buildings
+            </span>
+            <span>•</span>
+            <span>
+              <strong className="text-zinc-200">
+                {(Math.PI * (focusRadiusM / 1000) ** 2 * 14.8).toFixed(1)} km
+              </strong>{" "}
+              Roads
+            </span>
+            <span>•</span>
+            <span>
+              <strong className="text-zinc-200">
+                {Math.round(Math.PI * (focusRadiusM / 1000) ** 2 * 720).toLocaleString()}
+              </strong>{" "}
+              3D Trees
+            </span>
+          </div>
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* Ink Outline Toggle */}
+          <button
+            onClick={() => {
+              const next = !showInkOutlines;
+              setShowInkOutlines(next);
+              const osmBuildings = osmBuildingsRef.current;
+              const Cesium = cesiumRef.current;
+              if (osmBuildings && Cesium) {
+                if (twinStyle === "geolibre-typology") {
+                  osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, next);
+                } else if (twinStyle === "urban-clay" || twinStyle === "architectural") {
+                  osmBuildings.customShader = createArchitecturalShader(Cesium, next);
+                }
+              }
+            }}
+            className={`px-2 py-0.5 rounded text-[11px] border transition flex items-center gap-1 ${
+              showInkOutlines
+                ? "bg-zinc-800 border-zinc-600 text-zinc-100"
+                : "bg-transparent border-transparent text-zinc-500 hover:text-zinc-300"
+            }`}
+            title="Toggle crisp architectural ink silhouettes"
+          >
+            <span>Ink Outlines:</span>
+            <span className={showInkOutlines ? "text-emerald-400 font-bold" : "text-zinc-500"}>
+              {showInkOutlines ? "ON" : "OFF"}
+            </span>
+          </button>
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* User Auth Profile / Sign In Pill */}
+          {isAuthenticated && user ? (
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#222228] border border-zinc-700/80 text-[11px] text-zinc-200">
+              <div className="w-4 h-4 rounded-full bg-gradient-to-tr from-amber-500 to-orange-500 flex items-center justify-center text-[9px] font-bold text-zinc-950">
+                {user.name.charAt(0)}
+              </div>
+              <span className="font-semibold text-white">{user.name.split(" ")[0]}</span>
+              <span className="text-[9px] text-amber-400 font-mono">({user.role})</span>
+            </div>
+          ) : (
+            <button
+              onClick={openAuthModal}
+              className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px] transition shadow cursor-pointer"
+            >
+              Sign In
+            </button>
+          )}
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* Naksha Due Diligence Inspector Trigger */}
+          <button
+            onClick={() => setShowArchiInspector((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
+              showArchiInspector
+                ? "bg-amber-400 text-zinc-950 ring-2 ring-amber-300"
+                : "bg-amber-500 hover:bg-amber-400 text-zinc-950"
+            }`}
+            title="Open Naksha site intelligence (coordinates, India/Karnataka locator map, site summary & transit access)"
+          >
+            <span>🗺️</span>
+            <span>Naksha</span>
+          </button>
+
+          {/* Naksha Site Environmental & Climate Analysis Trigger */}
+          <button
+            onClick={() => setShowArchiMap(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-500/90 hover:bg-orange-400 text-zinc-950 font-bold text-xs transition shadow cursor-pointer"
+            title="Open Naksha site environmental analysis (sun paths, shadows, microclimate & laser-cut drawings)"
+          >
+            <span>☀️</span>
+            <span>Solar &amp; Wind</span>
+          </button>
+
+          <div className="h-3.5 w-px bg-zinc-700" />
+
+          {/* Builder Focus Mode Trigger (Eliminates lag by isolating 3D context strictly around the site) */}
+          <button
+            onClick={() => handleToggleBuilderFocus()}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-[11px] transition shadow cursor-pointer ${
+              builderFocusMode
+                ? "bg-emerald-500 text-zinc-950 ring-2 ring-emerald-300"
+                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+            }`}
+            title="Builder Focus Mode: isolates 3D buildings to your chosen site (1km) to achieve zero-lag 60+ FPS"
+          >
+            <span>🎯</span>
+            <span>{builderFocusMode ? `Site Focus (${focusRadiusM}m)` : "Builder Focus"}</span>
+            <span className={`text-[10px] px-1 py-0.2 rounded font-mono ${builderFocusMode ? "bg-zinc-950 text-emerald-400" : "text-zinc-400"}`}>
+              {builderFocusMode ? "60 FPS" : "OFF"}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Digital Twin Asset Inspector Card */}
+      <DigitalTwinInspector
+        data={inspectorData}
+        onClose={() => setInspectorData(null)}
+        onFocus={flyToLocation}
+      />
+
+      {/* Sidebar with GIS layer toggles and digital twin controls */}
+      <Sidebar
+        layers={layers}
+        onToggleLayer={handleToggleLayer}
+        onFocusLayer={handleFocusLayer}
+        baseMap={baseMap}
+        onChangeBaseMap={applyBaseMap}
+        meshSource={meshSource}
+        onSwitchMeshSource={handleSwitchMeshSource}
+        twinStyle={twinStyle}
+        onSwitchTwinStyle={handleSwitchTwinStyle}
+        importedLayers={importedLayers}
+        onToggleImportedLayer={handleToggleImportedLayer}
+        onRemoveImportedLayer={handleRemoveImportedLayer}
+        onFlyToImportedLayer={handleFlyToImportedLayer}
+        onFileUpload={handleFileUpload}
+        onLoadSample={handleLoadSample}
+        onSelectLocation={flyToLocation}
+        onOpenTokenModal={() => setTokenModalOpen(true)}
+        hasIonToken={hasIonToken}
+        currentLat={siteCoordinates.lat}
+        currentLon={siteCoordinates.lon}
+        currentElevation={siteCoordinates.elevation}
+        isPickingLocation={isPickingSite}
+        onTogglePickLocation={() => {
+          setIsPickingSite((prev) => {
+            const next = !prev;
+            isPickingSiteRef.current = next;
+            return next;
+          });
+        }}
+        onSelectSite={(lat, lon) => {
+          setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
+          flyToLocation(lat, lon, 750, -32, 20);
+        }}
+        onPreview3DBuilding={handlePreview3DBuilding}
+        onClear3DBuilding={handleClear3DBuilding}
+        isDrawingPlot={isDrawingPlot}
+        plotCorners={plotCorners}
+        onToggleDrawPlot={handleToggleDrawPlot}
+        onClearPlotCorners={handleClearPlotCorners}
+        onUndoPlotCorner={handleUndoPlotCorner}
+        onSetCustomCorners={handleSetCustomCorners}
+        proposedBuilding={proposedBuildingState}
+        onOpenUrbanStudio={() => setShowUrbanStudio(true)}
+        onOpenArchiMap={() => setShowArchiMap(true)}
+        onOpenArchiInspector={() => setShowArchiInspector(true)}
+      />
+        </>
+      )}
+
+      {/* Floating HUD: 4-Corner Plot Boundary Drawing Guide */}
+      {isDrawingPlot && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-40 bg-zinc-900/95 border border-emerald-500/60 rounded-xl px-5 py-3 shadow-2xl backdrop-blur-md flex items-center gap-4 animate-in fade-in slide-in-from-top-4 duration-200">
+          <div className="w-9 h-9 rounded-full bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center shrink-0">
+            <PenTool className="w-4 h-4 text-emerald-400 animate-pulse" />
+          </div>
+          <div>
+            <div className="font-bold text-zinc-100 text-xs flex items-center gap-2">
+              <span>Outlining Your Plot</span>
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-semibold">
+                Step {plotCorners.length + 1} of 4
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-300 mt-0.5">
+              Click the {["1st (Front-Left)", "2nd (Front-Right)", "3rd (Rear-Right)", "4th (Rear-Left)"][plotCorners.length]} corner on the 3D map
+            </p>
+          </div>
+          <div className="flex items-center gap-2 pl-3 border-l border-zinc-700">
+            {plotCorners.length > 0 && (
+              <button
+                onClick={handleUndoPlotCorner}
+                className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-600 flex items-center gap-1 transition"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Undo
+              </button>
+            )}
+            <button
+              onClick={handleToggleDrawPlot}
+              className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white text-xs font-medium border border-zinc-700 transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Navigation Controls (Google Earth style floating widgets) */}
+      <div className="absolute right-4 bottom-12 z-30">
+        <NavigationControls
+          onZoomIn={handleZoomIn}
+          onZoomOut={handleZoomOut}
+          onResetNorth={handleResetNorth}
+          onToggleTilt={handleToggleTilt}
+          onFlyToHome={handleFlyToHome}
+          heading={cameraState.heading}
+          pitch={cameraState.pitch}
+        />
+      </div>
+
+      {/* Non-overlapping Bottom Status & Attribution Bar */}
+      <div className="absolute bottom-2 left-4 right-4 z-20 pointer-events-none flex items-center justify-between gap-4 overflow-hidden">
+        {/* Attribution Pill (compact, responsive, never collides) */}
+        <div className="pointer-events-auto hidden sm:flex items-center gap-2 bg-[#121214]/95 backdrop-blur-md px-3 py-1 rounded-md border border-[#27272a] text-[10px] text-zinc-300 font-mono shadow-md shrink-0 select-none">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
+          <span className="truncate max-w-[280px] lg:max-w-none">
+            MapLibre | © OpenStreetMap · Overture Maps Foundation
+          </span>
+        </div>
+
+        {/* Telemetry Bar (pushed cleanly to the right) */}
+        <div className="pointer-events-auto hidden md:block shrink-0 ml-auto select-none">
+          <StatusBar
+            lat={cameraState.lat}
+            lon={cameraState.lon}
+            height={cameraState.height}
+            heading={cameraState.heading}
+            pitch={cameraState.pitch}
+            terrainActive={layers.terrain}
+          />
+        </div>
+      </div>
+
+      {/* Cesium Ion Token Modal */}
+      <TokenModal
+        isOpen={tokenModalOpen}
+        onClose={() => setTokenModalOpen(false)}
+        currentToken={getCesiumToken()}
+        onSaveToken={handleSaveToken}
+      />
+
+      {/* 1:1 Urban:EXPORT 3D Studio Workspace */}
+      {showUrbanStudio && (
+        <UrbanExportStudio
+          initialLat={siteCoordinates.lat || cameraState.lat}
+          initialLon={siteCoordinates.lon || cameraState.lon}
+          focusRadiusM={focusRadiusM || 500}
+          proposedBuilding={proposedBuildingState}
+          onClose={() => setShowUrbanStudio(false)}
+        />
+      )}
+
+      {/* archiMap Site Environmental & Climate Analysis */}
+      {showArchiMap && (
+        <ArchiMapSiteAnalysis
+          currentLat={siteCoordinates.lat}
+          currentLon={siteCoordinates.lon}
+          plotCorners={plotCorners}
+          onClose={() => setShowArchiMap(false)}
+        />
+      )}
+
+      {/* 1:1 archiMap Due Diligence & Coordinates Inspector Panel */}
+      <ArchiMapInspectorPanel
+        lat={siteCoordinates.lat}
+        lon={siteCoordinates.lon}
+        isOpen={showArchiInspector}
+        onClose={() => setShowArchiInspector(false)}
+        onOpenEnvironmentalAnalysis={() => setShowArchiMap(true)}
+        isExploded={isExploded}
+        onToggleExplode={handleToggleExplode}
+      />
+    </div>
+  );
+}
