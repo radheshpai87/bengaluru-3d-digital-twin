@@ -42,8 +42,8 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     lat: 12.9791,
     lon: 77.5856,
     height: 1450,
-    heading: 25,
-    pitch: 50
+    heading: 55,
+    pitch: 60
   });
 
   // Site coordinates (Palace Road / Central College, Bengaluru)
@@ -312,18 +312,41 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
       container: mapContainerRef.current,
       style: "https://tiles.openfreemap.org/styles/liberty",
       center: [77.5856, 12.9791], // Bengaluru Palace Road / Central College
-      zoom: 15.6,
-      pitch: 50,
-      bearing: 25
+      zoom: 16.0,
+      pitch: 60,
+      bearing: 55,
+      maxPitch: 85
     });
     mapRef.current = map;
+    map.dragRotate.enable();
+    map.touchZoomRotate.enableRotation();
 
     map.on("load", () => {
       setLoading(false);
 
+      // OpenFreeMap 3D Lighting (Isometric Sun Light from Northwest)
+      map.setLight({
+        anchor: "viewport",
+        color: "#ffffff",
+        intensity: 0.45,
+        position: [1.15, 210, 30]
+      });
+
       // 1. Configure OpenFreeMap Native 3D Building Extrusions ("that color thing")
       if (map.getLayer("building-3d")) {
+        map.setLayoutProperty("building-3d", "visibility", "visible");
         map.setPaintProperty("building-3d", "fill-extrusion-opacity", 0.95);
+        map.setPaintProperty("building-3d", "fill-extrusion-height", [
+          "coalesce",
+          ["get", "render_height"],
+          ["*", ["get", "levels"], 3.5],
+          15
+        ]);
+        map.setPaintProperty("building-3d", "fill-extrusion-base", [
+          "coalesce",
+          ["get", "render_min_height"],
+          0
+        ]);
         applyBuildingColorTheme(map, "geolibre-typology");
       } else {
         // Fallback: If style didn't declare building-3d, add it directly from openmaptiles vector source
