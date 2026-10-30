@@ -101,10 +101,13 @@ function createArchitecturalShader(
     },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        // Builder Focus Mode: Clip buildings beyond the active site precinct
+        // Builder Focus Mode: Clip buildings beyond the active site precinct (Horizontal Ground Distance)
         if (u_focusEnabled > 0.5) {
-          float distToFocus = distance(fsInput.attributes.positionWC, u_focusCenterWC);
-          if (distToFocus > u_focusRadius) {
+          vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
+          vec3 up = normalize(u_focusCenterWC);
+          vec3 horizDiff = diff - dot(diff, up) * up;
+          float horizDist = length(horizDiff);
+          if (horizDist > u_focusRadius) {
             discard;
           }
         }
@@ -188,10 +191,13 @@ function createGeoLibreTypologyShader(
     },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        // Builder Focus Mode: Clip buildings beyond the active site precinct
+        // Builder Focus Mode: Clip buildings beyond the active site precinct (Horizontal Ground Distance)
         if (u_focusEnabled > 0.5) {
-          float distToFocus = distance(fsInput.attributes.positionWC, u_focusCenterWC);
-          if (distToFocus > u_focusRadius) {
+          vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
+          vec3 up = normalize(u_focusCenterWC);
+          vec3 horizDiff = diff - dot(diff, up) * up;
+          float horizDist = length(horizDiff);
+          if (horizDist > u_focusRadius) {
             discard;
           }
         }
@@ -326,8 +332,11 @@ function createCyberDarkShader(
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
         if (u_focusEnabled > 0.5) {
-          float distToFocus = distance(fsInput.attributes.positionWC, u_focusCenterWC);
-          if (distToFocus > u_focusRadius) {
+          vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
+          vec3 up = normalize(u_focusCenterWC);
+          vec3 horizDiff = diff - dot(diff, up) * up;
+          float horizDist = length(horizDiff);
+          if (horizDist > u_focusRadius) {
             discard;
           }
         }
@@ -523,7 +532,7 @@ export default function MapViewer() {
     return CESIUM_EVAL_TOKEN;
   }, []);
 
-  // Update base map imagery (Normal Map via OpenFreeMap / Carto Positron vs High-Res Satellite)
+  // Update base map imagery (Architectural Positron / OpenStreetMap vs High-Res Satellite)
   const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -532,25 +541,51 @@ export default function MapViewer() {
     try {
       viewer.imageryLayers.removeAll();
 
-      if (style === "google-streets" || style === "osm") {
-        // Pure OpenStreetMap (Zero watermarks, No API key required, 100% open)
+      const cartoKey = typeof window !== "undefined"
+        ? (localStorage.getItem("carto_basemap_api_key") || process.env.NEXT_PUBLIC_CARTO_API_KEY || "")
+        : "";
+
+      if (style === "google-streets") {
+        // Architectural Positron (with CARTO key if available, or crisp Light Gray Canvas fallback)
+        const provider = cartoKey.trim()
+          ? new Cesium.UrlTemplateImageryProvider({
+              url: `https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=${cartoKey.trim()}`,
+              subdomains: ["a", "b", "c", "d"],
+              maximumLevel: 19,
+              credit: "CARTO | MapLibre | © OpenStreetMap contributors"
+            })
+          : new Cesium.UrlTemplateImageryProvider({
+              url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+              maximumLevel: 19,
+              credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+            });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+      } else if (style === "osm") {
+        // Official OpenStreetMap (Standard streets and road network)
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
           subdomains: ["a", "b", "c"],
           maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+          credit: "MapLibre | © OpenStreetMap contributors"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "dark") {
-        // Dark Canvas Base (Zero watermarks, No API key required)
-        const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri Canvas Data from OpenStreetMap"
-        });
+        // Dark Canvas Base
+        const provider = cartoKey.trim()
+          ? new Cesium.UrlTemplateImageryProvider({
+              url: `https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${cartoKey.trim()}`,
+              subdomains: ["a", "b", "c", "d"],
+              maximumLevel: 19,
+              credit: "CARTO | MapLibre | © OpenStreetMap contributors"
+            })
+          : new Cesium.UrlTemplateImageryProvider({
+              url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+              maximumLevel: 19,
+              credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri Canvas Data from OpenStreetMap"
+            });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "google-hybrid" || style === "aerial") {
-        // Satellite Map - Esri World Imagery with road reference overlay
+        // Satellite Map - Esri World Imagery with optional road reference overlay
         const satProvider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
@@ -589,7 +624,7 @@ export default function MapViewer() {
     const centerCartesian = Cesium.Cartesian3.fromDegrees(
       siteCoordinatesRef.current.lon,
       siteCoordinatesRef.current.lat,
-      0
+      siteCoordinatesRef.current.elevation || 920
     );
 
     if (style === "architectural" || style === "urban-clay") {
@@ -647,7 +682,7 @@ export default function MapViewer() {
     const viewer = viewerRef.current;
     if (!Cesium || !viewer) return;
 
-    const centerCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
+    const centerCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, siteCoordinatesRef.current.elevation || 920);
 
     if (osmBuildings?.customShader) {
       osmBuildings.customShader.setUniform("u_focusEnabled", next ? 1.0 : 0.0);
@@ -885,13 +920,23 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Pure OpenStreetMap (Zero watermarks, No API key required)
-      const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        subdomains: ["a", "b", "c"],
-        maximumLevel: 19,
-        credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
-      });
+      // Base imagery provider: Architectural Positron / Light Gray Canvas (Zero watermarks, matching Archimaps palette)
+      const cartoKey = typeof window !== "undefined"
+        ? (localStorage.getItem("carto_basemap_api_key") || process.env.NEXT_PUBLIC_CARTO_API_KEY || "")
+        : "";
+
+      const initialBaseProvider = cartoKey.trim()
+        ? new Cesium.UrlTemplateImageryProvider({
+            url: `https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=${cartoKey.trim()}`,
+            subdomains: ["a", "b", "c", "d"],
+            maximumLevel: 19,
+            credit: "CARTO | MapLibre | © OpenStreetMap contributors"
+          })
+        : new Cesium.UrlTemplateImageryProvider({
+            url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+            maximumLevel: 19,
+            credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri Canvas Data from OpenStreetMap"
+          });
 
       viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
@@ -929,27 +974,15 @@ export default function MapViewer() {
       setLoadingMessage("Synthesizing 3D buildings with architectural digital twin shaders...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
-        const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 0);
+        const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
         osmBuildings.customShader = createArchitecturalShader(Cesium, true, true, initCenter, 1000);
 
-        // TURBO PERFORMANCE CONFIG: skips redundant LODs, bounds memory, 60fps streaming
-        osmBuildings.maximumScreenSpaceError = 16.0;
-        osmBuildings.skipLevelOfDetail = true;
-        osmBuildings.baseScreenSpaceError = 1024;
-        osmBuildings.skipScreenSpaceErrorFactor = 16;
-        osmBuildings.skipLevels = 1;
-        osmBuildings.immediatelyLoadDesiredLevelOfDetail = false;
-        osmBuildings.loadSiblings = false;
-        osmBuildings.cullWithChildrenBounds = true;
-        osmBuildings.maximumMemoryUsage = 256;
-        osmBuildings.dynamicScreenSpaceError = true;
-        osmBuildings.dynamicScreenSpaceErrorDensity = 0.00278;
-        osmBuildings.dynamicScreenSpaceErrorFactor = 4.0;
-        osmBuildings.dynamicScreenSpaceErrorHeightFalloff = 0.25;
-
-        // Culls tile download requests while moving to keep camera panning 60+ FPS
-        osmBuildings.cullRequestsWhileMoving = true;
-        osmBuildings.cullRequestsWhileMovingMultiplier = 60.0;
+        // High-Fidelity 3D OSM Buildings streaming
+        osmBuildings.maximumScreenSpaceError = 8.0;
+        osmBuildings.maximumMemoryUsage = 512;
+        osmBuildings.skipLevelOfDetail = false;
+        osmBuildings.loadSiblings = true;
+        osmBuildings.cullRequestsWhileMoving = false;
         osmBuildings.progressiveResolutionHeightFactor = 0.5;
 
         // In 3D mode, 3D extruded buildings render directly

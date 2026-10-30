@@ -478,18 +478,29 @@ export default function ArchiMapStudioOverlay({
             </div>
           </div>
 
-          {/* Base Map Switcher: Normal Map (OpenFreeMap) vs Satellite */}
+          {/* Base Map Switcher: Archi Canvas vs Street Map vs Satellite */}
           <div className="hidden md:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-streets")}
               className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
-                baseMap === "google-streets" || baseMap === "osm"
+                baseMap === "google-streets"
                   ? "bg-white text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="Normal Map (OpenFreeMap · OpenMapTiles · OpenStreetMap)"
+              title="Architectural Canvas (Positron / Light Gray - Zero watermarks)"
             >
-              <span>🗺️ Normal Map</span>
+              <span>🏛️ Archi Canvas</span>
+            </button>
+            <button
+              onClick={() => onSwitchBaseMap && onSwitchBaseMap("osm")}
+              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
+                baseMap === "osm"
+                  ? "bg-white text-zinc-950 font-bold shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+              title="Street Map (OpenStreetMap Standard)"
+            >
+              <span>🗺️ Street Map</span>
             </button>
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}

@@ -13,7 +13,9 @@ import {
   Sparkles,
   Activity,
   Compass,
-  Play
+  Play,
+  MapPin,
+  ExternalLink
 } from "lucide-react";
 import { CARTO_MCP_ENDPOINT, CartoMCPStatus } from "@/utils/carto-mcp";
 
@@ -33,6 +35,8 @@ export default function CartoMCPModal({
   siteAddress = "Palace Road, Bengaluru"
 }: CartoMCPModalProps) {
   const [token, setToken] = useState<string>("");
+  const [basemapKey, setBasemapKey] = useState<string>("");
+  const [basemapSaved, setBasemapSaved] = useState<boolean>(false);
   const [status, setStatus] = useState<CartoMCPStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [executingTool, setExecutingTool] = useState<string | null>(null);
@@ -46,8 +50,20 @@ export default function CartoMCPModal({
         setToken(saved);
         checkConnection(saved);
       }
+      const savedKey = localStorage.getItem("carto_basemap_api_key") || process.env.NEXT_PUBLIC_CARTO_API_KEY || "";
+      if (savedKey) {
+        setBasemapKey(savedKey);
+      }
     }
   }, []);
+
+  const handleSaveBasemapKey = () => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("carto_basemap_api_key", basemapKey.trim());
+      setBasemapSaved(true);
+      setTimeout(() => setBasemapSaved(false), 3000);
+    }
+  };
 
   const checkConnection = async (testToken: string) => {
     setLoading(true);
@@ -201,6 +217,44 @@ export default function CartoMCPModal({
                 </div>
               </div>
             )}
+          </div>
+
+          {/* CARTO Basemaps API Key Card (Raster Tiles) */}
+          <div className="p-4 rounded-xl bg-[#18181c] border border-zinc-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="font-bold text-white flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-sky-400" />
+                <span>CARTO Basemaps API Key (Positron)</span>
+              </label>
+              <a
+                href="https://carto.com/basemaps/apikey/"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-sky-400 hover:text-sky-300 flex items-center gap-1 font-semibold"
+              >
+                <span>Get Free Key (carto.com)</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <p className="text-[11px] text-zinc-400 leading-relaxed">
+              CARTO requires a dedicated basemaps key for official Positron tiles without watermark. If left empty, Naksha uses the built-in Light Gray Canvas (identical architectural style with zero watermark).
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={basemapKey}
+                onChange={(e) => setBasemapKey(e.target.value)}
+                placeholder="Paste CARTO Basemaps Key (e.g. from carto.com/basemaps/apikey)..."
+                className="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-sky-500 font-mono transition"
+              />
+              <button
+                onClick={handleSaveBasemapKey}
+                className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold transition flex items-center gap-1.5 cursor-pointer shadow-md"
+              >
+                <CheckCircle2 className={`w-3.5 h-3.5 ${basemapSaved ? "text-emerald-400" : "text-zinc-400"}`} />
+                <span>{basemapSaved ? "Saved!" : "Save Key"}</span>
+              </button>
+            </div>
           </div>
 
           {/* Capabilities & Connected Tools */}

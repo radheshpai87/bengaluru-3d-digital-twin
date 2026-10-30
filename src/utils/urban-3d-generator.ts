@@ -260,19 +260,21 @@ export function create3DTreePrimitives(
     for (let i = 0; i < count; i++) {
       const tree = trees[i];
       const palette = CANOPY_PALETTES[i % CANOPY_PALETTES.length];
-      const r = tree.canopyRadius || 3.2;
-      const totalH = tree.height || 8.5;
+      const r = tree.canopyRadius || 3.8;
+      const totalH = tree.height || 9.5;
       const trunkH = totalH * 0.44;
       const canopyH = totalH * 0.56;
+      // Bengaluru ground elevation is ~920-925 meters above sea level
+      const groundH = (tree as any).elevation !== undefined ? (tree as any).elevation : 922;
 
-      // 1. Trunk: Slim vertical 6-sided polygonal column
+      // 1. Trunk: Slim vertical 6-sided polygonal column (anchored firmly into ground)
       const trunkGeom = new Cesium.CylinderGeometry({
-        length: trunkH,
-        topRadius: Math.max(0.35, r * 0.14),
-        bottomRadius: Math.max(0.45, r * 0.18),
+        length: trunkH + 0.8,
+        topRadius: Math.max(0.40, r * 0.14),
+        bottomRadius: Math.max(0.55, r * 0.20),
         slices: 6
       });
-      const trunkPos = Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, trunkH / 2);
+      const trunkPos = Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, groundH + trunkH / 2);
       const trunkMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(trunkPos);
       instances.push(
         new Cesium.GeometryInstance({
@@ -296,7 +298,7 @@ export function create3DTreePrimitives(
       const topPos = Cesium.Cartesian3.fromDegrees(
         tree.lon,
         tree.lat,
-        trunkH + canopyH * 0.35 + (canopyH * 0.65) / 2
+        groundH + trunkH + canopyH * 0.35 + (canopyH * 0.65) / 2
       );
       const topMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(topPos);
       instances.push(
@@ -315,13 +317,13 @@ export function create3DTreePrimitives(
       const botGeom = new Cesium.CylinderGeometry({
         length: canopyH * 0.35,
         topRadius: r,
-        bottomRadius: Math.max(0.4, r * 0.18),
+        bottomRadius: Math.max(0.45, r * 0.18),
         slices: 8
       });
       const botPos = Cesium.Cartesian3.fromDegrees(
         tree.lon,
         tree.lat,
-        trunkH + (canopyH * 0.35) / 2
+        groundH + trunkH + (canopyH * 0.35) / 2
       );
       const botMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(botPos);
       instances.push(
@@ -496,8 +498,8 @@ export function generateBengaluruUrbanTrees(
         trees.push({
           lon: centerLon + dLon,
           lat: centerLat + dLat,
-          height: 6.5 + (i % 5) * 0.7,
-          canopyRadius: 2.6 + (i % 4) * 0.4
+          height: 9.2 + (i % 5) * 1.2,
+          canopyRadius: 4.2 + (i % 4) * 0.7
         });
       }
     }
