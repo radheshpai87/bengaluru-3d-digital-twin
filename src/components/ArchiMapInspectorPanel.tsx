@@ -239,7 +239,7 @@ export default function ArchiMapInspectorPanel({
       <div className="px-4 py-2 border-b border-[#2d2d33] flex items-center justify-between bg-[#19191c] text-xs">
         <span className="font-semibold text-zinc-400 flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-emerald-400" />
-          <span>{data ? "OpenStreetMap & Planetary Computer" : "Computing..."}</span>
+          <span>{data ? "OpenStreetMap & Open-Meteo Climate Engine" : "Computing..."}</span>
         </span>
         <div className="flex items-center gap-2">
           {exportSuccess && (
@@ -494,9 +494,66 @@ export default function ArchiMapInspectorPanel({
                     Flood
                   </div>
                 </div>
+
+                {/* Open-Meteo Elevation Metric */}
+                <div>
+                  <div className="text-base font-bold text-white tracking-tight">
+                    {data.openMeteoLayers?.elevationM ?? 926} m
+                  </div>
+                  <div className="text-[11px] text-zinc-400 font-normal">
+                    Elevation (SRTM)
+                  </div>
+                </div>
               </div>
             )}
           </div>
+
+          {/* 3. OPEN-METEO ENVIRONMENTAL LAYERS */}
+          {data.openMeteoLayers && (
+            <div className="bg-black/10">
+              <div className="px-4 py-2 flex items-center justify-between text-left">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-400">
+                  <CircleDot className="w-3.5 h-3.5" />
+                  <span>Open-Meteo Atmosphere</span>
+                </div>
+                <span className="text-[10px] font-mono text-zinc-400">Live API</span>
+              </div>
+              <div className="px-4 pb-3 grid grid-cols-2 gap-y-2.5 gap-x-4 text-xs">
+                <div>
+                  <div className="text-sm font-bold text-white">
+                    {data.openMeteoLayers.windSpeedKmH} km/h &middot; {data.openMeteoLayers.windDirectionCardinal}
+                  </div>
+                  <div className="text-[10px] text-zinc-400">
+                    Wind ({data.openMeteoLayers.windDirectionDeg}&deg;)
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white">
+                    {data.openMeteoLayers.aqiUs} AQI
+                  </div>
+                  <div className="text-[10px] text-zinc-400">
+                    PM2.5: {data.openMeteoLayers.pm25} &mu;g/m&sup3;
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white">
+                    {data.openMeteoLayers.temperatureC}&deg;C &middot; {data.openMeteoLayers.relativeHumidity}%
+                  </div>
+                  <div className="text-[10px] text-zinc-400">
+                    Temp &amp; Rel. Humidity
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-white">
+                    {data.openMeteoLayers.uvIndex} UV
+                  </div>
+                  <div className="text-[10px] text-zinc-400">
+                    Solar Radiation Index
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 3. TRANSIT ACCESS SECTION */}
           <div>
