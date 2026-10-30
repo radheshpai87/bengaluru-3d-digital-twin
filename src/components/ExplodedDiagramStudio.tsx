@@ -172,12 +172,12 @@ export default function ExplodedDiagramStudio({
     ctx.textBaseline = "middle";
     ctx.fillText(String(index), 81, 74);
 
-    // Bold Swiss Title
-    ctx.font = "800 52px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+    // Bold Swiss Title (Clean lowercase matching Image 2 reference)
+    ctx.font = "700 50px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(title.toUpperCase(), 132, 48);
+    ctx.fillText(title.toLowerCase(), 132, 48);
 
     // Slate-grey Subtitle
     ctx.font = "500 30px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif";
@@ -902,16 +902,24 @@ export default function ExplodedDiagramStudio({
       tierGroupsRef.current.push(tierGroup);
     });
 
-    // 5. Vertical Plumb Guide Lines connecting disc perimeters along the cylinder edges
+    // 5. Complete Architectural Cylindrical Cage & Plumb Guide Lines matching Image 2
     const cardinalAngles = [
       0,
+      Math.PI / 8,
       Math.PI / 4,
+      (3 * Math.PI) / 8,
       Math.PI / 2,
+      (5 * Math.PI) / 8,
       (3 * Math.PI) / 4,
+      (7 * Math.PI) / 8,
       Math.PI,
+      (9 * Math.PI) / 8,
       (5 * Math.PI) / 4,
+      (11 * Math.PI) / 8,
       (3 * Math.PI) / 2,
-      (7 * Math.PI) / 4
+      (13 * Math.PI) / 8,
+      (7 * Math.PI) / 4,
+      (15 * Math.PI) / 8
     ];
 
     cardinalAngles.forEach((ang) => {
@@ -920,11 +928,11 @@ export default function ExplodedDiagramStudio({
 
       const plumbGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(px, 0, pz),
-        new THREE.Vector3(px, totalHeight, pz)
+        new THREE.Vector3(px, totalHeight * 1.06, pz)
       ]);
       const plumbMat = new THREE.LineDashedMaterial({
-        color: 0x64748b,
-        dashSize: 10,
+        color: 0x475569,
+        dashSize: 8,
         gapSize: 6,
         linewidth: 1.5
       });
@@ -932,6 +940,48 @@ export default function ExplodedDiagramStudio({
       plumbLine.computeLineDistances();
       plumbGroup.add(plumbLine);
     });
+
+    // Circular perimeter rings at each tier level and top rim matching Image 2
+    for (let i = 0; i <= tiers.length; i++) {
+      const y = i === tiers.length ? totalHeight * 1.06 : i * currentGap;
+      const ringPoints: THREE.Vector3[] = [];
+      const ringSegments = 72;
+      for (let s = 0; s <= ringSegments; s++) {
+        const theta = (s / ringSegments) * Math.PI * 2;
+        ringPoints.push(new THREE.Vector3(Math.cos(theta) * siteRadiusM, y, Math.sin(theta) * siteRadiusM));
+      }
+      const ringGeo = new THREE.BufferGeometry().setFromPoints(ringPoints);
+      const ringMat = new THREE.LineBasicMaterial({
+        color: 0x475569,
+        transparent: true,
+        opacity: i === 0 || i === tiers.length ? 0.7 : 0.35
+      });
+      plumbGroup.add(new THREE.Line(ringGeo, ringMat));
+    }
+
+    // Intersecting celestial / atmospheric helical lattice arcs matching Image 2
+    const numHelices = 8;
+    for (let h = 0; h < numHelices; h++) {
+      const startAngle = (h / numHelices) * Math.PI * 2;
+      const cwPoints: THREE.Vector3[] = [];
+      const ccwPoints: THREE.Vector3[] = [];
+      const steps = 36;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const y = totalHeight * (0.2 + 0.86 * t);
+        const angleCW = startAngle + t * Math.PI * 1.4;
+        const angleCCW = startAngle - t * Math.PI * 1.4;
+        cwPoints.push(new THREE.Vector3(Math.cos(angleCW) * siteRadiusM, y, Math.sin(angleCW) * siteRadiusM));
+        ccwPoints.push(new THREE.Vector3(Math.cos(angleCCW) * siteRadiusM, y, Math.sin(angleCCW) * siteRadiusM));
+      }
+      const helixMat = new THREE.LineBasicMaterial({
+        color: 0x64748b,
+        transparent: true,
+        opacity: 0.28
+      });
+      plumbGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cwPoints), helixMat));
+      plumbGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ccwPoints), helixMat));
+    }
 
     // 6. Camera Framing Target at [cx, cy, totalHeight * 0.5]
     const targetY = totalHeight * 0.5;
