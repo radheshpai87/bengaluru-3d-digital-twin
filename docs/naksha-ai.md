@@ -1,5 +1,10 @@
 # Naksha AI
 
+The current [conditional land evidence, local retrieval and guardrails](AI_LAND_INTELLIGENCE.md)
+extend this baseline. The default viewer now exposes twelve tools including
+`search_knowledge`. General web research remains unavailable; local reference
+retrieval is available with subject and verification labels.
+
 Naksha uses one conversational model with validated tools. Ordinary questions
 receive direct answers. Project tasks use a bounded loop: model tool request →
 browser execution → tool result → model explanation or next operation.
