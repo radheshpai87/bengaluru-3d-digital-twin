@@ -693,20 +693,29 @@ export default function ArchiMapStudioOverlay({
         >
           {leftOpen && (
             <div className="flex-1 flex flex-col overflow-y-auto divide-y divide-[#202024] p-3 space-y-3.5 text-xs">
-              {/* Header */}
+              {/* Header with Integrated Collapse Handle */}
               <div className="flex items-center justify-between pb-1">
                 <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400 text-xs">
                   <span>📍</span>
                   <span>SELECTION &amp; MODIFICATION</span>
                 </div>
-                {hasSelectedArea && (
+                <div className="flex items-center gap-2">
+                  {hasSelectedArea && (
+                    <button
+                      onClick={onClearArea}
+                      className="text-[10px] text-zinc-400 hover:text-red-400 underline transition cursor-pointer"
+                    >
+                      Clear Site
+                    </button>
+                  )}
                   <button
-                    onClick={onClearArea}
-                    className="text-[10px] text-zinc-500 hover:text-red-400 underline transition cursor-pointer"
+                    onClick={() => setLeftOpen(false)}
+                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
+                    title="Collapse Left Panel"
                   >
-                    Clear Site
+                    <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
-                )}
+                </div>
               </div>
 
               {/* 1. CIRCULAR BOUNDARY SELECTION */}
@@ -959,15 +968,17 @@ export default function ArchiMapStudioOverlay({
           )}
         </aside>
 
-        {/* Left Toggle Collapse Tab */}
-        <button
-          onClick={() => setLeftOpen(!leftOpen)}
-          className="absolute top-3 left-0 z-30 p-1 bg-[#121214] border border-[#27272a] rounded-r text-zinc-400 hover:text-white pointer-events-auto transition shadow-lg"
-          style={{ left: leftOpen ? "17rem" : "0" }}
-          title="Toggle Left Rail"
-        >
-          {leftOpen ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-        </button>
+        {/* Left Floating Re-open Tab (when panel is collapsed) */}
+        {!leftOpen && (
+          <button
+            onClick={() => setLeftOpen(true)}
+            className="absolute top-20 left-0 z-30 py-2.5 px-1.5 bg-[#121214]/95 border border-l-0 border-zinc-700/80 rounded-r-lg text-amber-400 hover:text-white pointer-events-auto transition shadow-2xl flex flex-col items-center gap-1 cursor-pointer hover:bg-zinc-900"
+            title="Open Selection &amp; Modification Panel"
+          >
+            <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            <span className="text-[9px] font-bold [writing-mode:vertical-lr] tracking-widest uppercase text-amber-300">SITE</span>
+          </button>
+        )}
 
         {/* -------------------------------------------------------- */}
         {/* CENTER CANVAS FLOATING OVERLAYS (North & Sun Compass) */}
@@ -1012,6 +1023,19 @@ export default function ArchiMapStudioOverlay({
         >
           {rightOpen && (
             <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3 space-y-3 text-xs flex flex-col">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                  SITE INTELLIGENCE
+                </span>
+                <button
+                  onClick={() => setRightOpen(false)}
+                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
+                  title="Collapse Right Panel"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
               {!Boolean(hasSelectedArea && activePlot) ? (
                 /* Empty Guidance State */
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3 my-auto">
@@ -1061,15 +1085,17 @@ export default function ArchiMapStudioOverlay({
               ) : (
                 /* LAND IS SELECTED & PLOTTED: SHOW 8 ARCHIMAP TOOLS + EXACT DATA */
                 <div className="space-y-3">
-                  {/* Top Header: Plotted Land Badge & Clear Site */}
+                  {/* Top Header: Plotted Land Badge */}
                   <div className="flex items-center justify-between pb-1 border-b border-zinc-800">
                     <div className="flex items-center gap-1.5 truncate">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                       <span className="text-[11px] font-bold text-zinc-200 truncate">{activePlot?.name || "Plotted Land"}</span>
                     </div>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-semibold shrink-0">
-                      PLOTTED
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-semibold">
+                        PLOTTED
+                      </span>
+                    </div>
                   </div>
 
                   {/* Address */}
@@ -1667,15 +1693,17 @@ export default function ArchiMapStudioOverlay({
           )}
         </aside>
 
-        {/* Right Toggle Collapse Tab */}
-        <button
-          onClick={() => setRightOpen(!rightOpen)}
-          className="absolute top-3 right-0 z-30 p-1 bg-[#121214] border border-[#27272a] rounded-l text-zinc-400 hover:text-white pointer-events-auto transition shadow-lg"
-          style={{ right: rightOpen ? "20rem" : "0" }}
-          title="Toggle Right Rail"
-        >
-          {rightOpen ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-        </button>
+        {/* Right Floating Re-open Tab (when panel is collapsed) */}
+        {!rightOpen && (
+          <button
+            onClick={() => setRightOpen(true)}
+            className="absolute top-20 right-0 z-30 py-2.5 px-1.5 bg-[#121214]/95 border border-r-0 border-zinc-700/80 rounded-l-lg text-amber-400 hover:text-white pointer-events-auto transition shadow-2xl flex flex-col items-center gap-1 cursor-pointer hover:bg-zinc-900"
+            title="Open Site Intelligence Panel"
+          >
+            <ChevronLeft className="w-3.5 h-3.5 text-zinc-400" />
+            <span className="text-[9px] font-bold [writing-mode:vertical-lr] tracking-widest uppercase text-amber-300">DATA</span>
+          </button>
+        )}
       </div>
 
       
