@@ -20,7 +20,7 @@ import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
-import { PenTool, RotateCcw } from "lucide-react";
+import { PenTool, RotateCcw, Layers, Sparkles } from "lucide-react";
 import {
   createRectangularCorners,
   calculatePolygonAreaAndLengths,
@@ -444,11 +444,7 @@ function generateSupportPillars(
   }
 }
 
-interface CesiumMapViewerBackupProps {
-  onSwitchToOpenFreeMap?: () => void;
-}
-
-export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumMapViewerBackupProps = {}) {
+export default function CesiumMapViewer() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
   const cesiumRef = useRef<any>(null);
@@ -507,6 +503,9 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusRadiusMRef = useRef<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
+  const draggingPinRef = useRef<"center" | "perimeter" | null>(null);
+  const justDraggedRef = useRef<boolean>(false);
+  const activePlateDSRef = useRef<any>(null);
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
   const [proposedBuildingState, setProposedBuildingState] = useState<{
     name: string;
@@ -824,7 +823,7 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
         label: {
-          text: "● Site Center · Click to Relocate",
+          text: "● Site Center · Drag to Move",
           font: "bold 11px ui-monospace, monospace",
           fillColor: Cesium.Color.fromCssColorString("#34d399"),
           showBackground: true,
@@ -841,14 +840,14 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
         name: "Perimeter Resize Marker",
         position: Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2),
         point: {
-          pixelSize: 12,
+          pixelSize: 13,
           color: Cesium.Color.fromCssColorString("#10b981"),
           outlineColor: Cesium.Color.WHITE,
-          outlineWidth: 2,
+          outlineWidth: 2.5,
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
         label: {
-          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Radius`,
+          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Drag to Resize`,
           font: "bold 11px ui-monospace, monospace",
           fillColor: Cesium.Color.fromCssColorString("#6ee7b7"),
           showBackground: true,
@@ -964,6 +963,142 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
             disableDepthTestDistance: Number.POSITIVE_INFINITY
           }
         });
+      });
+
+      // A1. Plate 6 (Trees): Scattered Green Canopy Points matching Image 0
+      const treeElev = groundZ + 226;
+      const treeRadius = r * 0.84;
+      for (let i = 0; i < 85; i++) {
+        const ang = (i * 137.508 * Math.PI) / 180;
+        const dist = Math.sqrt((i + 0.5) / 85) * treeRadius;
+        const pX = Math.cos(ang) * dist;
+        const pY = Math.sin(ang) * dist;
+        const pLon = lon + pX / (111320 * cosLat);
+        const pLat = lat + pY / 111320;
+        strataDS.entities.add({
+          name: `Strata Canopy Dot ${i + 1}`,
+          position: Cesium.Cartesian3.fromDegrees(pLon, pLat, treeElev + 1.2),
+          point: {
+            pixelSize: 6 + (i % 4) * 2,
+            color: Cesium.Color.fromCssColorString(i % 3 === 0 ? "#15803d" : i % 2 === 0 ? "#22c55e" : "#16a34a").withAlpha(0.85),
+            outlineColor: Cesium.Color.fromCssColorString("#14532d"),
+            outlineWidth: 1,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY
+          }
+        });
+      }
+
+      // A2. Plate 5 (Site): Cadastral Site Plot Boundary & Setback Footprint
+      const siteElev = groundZ + 186;
+      const halfPlotM = Math.min(r * 0.24, 75);
+      const siteRectPositions = [
+        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2),
+        Cesium.Cartesian3.fromDegrees(lon + halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2),
+        Cesium.Cartesian3.fromDegrees(lon + halfPlotM / (111320 * cosLat), lat + halfPlotM / 111320, siteElev + 1.2),
+        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat + halfPlotM / 111320, siteElev + 1.2),
+        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2)
+      ];
+      strataDS.entities.add({
+        name: "Strata Site Cadastral Boundary",
+        polyline: {
+          positions: siteRectPositions,
+          width: 3.0,
+          material: Cesium.Color.fromCssColorString("#eab308")
+        }
+      });
+      // Inner setback line
+      const innerPlotM = halfPlotM * 0.78;
+      strataDS.entities.add({
+        name: "Strata Site Setback Zone",
+        polyline: {
+          positions: [
+            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2),
+            Cesium.Cartesian3.fromDegrees(lon + innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2),
+            Cesium.Cartesian3.fromDegrees(lon + innerPlotM / (111320 * cosLat), lat + innerPlotM / 111320, siteElev + 1.2),
+            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat + innerPlotM / 111320, siteElev + 1.2),
+            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2)
+          ],
+          width: 1.8,
+          material: new Cesium.PolylineDashMaterialProperty({
+            color: Cesium.Color.fromCssColorString("#fbbf24"),
+            dashLength: 8.0
+          })
+        }
+      });
+
+      // A3. Plate 3 (Transport): Road Network & Metro Viaduct
+      const transElev = groundZ + 110;
+      const roadAngles = [0.15, 0.78, 1.45, 2.12, 2.85, 3.52, 4.25, 5.05];
+      roadAngles.forEach((ang, idx) => {
+        strataDS.entities.add({
+          name: `Strata Arterial Road ${idx + 1}`,
+          polyline: {
+            positions: [
+              Cesium.Cartesian3.fromDegrees(lon, lat, transElev + 1.2),
+              Cesium.Cartesian3.fromDegrees(
+                lon + (Math.cos(ang) * r * 0.88) / (111320 * cosLat),
+                lat + (Math.sin(ang) * r * 0.88) / 111320,
+                transElev + 1.2
+              )
+            ],
+            width: 2.5,
+            material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.9)
+          }
+        });
+      });
+      // Metro elevated line across the plate
+      strataDS.entities.add({
+        name: "Strata Metro Viaduct Corridor",
+        polyline: {
+          positions: [
+            Cesium.Cartesian3.fromDegrees(lon - (r * 0.82) / (111320 * cosLat), lat - (r * 0.35) / 111320, transElev + 2.5),
+            Cesium.Cartesian3.fromDegrees(lon + (r * 0.82) / (111320 * cosLat), lat + (r * 0.45) / 111320, transElev + 2.5)
+          ],
+          width: 4.0,
+          material: Cesium.Color.fromCssColorString("#9333ea")
+        }
+      });
+
+      // A4. Plate 2 (Water): Water bodies & lakes
+      const waterElev = groundZ + 74;
+      strataDS.entities.add({
+        name: "Strata Water Catchment Lake",
+        position: Cesium.Cartesian3.fromDegrees(
+          lon + (r * 0.28) / (111320 * cosLat),
+          lat - (r * 0.22) / 111320,
+          waterElev + 1.2
+        ),
+        ellipse: {
+          semiMajorAxis: r * 0.26,
+          semiMinorAxis: r * 0.17,
+          rotation: Cesium.Math.toRadians(35),
+          height: waterElev + 1.2,
+          material: Cesium.Color.fromCssColorString("#06b6d4").withAlpha(0.65),
+          outline: true,
+          outlineColor: Cesium.Color.fromCssColorString("#0891b2"),
+          outlineWidth: 2
+        }
+      });
+
+      // A5. Plate 1 (Green): Parks & Urban Vegetation
+      const greenElev = groundZ + 38;
+      strataDS.entities.add({
+        name: "Strata Botanical Reserve",
+        position: Cesium.Cartesian3.fromDegrees(
+          lon - (r * 0.28) / (111320 * cosLat),
+          lat + (r * 0.24) / 111320,
+          greenElev + 1.2
+        ),
+        ellipse: {
+          semiMajorAxis: r * 0.32,
+          semiMinorAxis: r * 0.22,
+          rotation: Cesium.Math.toRadians(-25),
+          height: greenElev + 1.2,
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.60),
+          outline: true,
+          outlineColor: Cesium.Color.fromCssColorString("#059669"),
+          outlineWidth: 2
+        }
       });
 
       // B. 8 Vertical Plumb Guide Lines connecting all discs coaxially from Ground to +235m
@@ -1377,9 +1512,163 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
       // Builder focus is dormant until user selects or picks a parcel site
       handleToggleBuilderFocus(false);
 
-      // 10. Interactive Digital Twin Click-to-Inspect Handler
+      // 10. Interactive Digital Twin Click, Drag & Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+
+      // A. LEFT_DOWN: Pin picking for drag interaction (move center or resize circle)
       clickHandler.setInputAction((movement: any) => {
+        const picked = viewer.scene.pick(movement.position);
+        if (Cesium.defined(picked) && picked.id) {
+          const pinId = picked.id.id;
+          if (pinId === "site-center-pin") {
+            draggingPinRef.current = "center";
+            viewer.scene.screenSpaceCameraController.enableInputs = false;
+            return;
+          }
+          if (pinId === "perimeter-resize-pin") {
+            draggingPinRef.current = "perimeter";
+            viewer.scene.screenSpaceCameraController.enableInputs = false;
+            return;
+          }
+        }
+      }, Cesium.ScreenSpaceEventType.LEFT_DOWN);
+
+      // B. MOUSE_MOVE: Live dragging & hover cursor feedback
+      clickHandler.setInputAction((movement: any) => {
+        if (draggingPinRef.current === "center") {
+          const ray = viewer.camera.getPickRay(movement.endPosition);
+          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
+          if (cartesian) {
+            const carto = Cesium.Cartographic.fromCartesian(cartesian);
+            const curLat = Cesium.Math.toDegrees(carto.latitude);
+            const curLon = Cesium.Math.toDegrees(carto.longitude);
+            const r = focusRadiusMRef.current;
+            const elev = siteCoordinatesRef.current.elevation || 920;
+            siteCoordinatesRef.current = { lat: curLat, lon: curLon, elevation: elev };
+
+            const ds = focusCircleDSRef.current;
+            if (ds) {
+              const centerPin = ds.entities.getById("site-center-pin");
+              if (centerPin) {
+                centerPin.position = Cesium.Cartesian3.fromDegrees(curLon, curLat, elev + 2);
+              }
+              const resizePin = ds.entities.getById("perimeter-resize-pin");
+              if (resizePin) {
+                const [hLon, hLat] = getPerimeterPoint(curLon, curLat, r);
+                resizePin.position = Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2);
+              }
+            }
+
+            if (osmBuildingsRef.current?.customShader) {
+              osmBuildingsRef.current.customShader.setUniform(
+                "u_focusCenterWC",
+                Cesium.Cartesian3.fromDegrees(curLon, curLat, elev)
+              );
+            }
+          }
+          return;
+        }
+
+        if (draggingPinRef.current === "perimeter") {
+          const ray = viewer.camera.getPickRay(movement.endPosition);
+          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
+          if (cartesian) {
+            const lat = siteCoordinatesRef.current.lat;
+            const lon = siteCoordinatesRef.current.lon;
+            const elev = siteCoordinatesRef.current.elevation || 920;
+            const centerCart = Cesium.Cartesian3.fromDegrees(lon, lat, elev);
+            const dist = Cesium.Cartesian3.distance(centerCart, cartesian);
+            const newR = Math.round(Math.max(150, Math.min(dist, 5000)));
+            focusRadiusMRef.current = newR;
+
+            const ds = focusCircleDSRef.current;
+            if (ds) {
+              const resizePin = ds.entities.getById("perimeter-resize-pin");
+              if (resizePin) {
+                const [hLon, hLat] = getPerimeterPoint(lon, lat, newR);
+                resizePin.position = Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2);
+                if (resizePin.label) {
+                  resizePin.label.text = `↔ ${(newR >= 1000 ? (newR / 1000).toFixed(2) + " km" : newR + " m")} · Drag to Resize`;
+                }
+              }
+            }
+
+            if (osmBuildingsRef.current?.customShader) {
+              osmBuildingsRef.current.customShader.setUniform("u_focusRadius", newR);
+            }
+          }
+          return;
+        }
+
+        // Hover cursor styling
+        const picked = viewer.scene.pick(movement.endPosition);
+        if (Cesium.defined(picked) && picked.id) {
+          const pinId = picked.id.id;
+          if (pinId === "perimeter-resize-pin") {
+            viewer.scene.canvas.style.cursor = "ew-resize";
+            return;
+          }
+          if (pinId === "site-center-pin") {
+            viewer.scene.canvas.style.cursor = "move";
+            return;
+          }
+        }
+        viewer.scene.canvas.style.cursor = "default";
+      }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+
+      // C. LEFT_UP: Commit drag changes
+      clickHandler.setInputAction((movement: any) => {
+        if (draggingPinRef.current) {
+          viewer.scene.screenSpaceCameraController.enableInputs = true;
+          const ray = viewer.camera.getPickRay(movement.position);
+          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
+
+          if (draggingPinRef.current === "center" && cartesian) {
+            const carto = Cesium.Cartographic.fromCartesian(cartesian);
+            const newLat = Cesium.Math.toDegrees(carto.latitude);
+            const newLon = Cesium.Math.toDegrees(carto.longitude);
+            setSiteCoordinates({ lat: newLat, lon: newLon, elevation: 920 });
+            siteCoordinatesRef.current = { lat: newLat, lon: newLon, elevation: 920 };
+            handleToggleBuilderFocus(true, focusRadiusMRef.current, newLat, newLon);
+          } else if (draggingPinRef.current === "perimeter") {
+            const finalR = focusRadiusMRef.current;
+            setFocusRadiusM(finalR);
+            handleToggleBuilderFocus(true, finalR, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
+          }
+
+          if (isExplodedRef.current) {
+            handleToggleExplode(true);
+          }
+
+          draggingPinRef.current = null;
+          justDraggedRef.current = true;
+          setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 250);
+        }
+      }, Cesium.ScreenSpaceEventType.LEFT_UP);
+
+      // Global safety listener for mouseup outside canvas
+      const handleGlobalMouseUp = () => {
+        if (draggingPinRef.current) {
+          viewer.scene.screenSpaceCameraController.enableInputs = true;
+          draggingPinRef.current = null;
+          justDraggedRef.current = true;
+          setTimeout(() => {
+            justDraggedRef.current = false;
+          }, 250);
+        }
+      };
+      window.addEventListener("mouseup", handleGlobalMouseUp);
+
+      // D. LEFT_CLICK: Interactivity & Click-to-Inspect Handler
+      clickHandler.setInputAction((movement: any) => {
+        if (justDraggedRef.current) return;
+        const pickedPin = viewer.scene.pick(movement.position);
+        if (pickedPin?.id?.id === "site-center-pin" || pickedPin?.id?.id === "perimeter-resize-pin") {
+          return;
+        }
+
         const cartesian = viewer.scene.pickPosition(movement.position);
         let lat = 12.9716;
         let lon = 77.5946;
@@ -2518,6 +2807,179 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
     };
   }, [activePlot, buildingConfig, siteCoordinates]);
 
+  // Render active plate spatial data on Cesium 3D map
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    if (!activePlateDSRef.current) {
+      const ds = new Cesium.CustomDataSource("naksha-active-plate-data");
+      viewer.dataSources.add(ds);
+      activePlateDSRef.current = ds;
+    }
+
+    const ds = activePlateDSRef.current;
+    ds.entities.removeAll();
+
+    if (!activePlateId) return;
+
+    const plate = plates.find((p) => p.id === activePlateId);
+    if (!plate || !plate.visible) return;
+
+    const lat = siteCoordinates.lat;
+    const lon = siteCoordinates.lon;
+    const elev = siteCoordinates.elevation || 920;
+    const r = focusRadiusM;
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+
+    if (plate.id === "walkability") {
+      // 5, 10, 15 min pedestrian isochrones
+      const isochrones = [
+        { name: "5-Min Walk (400m)", radius: Math.min(r * 0.35, 400), color: "#06b6d4" },
+        { name: "10-Min Walk (800m)", radius: Math.min(r * 0.70, 800), color: "#0ea5e9" },
+        { name: "15-Min Walk (1200m)", radius: Math.min(r, 1200), color: "#3b82f6" }
+      ];
+      isochrones.forEach((iso) => {
+        ds.entities.add({
+          name: iso.name,
+          position: Cesium.Cartesian3.fromDegrees(lon, lat, elev + 1),
+          ellipse: {
+            semiMajorAxis: iso.radius,
+            semiMinorAxis: iso.radius,
+            height: elev + 1,
+            material: Cesium.Color.fromCssColorString(iso.color).withAlpha(0.20),
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString(iso.color).withAlpha(0.9),
+            outlineWidth: 2
+          }
+        });
+      });
+    } else if (plate.id === "flood") {
+      // Monsoon water buffer & drainage surge zone
+      ds.entities.add({
+        name: "Stormwater Drain (Rajakaluve) 50m Inundation Buffer",
+        polyline: {
+          positions: [
+            Cesium.Cartesian3.fromDegrees(lon - (r * 0.7) / (111320 * cosLat), lat - (r * 0.4) / 111320, elev + 2),
+            Cesium.Cartesian3.fromDegrees(lon + (r * 0.7) / (111320 * cosLat), lat + (r * 0.3) / 111320, elev + 2)
+          ],
+          width: 14.0,
+          material: Cesium.Color.fromCssColorString("#3b82f6").withAlpha(0.55),
+          clampToGround: true
+        }
+      });
+    } else if (plate.id === "ground_heat" || plate.id === "thermal_comfort") {
+      // Thermal Heat Island concentric heat gradient
+      const zones = [
+        { radius: r * 0.3, color: "#ef4444", alpha: 0.35, temp: "33.2°C Hotspot" },
+        { radius: r * 0.65, color: "#f97316", alpha: 0.25, temp: "31.4°C Urban Core" },
+        { radius: r, color: "#eab308", alpha: 0.15, temp: "29.8°C Buffer" }
+      ];
+      zones.forEach((z) => {
+        ds.entities.add({
+          name: `Thermal Zone (${z.temp})`,
+          position: Cesium.Cartesian3.fromDegrees(lon, lat, elev + 1),
+          ellipse: {
+            semiMajorAxis: z.radius,
+            semiMinorAxis: z.radius,
+            height: elev + 1,
+            material: Cesium.Color.fromCssColorString(z.color).withAlpha(z.alpha),
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString(z.color).withAlpha(0.8),
+            outlineWidth: 2
+          }
+        });
+      });
+    } else if (plate.id === "slope" || plate.id === "contour_line") {
+      // Contour elevation rings
+      for (let i = 1; i <= 5; i++) {
+        const ringR = (r / 5) * i;
+        ds.entities.add({
+          name: `Contour +${i * 4}m (${elev + i * 4}m MSL)`,
+          position: Cesium.Cartesian3.fromDegrees(lon, lat, elev + i * 4),
+          ellipse: {
+            semiMajorAxis: ringR,
+            semiMinorAxis: ringR * 0.94,
+            rotation: Cesium.Math.toRadians(i * 15),
+            height: elev + i * 4,
+            material: Cesium.Color.TRANSPARENT,
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString("#eab308").withAlpha(0.85),
+            outlineWidth: 2
+          }
+        });
+      }
+    } else if (plate.id === "wind") {
+      // Prevailing monsoon wind vectors (South-West to North-East)
+      for (let i = -2; i <= 2; i++) {
+        const offsetLat = (i * (r * 0.35)) / 111320;
+        const startLon = lon - (r * 0.75) / (111320 * cosLat);
+        const startLat = lat - (r * 0.5) / 111320 + offsetLat;
+        const endLon = lon + (r * 0.75) / (111320 * cosLat);
+        const endLat = lat + (r * 0.5) / 111320 + offsetLat;
+        ds.entities.add({
+          name: `Monsoon Breeze Flow Vector ${i + 3} (3.8 m/s WSW)`,
+          polyline: {
+            positions: [
+              Cesium.Cartesian3.fromDegrees(startLon, startLat, elev + 18),
+              Cesium.Cartesian3.fromDegrees(endLon, endLat, elev + 18)
+            ],
+            width: 3.0,
+            material: new Cesium.PolylineArrowMaterialProperty(
+              Cesium.Color.fromCssColorString("#38bdf8").withAlpha(0.85)
+            )
+          }
+        });
+      }
+    } else if (plate.id === "solar_radiation" || plate.id === "sunlight" || plate.id === "sunpath") {
+      // Sunpath Arc across site (East to West with noon elevation +48°)
+      const arcPts: any[] = [];
+      for (let t = 0; t <= 20; t++) {
+        const frac = t / 20;
+        const pLon = lon + ((frac - 0.5) * 2 * (r * 0.85)) / (111320 * cosLat);
+        const pLat = lat + (Math.sin(frac * Math.PI) * (r * 0.25)) / 111320;
+        const pElev = elev + Math.sin(frac * Math.PI) * 280;
+        arcPts.push(Cesium.Cartesian3.fromDegrees(pLon, pLat, pElev));
+      }
+      ds.entities.add({
+        name: "Solar Azimuth Arc (Equinox / Solstice Transit)",
+        polyline: {
+          positions: arcPts,
+          width: 3.5,
+          material: Cesium.Color.fromCssColorString("#fbbf24")
+        }
+      });
+    } else if (plate.id === "population") {
+      // Population density grid cells
+      const stepM = r * 0.28;
+      for (let dx = -2; dx <= 2; dx++) {
+        for (let dy = -2; dy <= 2; dy++) {
+          if (dx * dx + dy * dy <= 5) {
+            const cLon = lon + (dx * stepM) / (111320 * cosLat);
+            const cLat = lat + (dy * stepM) / 111320;
+            const density = Math.round(12000 + ((dx * 7 + dy * 13) % 5000));
+            ds.entities.add({
+              name: `Density Cell: ${density} ppl/km²`,
+              position: Cesium.Cartesian3.fromDegrees(cLon, cLat, elev + 1),
+              ellipse: {
+                semiMajorAxis: stepM * 0.45,
+                semiMinorAxis: stepM * 0.45,
+                height: elev + 1,
+                material: Cesium.Color.fromCssColorString(
+                  density > 15000 ? "#f97316" : density > 13000 ? "#fbbf24" : "#10b981"
+                ).withAlpha(0.3),
+                outline: true,
+                outlineColor: Cesium.Color.fromCssColorString("#f97316").withAlpha(0.7),
+                outlineWidth: 1.5
+              }
+            });
+          }
+        }
+      }
+    }
+  }, [activePlateId, siteCoordinates, focusRadiusM, plates]);
+
   const handlePreview3DBuilding = useCallback((
     config: BuildingConfig,
     lat: number,
@@ -2963,6 +3425,37 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
             <span>Naksha</span>
           </button>
 
+          {/* 27 Plates & Planetary Computer Trigger */}
+          <button
+            onClick={() => setShowPlates((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
+              showPlates
+                ? "bg-amber-400 text-zinc-950 ring-2 ring-amber-300"
+                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+            }`}
+            title="Open 27 Architectural Plates (Microsoft Planetary Computer & 3D Strata)"
+          >
+            <Layers className="w-3.5 h-3.5 text-amber-400" />
+            <span>Plates</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-zinc-900 text-amber-400 font-semibold">
+              27
+            </span>
+          </button>
+
+          {/* 3D Exploded Axonometric Strata Discs */}
+          <button
+            onClick={() => handleToggleExplode()}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
+              isExploded
+                ? "bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 ring-2 ring-amber-300 font-extrabold"
+                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+            }`}
+            title="Toggle 7-Plate 3D Exploded Axonometric Strata Discs"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>{isExploded ? "Exploded" : "Explode 3D"}</span>
+          </button>
+
           {/* Naksha Site Environmental & Climate Analysis Trigger */}
           <button
             onClick={() => setShowArchiMap(true)}
@@ -3119,17 +3612,8 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
         <div className="pointer-events-auto hidden sm:flex items-center gap-2 bg-[#121214]/95 backdrop-blur-md px-3 py-1 rounded-md border border-[#27272a] text-[10px] text-zinc-300 font-mono shadow-md shrink-0 select-none">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 animate-pulse" />
           <span className="truncate max-w-[280px] lg:max-w-none">
-            Cesium 3D Engine (Backup) · OpenStreetMap 3D Buildings
+            Cesium 3D Engine · OpenStreetMap 3D Buildings · World Terrain
           </span>
-          {onSwitchToOpenFreeMap && (
-            <button
-              onClick={onSwitchToOpenFreeMap}
-              className="ml-2 px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-emerald-400 hover:text-emerald-300 border border-zinc-700 text-[9px] font-semibold transition cursor-pointer"
-              title="Switch back to OpenFreeMap 3D"
-            >
-              ← OpenFreeMap 3D
-            </button>
-          )}
         </div>
 
         {/* Telemetry Bar (pushed cleanly to the right) */}

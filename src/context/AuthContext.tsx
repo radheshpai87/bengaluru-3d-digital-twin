@@ -13,16 +13,18 @@ export interface UserProfile {
 
 interface AuthContextType {
   user: UserProfile | null;
+  token: string | null;
   isAuthenticated: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
-  signup: (name: string, email: string, pass: string, role: UserProfile["role"]) => Promise<{ success: boolean; error?: string }>;
+  signup: (name: string, email: string, pass: string, role: UserProfile["role"], organization?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   openAuthModal: () => void;
   closeAuthModal: () => void;
   isAuthModalOpen: boolean;
 }
 
-const STORAGE_KEY = "naksha_auth_user";
+const STORAGE_USER_KEY = "naksha_auth_user";
+const STORAGE_TOKEN_KEY = "naksha_jwt_token";
 
 // Default demo accounts
 export const DEMO_ACCOUNTS = [
@@ -50,77 +52,113 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  // Restore stored session on mount
+  // Restore stored session and verify JWT on mount
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        setUser(JSON.parse(stored));
-      } else {
-        // Default guest user logged in as Architect for immediate exploration
-        const defaultUser: UserProfile = {
-          id: "demo-architect-1",
-          name: "Arun Sharma",
-          email: "architect@naksha.ai",
-          role: "Architect",
-          organization: "Studio Naksha Bengaluru"
-        };
-        setUser(defaultUser);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(defaultUser));
+    async function initAuth() {
+      try {
+        const storedToken = localStorage.getItem(STORAGE_TOKEN_KEY);
+        const storedUser = localStorage.getItem(STORAGE_USER_KEY);
+
+        if (storedToken) {
+          // Verify JWT with backend
+          const res = await fetch("/api/auth/me", {
+            headers: { Authorization: `Bearer ${storedToken}` }
+          });
+          const data = await res.json();
+          if (data.success && data.user) {
+            setUser(data.user);
+            setToken(storedToken);
+            return;
+          }
+        }
+
+        if (storedUser) {
+          setUser(JSON.parse(storedUser));
+        } else {
+          // Auto login default demo Architect with a real signed JWT
+          const loginRes = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: "architect@naksha.ai", password: "demo_password_2026" })
+          });
+          const loginData = await loginRes.json();
+          if (loginData.success && loginData.user) {
+            setUser(loginData.user);
+            setToken(loginData.token);
+            localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(loginData.user));
+            localStorage.setItem(STORAGE_TOKEN_KEY, loginData.token);
+          }
+        }
+      } catch {
+        // non-blocking
       }
-    } catch {
-      // ignore storage errors
     }
+
+    initAuth();
   }, []);
 
   const login = async (email: string, password: string) => {
-    if (!password) return { success: false, error: "Password required" };
-    // Check if matching demo account
-    const matched = DEMO_ACCOUNTS.find((a) => a.email.toLowerCase() === email.toLowerCase());
-    const loggedUser: UserProfile = {
-      id: "user-" + Date.now(),
-      name: matched ? matched.name : email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-      email,
-      role: matched ? matched.role : "Architect",
-      organization: matched?.organization || "Bengaluru Spatial Lab"
-    };
-
-    setUser(loggedUser);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(loggedUser));
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+
+      if (!data.success) {
+        return { success: false, error: data.error || "Login failed" };
+      }
+
+      setUser(data.user);
+      setToken(data.token);
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(data.user));
+      localStorage.setItem(STORAGE_TOKEN_KEY, data.token);
+      setIsAuthModalOpen(false);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Network error" };
+    }
+  };
+
+  const signup = async (name: string, email: string, password: string, role: UserProfile["role"], organization?: string) => {
+    try {
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password, role, organization })
+      });
+      const data = await res.json();
+
+      if (!data.success) {
+        return { success: false, error: data.error || "Signup failed" };
+      }
+
+      setUser(data.user);
+      setToken(data.token);
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(data.user));
+      localStorage.setItem(STORAGE_TOKEN_KEY, data.token);
+      setIsAuthModalOpen(false);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Network error" };
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
     } catch {
       // non-blocking
     }
-    setIsAuthModalOpen(false);
-    return { success: true };
-  };
-
-  const signup = async (name: string, email: string, password: string, role: UserProfile["role"]) => {
-    if (!password) return { success: false, error: "Password required" };
-    const newUser: UserProfile = {
-      id: "user-" + Date.now(),
-      name: name.trim() || email.split("@")[0],
-      email,
-      role,
-      organization: "Bengaluru Urban Practice"
-    };
-
-    setUser(newUser);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newUser));
-    } catch {
-      // non-blocking
-    }
-    setIsAuthModalOpen(false);
-    return { success: true };
-  };
-
-  const logout = () => {
     setUser(null);
+    setToken(null);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_USER_KEY);
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
     } catch {
       // non-blocking
     }
@@ -130,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
+        token,
         isAuthenticated: !!user,
         login,
         signup,

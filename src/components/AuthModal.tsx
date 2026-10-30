@@ -210,6 +210,21 @@ export default function AuthModal() {
           </button>
         </form>
 
+        {/* Dedicated Auth Page Link */}
+        <div className="px-6 py-2 bg-zinc-950/80 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400">
+          <span className="font-mono text-[10px] text-emerald-400 flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            HS256 JWT Security
+          </span>
+          <a
+            href="/login"
+            className="text-amber-400 hover:text-amber-300 font-medium text-xs flex items-center gap-1"
+          >
+            <span>Dedicated Auth Page</span>
+            <span>&rarr;</span>
+          </a>
+        </div>
+
         {/* 1-Click Demo Logins */}
         <div className="px-6 pb-6 pt-2 border-t border-zinc-800/80 bg-[#101014]">
           <div className="flex items-center gap-1.5 text-[10px] uppercase font-bold text-zinc-400 mb-2.5">

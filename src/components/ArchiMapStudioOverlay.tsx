@@ -523,7 +523,7 @@ export default function ArchiMapStudioOverlay({
             </div>
           </div>
 
-          {/* Base Map Switcher: OpenFreeMap 3D vs Satellite Map */}
+          {/* Base Map Switcher: Cesium 3D vs Satellite Map */}
           <div className="hidden md:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("osm")}
@@ -532,9 +532,9 @@ export default function ArchiMapStudioOverlay({
                   ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="OpenFreeMap 3D (Vibrant Street Colors + 3D Building Typology)"
+              title="Cesium 3D (3D Buildings, Bengaluru Elevation Terrain & Infrastructure)"
             >
-              <span>🗺️ OpenFreeMap 3D</span>
+              <span>🌐 Cesium 3D</span>
             </button>
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}
@@ -1314,7 +1314,7 @@ export default function ArchiMapStudioOverlay({
                 <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
                   GIS &amp; 3D LAYERS
                 </div>
-                <span className="text-[10px] text-emerald-400 font-mono">OpenFreeMap</span>
+                <span className="text-[10px] text-amber-400 font-mono">Cesium 3D</span>
               </div>
 
               {/* 27 Exploded Strata Plates CTA */}
