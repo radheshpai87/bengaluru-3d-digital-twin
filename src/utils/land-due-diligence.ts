@@ -42,10 +42,25 @@ function haversineMeters(lon1: number, lat1: number, lon2: number, lat2: number)
 
 export function calculatePolygonAreaAndLengths(corners: [number, number][]) {
   if (!corners || corners.length < 3) {
-    return { areaM2: 0, areaSqM: 0, areaSqFt: 0, edgeLengthsM: [], edgeLengthsFt: [] };
+    return { areaM2: 0, areaSqM: 0, areaSqFt: 0, perimeterM: 0, perimeterFt: 0, edgeLengthsM: [], edgeLengthsFt: [] };
   }
-  const c0 = corners[0];
-  const xy = corners.map((c) => [
+
+  // Strip trailing duplicate point if closed polygon
+  const cleanCoords = [...corners];
+  if (
+    cleanCoords.length > 3 &&
+    Math.abs(cleanCoords[0][0] - cleanCoords[cleanCoords.length - 1][0]) < 1e-9 &&
+    Math.abs(cleanCoords[0][1] - cleanCoords[cleanCoords.length - 1][1]) < 1e-9
+  ) {
+    cleanCoords.pop();
+  }
+
+  if (cleanCoords.length < 3) {
+    return { areaM2: 0, areaSqM: 0, areaSqFt: 0, perimeterM: 0, perimeterFt: 0, edgeLengthsM: [], edgeLengthsFt: [] };
+  }
+
+  const c0 = cleanCoords[0];
+  const xy = cleanCoords.map((c) => [
     (c[0] - c0[0]) * 108485,
     (c[1] - c0[1]) * 110852
   ]);
@@ -53,6 +68,8 @@ export function calculatePolygonAreaAndLengths(corners: [number, number][]) {
   let areaM2 = 0;
   const edgeLengthsM: number[] = [];
   const edgeLengthsFt: number[] = [];
+  let perimeterM = 0;
+  let perimeterFt = 0;
   const n = xy.length;
   for (let i = 0; i < n; i++) {
     const next = (i + 1) % n;
@@ -60,12 +77,23 @@ export function calculatePolygonAreaAndLengths(corners: [number, number][]) {
     const dx = xy[next][0] - xy[i][0];
     const dy = xy[next][1] - xy[i][1];
     const lenM = Math.sqrt(dx * dx + dy * dy);
+    const lenFt = lenM * 3.28084;
     edgeLengthsM.push(Math.round(lenM * 10) / 10);
-    edgeLengthsFt.push(Math.round(lenM * 3.28084 * 10) / 10);
+    edgeLengthsFt.push(Math.round(lenFt * 10) / 10);
+    perimeterM += lenM;
+    perimeterFt += lenFt;
   }
   areaM2 = Math.round((Math.abs(areaM2) / 2) * 10) / 10;
   const areaSqFt = Math.round(areaM2 * 10.76391);
-  return { areaM2, areaSqM: areaM2, areaSqFt, edgeLengthsM, edgeLengthsFt };
+  return {
+    areaM2,
+    areaSqM: areaM2,
+    areaSqFt,
+    perimeterM: Math.round(perimeterM * 10) / 10,
+    perimeterFt: Math.round(perimeterFt * 10) / 10,
+    edgeLengthsM,
+    edgeLengthsFt
+  };
 }
 
 export function createRectangularCorners(

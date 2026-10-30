@@ -210,5 +210,45 @@ export const BENGALURU_LOCATIONS: BengaluruLocation[] = [
     pitch: -45,
     heading: 0,
     description: "East Bengaluru BBMP Ward covering International Tech Park corridor and Kadugodi."
+  },
+  {
+    name: "HSR Layout (BDA Sectors 1-7)",
+    category: "Tech Hub",
+    lat: 12.9116,
+    lon: 77.6432,
+    height: 1200,
+    pitch: -35,
+    heading: 0,
+    description: "Premier BDA planned residential & startup corridor connecting Koramangala and Outer Ring Road."
+  },
+  {
+    name: "Bellandur (Outer Ring Road Tech Corridor)",
+    category: "Tech Hub",
+    lat: 12.9260,
+    lon: 77.6762,
+    height: 1400,
+    pitch: -35,
+    heading: 45,
+    description: "Major tech ecosystem along ORR housing EcoWorld, EcoSpace, and Prestige Tech Park."
+  },
+  {
+    name: "Indiranagar (100 Feet Road & CMH Road)",
+    category: "Landmark",
+    lat: 12.9784,
+    lon: 77.6408,
+    height: 900,
+    pitch: -32,
+    heading: 0,
+    description: "Vibrant high-street retail, dining, and transit-oriented development hub on Purple Line."
+  },
+  {
+    name: "Whitefield (ITPB & Hope Farm)",
+    category: "Tech Hub",
+    lat: 12.9845,
+    lon: 77.7470,
+    height: 1500,
+    pitch: -35,
+    heading: 315,
+    description: "Silicon plateau tech park epicenter and terminal corridor of Namma Metro Purple Line."
   }
 ];
