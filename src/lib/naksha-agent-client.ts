@@ -1,4 +1,11 @@
 import { AgentMessage, AgentToolCall, ToolResult, validateToolCall } from "./naksha-tools";
+import { sanitizeToolData } from "./ai-guards";
+import { landIntent } from "./land-assessment";
+
+function boundedToolResult(result: ToolResult): ToolResult {
+  const clean = sanitizeToolData(result) as ToolResult;
+  return JSON.stringify(clean).length > 23000 ? { ok: false, error: "Tool result is too large; use a smaller geographic scope." } : clean;
+}
 
 export interface AgentReply { reply: string; toolCalls: AgentToolCall[]; engine: string }
 export interface AgentTurnResult {
@@ -25,12 +32,24 @@ export async function runAgentTurn(options: {
   request: (messages: AgentMessage[], toolsEnabled: boolean) => Promise<AgentReply>;
   execute: (call: AgentToolCall) => Promise<ToolResult>;
   onProgress?: (message: string) => void;
+  readProjectBeforePlanning?: boolean;
 }): Promise<AgentTurnResult> {
   const messages: AgentMessage[] = [...boundedHistory(options.history), { role: "user", content: options.query }];
   const operations: AgentTurnResult["operations"] = [];
   let engine = "Naksha AI";
   let count = 0;
   try {
+    if (options.readProjectBeforePlanning && landIntent(options.query, options.history.findLast(message => message.role === "user")?.content || "") !== "none") {
+      const call: AgentToolCall = { id: `context-${Date.now()}`, type: "function", function: { name: "read_project", arguments: "{}" } };
+      messages.push({ role: "assistant", content: null, tool_calls: [call] });
+      options.onProgress?.("Reading the current plot and design…");
+      let result: ToolResult;
+      try { result = boundedToolResult(await options.execute(call)); }
+      catch { result = { ok: false, error: "Current project context is unavailable." }; }
+      operations.push({ name: call.function.name, ok: result.ok, error: result.error });
+      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+      count++;
+    }
     for (let round = 0; round <= 8; round++) {
       options.onProgress?.(round === 0 ? "Thinking…" : "Reviewing results…");
       const response = await options.request(messages, count < 8);
@@ -50,7 +69,7 @@ export async function runAgentTurn(options: {
           if (count >= 8) throw new Error("Operation limit reached; this operation was not executed.");
           count++;
           options.onProgress?.(`Working: ${call.function.name.replaceAll("_", " ")}…`);
-          result = await options.execute(call);
+          result = boundedToolResult(await options.execute(call));
         } catch (error) {
           result = { ok: false, error: error instanceof Error ? error.message : "Operation failed." };
         }

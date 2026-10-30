@@ -27,6 +27,7 @@ describe("Conditional land conclusions", () => {
     assert.equal(landIntent("Is this land approvable?"), "planning");
     assert.equal(landIntent("Build a big tower in this residential area"), "planning");
     assert.equal(landIntent("Can I build here? Also tell me a joke."), "planning");
+    assert.equal(landIntent("Make it G+3"), "adjustment");
   });
   it("leads with a conflict and recalculates a floor-only alternative", () => {
     const assessment = assessLand(evidenceMessages())!;

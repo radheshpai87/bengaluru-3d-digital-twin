@@ -30,6 +30,7 @@ import {
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { AgentToolCall, ToolResult, toolSchemas, validateToolCall } from "@/lib/naksha-tools";
 import { computeBuildingFootprint, measureConceptualBuilding } from "@/utils/conceptual-building";
+import { projectFingerprint } from "@/lib/land-assessment";
 
 // Helper to compute perimeter handle point at circle edge
 const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
@@ -923,12 +924,19 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
       switch (call.function.name) {
         case "read_project":
           return { ok: true, data: {
+            fingerprint: await projectFingerprint(plot, config),
             site: { ...siteCoordinatesRef.current, elevationSource: "default estimate, not surveyed" },
             plot,
             building: { ...config, heightM: config.floors * 3.5, floorHeightAssumptionM: 3.5 },
             layers: layersRef.current,
             notes: ["Preset rectangles are hypothetical, not cadastral boundaries.", "Road width is a configured assumption unless supplied by the user.", "Run evaluate_plot for fresh preliminary screening. Title and legal buildability are unverified."],
           } };
+        case "search_knowledge": {
+          const input = toolSchemas.search_knowledge.parse(args);
+          const response = await fetch(`/api/ai-knowledge?q=${encodeURIComponent(input.query)}`, { signal: AbortSignal.timeout(7000) });
+          const data = await response.json();
+          return response.ok ? { ok: true, data } : { ok: false, error: data.error || "Knowledge retrieval failed." };
+        }
         case "search_location": {
           const input = toolSchemas.search_location.parse(args);
           const response = await fetch(`/api/ai-location?q=${encodeURIComponent(input.query)}`, { signal: AbortSignal.timeout(10000) });
@@ -960,7 +968,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           setBuildingConfig(previous.config);
           setSiteEvaluation(null);
           if (!previous.plot) setProposedBuildingState(null);
-          return { ok: true, data: previous };
+          return { ok: true, data: { ...previous, fingerprint: await projectFingerprint(previous.plot, previous.config) } };
         }
         case "navigate": {
           const input = toolSchemas.navigate.parse(args);
@@ -1005,7 +1013,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           const input = toolSchemas.create_concept_plot.parse(args);
           agentUndoRef.current.push({ plot, config: { ...config } });
           handleSelectPresetPlot(input.widthFt, input.depthFt, "AI conceptual plot (hypothetical)");
-          return { ok: true, data: { plot: activePlotRef.current, note: "Hypothetical rectangle at the selected site; not a verified parcel or listing." } };
+          return { ok: true, data: { plot: activePlotRef.current, fingerprint: await projectFingerprint(activePlotRef.current, buildingConfigRef.current), note: "Hypothetical rectangle at the selected site; not a verified parcel or listing." } };
         }
         case "update_building": {
           if (!plot) throw new Error("Select a plot first, or provide dimensions for a hypothetical plot.");
@@ -1014,7 +1022,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           const next = { ...config, ...input };
           buildingConfigRef.current = next;
           setBuildingConfig(next);
-          return { ok: true, data: { ...next, heightM: next.floors * 3.5, note: "Conceptual block updated. Evaluate the plot to review preliminary constraints. Footprint is a scaled illustration, not a verified setback envelope." } };
+          return { ok: true, data: { ...next, fingerprint: await projectFingerprint(plot, next), heightM: next.floors * 3.5, note: "Conceptual block updated. Evaluate the plot to review preliminary constraints. Footprint is a scaled illustration, not a verified setback envelope." } };
         }
         case "evaluate_plot": {
           if (!plot) throw new Error("No plot selected. Supply a boundary or dimensions for a hypothetical plot.");
@@ -1028,20 +1036,23 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           setSiteEvaluation(result);
           const block = measureConceptualBuilding(plot.corners, config.floors);
           return { ok: true, data: {
+            fingerprint: await projectFingerprint(plot, config),
             evidence: "Preliminary heuristic screening; not legal, title, geotechnical or construction approval.",
+            dataCoverage: result.dataCoverage,
             plotAreaSqFt: result.plotAreaSqFt, plotAreaSqM: result.plotAreaSqM,
             configuredBuilding: config,
             estimatedFar: result.permissibleFar,
             estimatedMaxBuiltUpAreaSqFt: result.maxBuiltUpAreaSqFt,
             estimatedSetbacks: result.setbacks,
             estimatedMaxHeightM: result.maxPermissibleHeightM,
+            estimatedMaxCoveragePct: result.maxCoveragePct,
             conceptualBlock: {
               ...block,
               exceedsEstimatedFar: block.totalFloorAreaSqFt > result.maxBuiltUpAreaSqFt,
               note: "Computed from the displayed scaled footprint; no FAR exemptions or architectural deductions modeled.",
             },
-            lakeScreening: { name: result.nearestLakeName, distanceM: result.nearestLakeDistanceM, status: result.lakeBufferStatus },
-            drainScreening: { name: result.nearestDrainName, distanceM: result.nearestDrainDistanceM, status: result.drainBufferStatus },
+            lakeScreening: { name: result.nearestLakeName, distanceM: result.dataCoverage?.lakes ? result.nearestLakeDistanceM : null, status: result.dataCoverage?.lakes ? result.lakeBufferStatus : "unknown" },
+            drainScreening: { name: result.nearestDrainName, distanceM: result.dataCoverage?.drains ? result.nearestDrainDistanceM : null, status: result.dataCoverage?.drains ? result.drainBufferStatus : "unknown" },
             screeningRestriction: result.isBuildingPermitted === false ? "A possible land-use or environmental restriction was flagged by the heuristic evaluator. Classification and ownership remain unverified; obtain authoritative records." : null,
             ownership: "Unknown; authoritative property records required.",
             note: "Distances depend on bundled GIS coverage. Rule values and surveyed access require verification. The visual footprint does not implement these setbacks.",

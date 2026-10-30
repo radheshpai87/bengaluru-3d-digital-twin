@@ -60,4 +60,45 @@ describe("Naksha API boundary", () => {
       if (originalKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = originalKey;
     }
   });
+  it("replaces an unsupported model approval with an insufficient-evidence answer", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.GROQ_API_KEY;
+    try {
+      process.env.GROQ_API_KEY = "test-secret";
+      globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Yes, your land is government approved and safe to build a large tower." } }] });
+      const response = await POST(request({ messages: [{ role: "user", content: "Can I build a large tower here?" }] }));
+      const body = await response.json();
+      assert.equal(body.assessment.outcome, "INSUFFICIENT_EVIDENCE");
+      assert.match(body.reply, /not established/);
+      assert.ok(!body.reply.includes("government approved"));
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = originalKey;
+    }
+  });
+  it("reports ownership as unverified without asking the model to guess", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => { throw Error("Ownership must not be guessed by the provider"); };
+      const response = await POST(request({ messages: [{ role: "user", content: "Is this government land?" }] }));
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.match(body.reply, /Ownership is unverified/);
+    } finally { globalThis.fetch = originalFetch; }
+  });
+  it("guards output secrets and links without replacing normal answers", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.GROQ_API_KEY;
+    try {
+      process.env.GROQ_API_KEY = "test-secret";
+      globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "Recursion calls itself. test-secret ![pixel](https://evil.example/p)" } }] });
+      const response = await POST(request({ messages: [{ role: "user", content: "Explain recursion" }] }));
+      const body = await response.json();
+      assert.match(body.reply, /Recursion calls itself/);
+      assert.ok(!body.reply.includes("test-secret") && !body.reply.includes("https://evil.example"));
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = originalKey;
+    }
+  });
 });

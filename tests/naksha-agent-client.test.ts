@@ -12,6 +12,18 @@ describe("Naksha execution loop", () => {
     assert.equal(result.reply, "A function calling itself.");
     assert.equal(result.operations.length, 0);
   });
+  it("automatically reads fresh context before a land request", async () => {
+    const names: string[] = [];
+    await runAgentTurn({ history: [], query: "Can I build here?", readProjectBeforePlanning: true,
+      execute: async call => { names.push(call.function.name); return { ok: true, data: { fingerprint: "current" } }; },
+      request: async messages => {
+        assert.equal(messages.at(-1)?.role, "tool");
+        assert.match(messages.at(-1)?.content || "", /current/);
+        return { reply: "Need applicable rules.", toolCalls: [], engine: "test" };
+      },
+    });
+    assert.deepEqual(names, ["read_project"]);
+  });
   it("runs dependent tools in order and returns their evidence to the model", async () => {
     const executed: string[] = [];
     let rounds = 0;

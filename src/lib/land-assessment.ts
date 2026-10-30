@@ -9,12 +9,14 @@ export function landIntent(query: string, previousQuery = ""): LandIntent {
   if (/^(?:what (?:is|are|does)|explain|define)\b/.test(q) && !specific) return "none";
   if (/\b(own(?:s|er|ership)?|government land|private land|title|khata|kharab)\b/.test(q) && (specific || /\b(is this|is it|who|check|verify)\b/.test(q))) return "ownership";
   if (/\b(buy|purchase|sell|selling)\b/.test(q) && /\b(plot|land|property|site)\b/.test(q)) return "purchase";
-  if (/\b(reduce|increase|adjust|modify|resize|move|change|smaller|bigger|compare)\b/.test(q) && (specific || /\b(block|building|footprint|floors?|storeys?)\b/.test(q))) return "adjustment";
+  if (/\b(reduce|increase|adjust|modify|resize|move|change|make|set|smaller|bigger|compare)\b/.test(q) && (specific || /\b(block|building|footprint|floors?|storeys?)\b/.test(q))) return "adjustment";
   if (/\b(can (?:i|we)|could (?:i|we)|is it possible to|allowed to)\s+(?:build|construct|develop)\b/.test(q)
     || /\b(create|generate|build|construct|evaluate|check|assess)\b/.test(q) && (specific || /\b(building|tower|house|apartment|complex|mall|feasibility|construction|plot|g\s*\+)\b/.test(q))
     || specific && /\b(approved|approvable|approval|permitted|buildable|suitable|feasible)\b/.test(q)) return "planning";
   if (specific && /\b(lake|drain|buffer|setbacks?|far|height|zoning|road|restrictions?|flood)\b/.test(q)) return "constraints";
   if (/\b(what about|make it|what can i change|another option|what else)\b/.test(q) && landIntent(previousQuery) !== "none") return "adjustment";
+  const previousIntent = previousQuery ? landIntent(previousQuery) : "none";
+  if (previousIntent !== "none" && /^(?:yes\b|ok(?:ay)?\b|sure\b|is (?:it|that) (?:safe|approved|allowed|possible)|can i (?:do that|go ahead|proceed)|what should i do)/.test(q)) return previousIntent;
   return "none";
 }
 

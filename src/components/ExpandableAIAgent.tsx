@@ -27,6 +27,7 @@ import { SiteEvaluationResult } from "@/types/due-diligence";
 import type { MapAction } from "@/app/api/ai-chat/route";
 import { AgentMessage, AgentToolCall, ToolResult } from "@/lib/naksha-tools";
 import { runAgentTurn } from "@/lib/naksha-agent-client";
+import { cleanText, redactSecrets } from "@/lib/ai-guards";
 import AIResponseRenderer from "@/components/AIResponseRenderer";
 
 interface ExpandableAIAgentProps {
@@ -263,7 +264,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
   };
 
   const handleSendMessage = async (queryText?: string) => {
-    const q = (queryText || input).trim();
+    const q = redactSecrets(cleanText(queryText || input)).trim();
     if (!q || busyRef.current) return;
     busyRef.current = true;
     setLoading(true);
@@ -276,6 +277,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
     try {
       const result = await runAgentTurn({
         history: conversationRef.current, query: q, onProgress: setProgress,
+        readProjectBeforePlanning: Boolean(onExecuteTool),
         execute: async call => {
           if (!onExecuteTool) return { ok: false, error: "AI map tools are available in the default OpenFreeMap viewer. Switch back to use them." };
           if (Date.now() >= deadline) return { ok: false, error: "Request time limit reached." };
@@ -391,7 +393,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
             Screening FAR: {evaluation?.permissibleFar ?? "Not evaluated"}
           </span>
           <span className="text-sky-400 bg-sky-950/40 px-2 py-0.5 rounded border border-sky-500/30">
-            Lake screening: {evaluation?.lakeBufferStatus ?? "Not evaluated"}
+            Lake screening: {evaluation?.dataCoverage?.lakes === false ? "Unavailable" : evaluation?.lakeBufferStatus ?? "Not evaluated"}
           </span>
         </div>
       </div>
