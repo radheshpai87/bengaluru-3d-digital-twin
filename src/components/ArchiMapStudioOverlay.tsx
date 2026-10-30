@@ -98,6 +98,8 @@ interface ArchiMapStudioOverlayProps {
   onToggleShowPlates?: () => void;
   isExploded?: boolean;
   onToggleExplode?: (exploded: boolean) => void;
+  isAIAgentOpen?: boolean;
+  onToggleAIAgent?: () => void;
 }
 
 export interface ActivePlotData {
@@ -318,7 +320,9 @@ export default function ArchiMapStudioOverlay({
   showPlates = false,
   onToggleShowPlates,
   isExploded = false,
-  onToggleExplode
+  onToggleExplode,
+  isAIAgentOpen = false,
+  onToggleAIAgent = () => {}
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -586,6 +590,19 @@ export default function ArchiMapStudioOverlay({
               }`}>
                 27
               </span>
+            </button>
+            {/* AI Spatial Planning Copilot Button */}
+            <button
+              onClick={onToggleAIAgent}
+              className={`transition flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+                isAIAgentOpen
+                  ? "bg-emerald-500 text-white shadow-md shadow-emerald-500/30"
+                  : "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30"
+              }`}
+              title="Open Expandable Naksha AI Spatial Copilot"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+              <span>AI COPILOT</span>
             </button>
             <button
               onClick={() => onToggleExplode && onToggleExplode(!isExploded)}

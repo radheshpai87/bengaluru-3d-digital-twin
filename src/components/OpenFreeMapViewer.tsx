@@ -18,6 +18,7 @@ import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
 import PlatesManagerPanel from "@/components/PlatesManagerPanel";
+import ExpandableAIAgent from "@/components/ExpandableAIAgent";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES, generateStrataPlatesGeoJSON } from "@/utils/planetary-computer";
 import { PenTool, RotateCcw } from "lucide-react";
@@ -104,6 +105,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
   }, [focusRadiusM]);
 
   const [isPickingSite, setIsPickingSite] = useState<boolean>(false);
+  const [isAIAgentOpen, setIsAIAgentOpen] = useState<boolean>(false);
   const isPickingSiteRef = useRef<boolean>(false);
 
   // Active Plot & 3D Building States
@@ -1005,6 +1007,19 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         onToggleShowPlates={() => setShowPlates(!showPlates)}
         isExploded={isExploded}
         onToggleExplode={handleToggleExplode}
+        isAIAgentOpen={isAIAgentOpen}
+        onToggleAIAgent={() => setIsAIAgentOpen((prev) => !prev)}
+      />
+
+      {/* Expandable Precision Spatial AI Agent (Sliding Half-Screen Drawer) */}
+      <ExpandableAIAgent
+        isOpen={isAIAgentOpen}
+        onClose={() => setIsAIAgentOpen(false)}
+        currentLat={siteCoordinates.lat}
+        currentLon={siteCoordinates.lon}
+        plotCorners={plotCorners}
+        evaluation={siteEvaluation}
+        onFlyToLocation={flyToLocation}
       />
 
       {/* 27 Plates & Microsoft Planetary Computer Panel */}

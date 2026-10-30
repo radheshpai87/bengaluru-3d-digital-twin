@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "copy-cesium": "mkdir -p public/cesium && cp -r node_modules/cesium/Build/Cesium/* public/cesium/ && cp node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs public/maplibre-gl-worker.mjs",
+    "copy-cesium": "node scripts/copy-cesium.mjs",
     "postinstall": "npm run copy-cesium",
     "dev": "npm run copy-cesium && next dev",
     "build": "npm run copy-cesium && next build",
