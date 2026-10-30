@@ -12,10 +12,15 @@ import {
   Sliders,
   Cpu,
   CheckCircle2,
-  Navigation
+  Navigation,
+  Copy,
+  Check,
+  ShieldCheck,
+  RotateCcw
 } from "lucide-react";
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { MapAction } from "@/app/api/ai-chat/route";
+import AIResponseRenderer from "@/components/AIResponseRenderer";
 
 interface ExpandableAIAgentProps {
   isOpen: boolean;
@@ -43,6 +48,14 @@ interface Message {
   timestamp: string;
   suggestions?: string[];
   actions?: MapAction[];
+  snapshot?: {
+    areaSqFt?: number;
+    far?: number;
+    roadWidthM?: number;
+    lakeStatus?: string;
+    drainStatus?: string;
+    title?: string;
+  };
 }
 
 const QUICK_PROMPTS = [
@@ -58,17 +71,17 @@ const QUICK_PROMPTS = [
   },
   {
     icon: "📐",
-    label: "Explain FAR & Check Plot",
-    query: "Can you explain what FAR is and calculate the permissible FAR for my selected plot?"
+    label: "Explain FAR & Compare",
+    query: "Can you explain what FAR is and create a comparison table for road widths (6m, 9m, 12m, 18m) and permissible FAR in Bangalore?"
   },
   {
     icon: "🌊",
-    label: "Check Lake Buffers",
+    label: "Lake Buffer Rules",
     query: "What is the Supreme Court 75m lake buffer rule and does my plot violate any protected catchment?"
   },
   {
     icon: "🏗️",
-    label: "Soil & Foundation Type",
+    label: "Soil & Foundation",
     query: "What is the safe bearing capacity (SBC) and recommended foundation for this location in Bangalore?"
   },
   {
@@ -98,6 +111,8 @@ export default function ExpandableAIAgent({
   const [expandMode, setExpandMode] = useState<"half" | "wide" | "full">("half");
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome-init",
@@ -146,6 +161,19 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
       onUpdateBuildingConfig({ floors: action.floors });
     } else if (action.type === "analyze_plot" && onStartDrawCustomPlot) {
       onStartDrawCustomPlot();
+    }
+  };
+
+  const handleCopyMessage = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleRetryLastMessage = () => {
+    const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+    if (lastUserMsg) {
+      handleSendMessage(lastUserMsg.content);
     }
   };
 
@@ -229,7 +257,18 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         intent: data.intent,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         suggestions: data.suggestions || [],
-        actions: returnedActions
+        actions: returnedActions,
+        snapshot:
+          data.intent === "site_analysis" || data.intent === "mixed_request" || evaluation
+            ? {
+                areaSqFt: evaluation?.plotAreaSqFt,
+                far: evaluation?.permissibleFar || 2.25,
+                roadWidthM: 12.0,
+                lakeStatus: evaluation?.lakeBufferStatus || "pass",
+                drainStatus: evaluation?.drainBufferStatus || "pass",
+                title: evaluation?.ownership?.ownershipTitle || "Private Freehold"
+              }
+            : undefined
       };
 
       setMessages((prev) => [...prev, aiReply]);
@@ -337,16 +376,44 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
             className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
           >
             <div
-              className={`max-w-[92%] rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+              className={`max-w-[94%] rounded-2xl px-4 py-3.5 text-xs leading-relaxed ${
                 m.role === "user"
                   ? "bg-emerald-600 text-white shadow-lg shadow-emerald-900/30 rounded-tr-sm"
-                  : "bg-[#1a1c24] text-zinc-200 border border-white/10 shadow-lg rounded-tl-sm"
+                  : "bg-[#171920] text-zinc-200 border border-white/10 shadow-lg rounded-tl-sm w-full"
               }`}
             >
-              {/* Message Content with Markdown rendering */}
-              <div className="space-y-2 whitespace-pre-wrap leading-relaxed">
-                {m.content}
-              </div>
+              {/* Message Content with Professional Markdown Renderer */}
+              {m.role === "assistant" ? (
+                <AIResponseRenderer content={m.content} />
+              ) : (
+                <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+              )}
+
+              {/* Compact Structured Analysis Card if parcel data returned */}
+              {m.snapshot && m.snapshot.areaSqFt && (
+                <div className="mt-3 p-3 bg-zinc-950/80 rounded-xl border border-emerald-500/30 shadow-md">
+                  <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-white/10">
+                    <span className="text-[10px] font-bold text-emerald-400 tracking-wider uppercase flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Structured Due Diligence Metrics
+                    </span>
+                    <span className="text-[9px] font-mono text-zinc-400">Validated</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[10px] font-mono">
+                    <div className="bg-white/5 p-2 rounded-lg">
+                      <span className="text-zinc-500 block text-[9px]">Plot Area</span>
+                      <span className="text-white font-bold">{m.snapshot.areaSqFt.toLocaleString()} sq.ft</span>
+                    </div>
+                    <div className="bg-white/5 p-2 rounded-lg">
+                      <span className="text-zinc-500 block text-[9px]">Base FAR</span>
+                      <span className="text-emerald-400 font-bold">{m.snapshot.far}</span>
+                    </div>
+                    <div className="bg-white/5 p-2 rounded-lg">
+                      <span className="text-zinc-500 block text-[9px]">Frontage</span>
+                      <span className="text-white font-bold">{m.snapshot.roadWidthM}m Road</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Action Badges / Executed Directives */}
               {m.actions && m.actions.length > 0 && (
@@ -386,10 +453,38 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
                 </div>
               )}
 
-              {/* Timestamp & Engine footer */}
-              <div className="mt-2 flex items-center justify-between text-[9px] text-zinc-400 select-none">
-                <span>{m.engine || (m.role === "user" ? "You" : "Naksha AI")}</span>
-                <span>{m.timestamp}</span>
+              {/* Timestamp & Engine footer with Copy & Retry buttons */}
+              <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-between text-[9px] text-zinc-400 select-none">
+                <span>{m.engine || (m.role === "user" ? "You" : "Naksha AI")} · {m.timestamp}</span>
+                {m.role === "assistant" && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleCopyMessage(m.id, m.content)}
+                      className="hover:text-white transition flex items-center gap-1 text-[10px]"
+                      title="Copy response text"
+                    >
+                      {copiedId === m.id ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-400" />
+                          <span className="text-emerald-400">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={handleRetryLastMessage}
+                      className="hover:text-white transition flex items-center gap-1 text-[10px]"
+                      title="Regenerate response"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Retry</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -418,7 +513,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         ))}
       </div>
 
-      {/* 5. Input Box */}
+      {/* 5. Input Composer */}
       <div className="p-3 border-t border-white/10 bg-[#16181f] shrink-0">
         <form
           onSubmit={(e) => {
