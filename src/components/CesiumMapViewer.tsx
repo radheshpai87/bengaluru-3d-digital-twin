@@ -33,6 +33,7 @@ import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapStudioOverlay, { ActivePlotData, ActiveBuildingConfig } from "@/components/ArchiMapStudioOverlay";
 import PlatesManagerPanel from "@/components/PlatesManagerPanel";
 import ExplodedDiagramStudio from "@/components/ExplodedDiagramStudio";
+import ExpandableAIAgent from "@/components/ExpandableAIAgent";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES } from "@/utils/planetary-computer";
 import { useAuth } from "@/context/AuthContext";
@@ -503,6 +504,7 @@ export default function CesiumMapViewer() {
     }
   }, [searchParams]);
 
+  const [isAIAgentOpen, setIsAIAgentOpen] = useState<boolean>(false);
   const [studioMode, setStudioMode] = useState<boolean>(true);
   const studioModeRef = useRef<boolean>(true);
   useEffect(() => {
@@ -3288,6 +3290,8 @@ export default function CesiumMapViewer() {
           isExploded={isExploded}
           onToggleExplode={handleToggleExplode}
           onOpenExplodedStudio={() => setShowExplodedStudio(true)}
+          isAIAgentOpen={isAIAgentOpen}
+          onToggleAIAgent={() => setIsAIAgentOpen((prev) => !prev)}
         />
       ) : (
         <>
@@ -3735,6 +3739,28 @@ export default function CesiumMapViewer() {
         centerLat={siteCoordinates.lat}
         siteRadiusM={focusRadiusM}
         siteName="Bengaluru Urban Core"
+      />
+
+      {/* Expandable Precision Spatial AI Agent */}
+      <ExpandableAIAgent
+        isOpen={isAIAgentOpen}
+        onClose={() => setIsAIAgentOpen(false)}
+        currentLat={siteCoordinates.lat}
+        currentLon={siteCoordinates.lon}
+        plotCorners={plotCorners}
+        evaluation={siteEvaluation}
+        onFlyToLocation={(lat, lon, height, pitch, heading) => {
+          flyToLocation(lat, lon, height || 800, pitch || -45, heading || 0);
+        }}
+        onToggleViewMode={handleToggleViewMode}
+        onSwitchBaseMap={applyBaseMap}
+        onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
+        onStartDrawCustomPlot={handleStartDrawCustomPlot}
+        onToggleLayer={(layer) => {
+          if (layer === "metro") handleToggleLayer("metro");
+          else if (layer === "lakes") handleToggleLayer("lakes");
+          else if (layer === "wards") handleToggleLayer("wards");
+        }}
       />
     </div>
   );
