@@ -160,11 +160,8 @@ export default function ArchiMapStudioOverlay({
   buildingConfig = { floors: 4, buildingType: "residential", roadWidthM: 12 },
   onUpdateBuildingConfig = () => {},
   siteEvaluation,
-  showPlates = false,
-  onToggleShowPlates,
   isExploded = false,
   onToggleExplode,
-  onOpenExplodedStudio,
   selectedBuilding,
   onClearSelectedBuilding,
   onAdoptBuildingAsPlot
@@ -204,23 +201,6 @@ export default function ArchiMapStudioOverlay({
 
   // ArchiMap Tool Matrix State
   const [activeTool, setActiveTool] = useState<ArchiTool>("diagram");
-  const [explodeMode, setExplodeMode] = useState<"explode" | "stacking">("explode");
-  const [activePlates, setActivePlates] = useState<Record<string, boolean>>({
-    basic: true,
-    building: true,
-    city_block: true,
-    building_use: true,
-    building_height: true,
-    building_floor: true,
-    floor_area: true,
-    green: true,
-    traffic: true,
-    contour_line: true,
-    business: true,
-    facility: true,
-    wind: true,
-    sunpath: true
-  });
 
   // PostgreSQL Database State
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
@@ -1319,7 +1299,7 @@ export default function ArchiMapStudioOverlay({
                             if (tool.id === "export") {
                               onOpen3DModeling();
                             } else if (tool.id === "explode") {
-                              if (onOpenExplodedStudio) onOpenExplodedStudio();
+                              if (onToggleExplode) onToggleExplode(true);
                             }
                           }}
                           className={`p-1.5 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer text-center group border ${
@@ -1449,12 +1429,14 @@ export default function ArchiMapStudioOverlay({
                           <Layers className="w-3.5 h-3.5" />
                           <span>EXPLODED 3D STRATA ENGINE</span>
                         </div>
-                        {onOpenExplodedStudio && (
+                        {onToggleExplode && (
                           <button
-                            onClick={onOpenExplodedStudio}
-                            className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-zinc-950 hover:bg-amber-400 transition cursor-pointer shadow"
+                            onClick={() => onToggleExplode(!isExploded)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer shadow ${
+                              isExploded ? "bg-amber-500 text-zinc-950 font-extrabold" : "bg-zinc-800 text-zinc-300 hover:text-white"
+                            }`}
                           >
-                            Open Studio 🥞
+                            {isExploded ? "Stack Models" : "Explode 3D"}
                           </button>
                         )}
                       </div>
@@ -1465,11 +1447,10 @@ export default function ArchiMapStudioOverlay({
                         <div className="grid grid-cols-2 gap-1.5">
                           <button
                             onClick={() => {
-                              setExplodeMode("explode");
-                              if (onOpenExplodedStudio) onOpenExplodedStudio();
+                              if (onToggleExplode) onToggleExplode(true);
                             }}
                             className={`py-1.5 px-1 text-[10px] font-extrabold uppercase rounded-lg border transition cursor-pointer text-center ${
-                              explodeMode === "explode"
+                              isExploded
                                 ? "bg-white text-zinc-950 border-white shadow-sm"
                                 : "bg-[#1a1a1e] text-zinc-400 border-zinc-800 hover:text-white"
                             }`}
@@ -1478,11 +1459,10 @@ export default function ArchiMapStudioOverlay({
                           </button>
                           <button
                             onClick={() => {
-                              setExplodeMode("stacking");
                               if (onToggleExplode) onToggleExplode(false);
                             }}
                             className={`py-1.5 px-1 text-[10px] font-extrabold uppercase rounded-lg border transition cursor-pointer text-center ${
-                              explodeMode === "stacking"
+                              !isExploded
                                 ? "bg-white text-zinc-950 border-white shadow-sm"
                                 : "bg-[#1a1a1e] text-zinc-400 border-zinc-800 hover:text-white"
                             }`}
@@ -1492,64 +1472,84 @@ export default function ArchiMapStudioOverlay({
                         </div>
                       </div>
 
-                      {/* Direct 14-Plate Studio Launcher Button */}
-                      {onOpenExplodedStudio && (
-                        <button
-                          onClick={onOpenExplodedStudio}
-                          className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs flex items-center justify-between shadow-lg transition cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span>🥞</span>
-                            <span>OPEN 14-PLATE EXPLODED STUDIO</span>
+                      {/* Active In-Situ Strata Discs based on Available Data */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
+                            In-Situ Strata Discs (Available Data)
+                          </span>
+                          <span className="text-[9px] text-amber-400 font-mono">
+                            {isExploded ? "Exploded Active" : "Stacked"}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-zinc-500 leading-snug">
+                          Only layers containing real geospatial data within this circular boundary are separated into the vertical diagram stack.
+                        </p>
+
+                        <div className="space-y-1">
+                          {/* Base Ground */}
+                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0" />
+                              <span className="font-semibold text-zinc-200">Base Ground &amp; Datum</span>
+                            </div>
+                            <span className="text-[9px] font-mono text-emerald-400 font-bold">920m MSL</span>
                           </div>
-                          <span className="text-sm font-bold">→</span>
-                        </button>
-                      )}
 
-                      {/* 27 Cesium Strata & Explode Discs Toggle */}
-                      <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                        <button
-                          onClick={() => onToggleShowPlates && onToggleShowPlates()}
-                          className={`p-1.5 rounded border text-center font-semibold transition cursor-pointer ${
-                            showPlates ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : "bg-zinc-900 text-zinc-400 border-zinc-800"
-                          }`}
-                        >
-                          27 Strata {showPlates ? "ON" : "OFF"}
-                        </button>
-                        <button
-                          onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
-                          className={`p-1.5 rounded border text-center font-semibold transition cursor-pointer ${
-                            isExploded ? "bg-amber-500 text-zinc-950 border-amber-400 font-bold" : "bg-zinc-900 text-zinc-300 border-zinc-800"
-                          }`}
-                        >
-                          {isExploded ? "Exploded Active" : "Explode Discs"}
-                        </button>
-                      </div>
+                          {/* 3D Buildings */}
+                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0" />
+                              <span className="font-semibold text-zinc-200">3D Urban Massing</span>
+                            </div>
+                            <span className="text-[9px] font-mono text-emerald-400">Available</span>
+                          </div>
 
-                      {/* 14 Strata Plates Checklist */}
-                      <div className="space-y-1">
-                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">14 Functional Strata Plates</span>
-                        <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
-                          {EXPLODED_14_PLATES.map((plate) => {
-                            const active = activePlates[plate.id] ?? true;
-                            return (
-                              <div
-                                key={plate.id}
-                                onClick={() => setActivePlates((prev) => ({ ...prev, [plate.id]: !active }))}
-                                className="p-1.5 rounded-lg bg-[#161618] hover:bg-[#1c1c20] border border-zinc-800/80 flex items-center justify-between text-[11px] transition cursor-pointer"
-                              >
-                                <div className="flex items-center gap-2">
-                                  <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] ${
-                                    active ? "bg-amber-500 border-amber-400 text-zinc-950 font-bold" : "border-zinc-700 bg-zinc-900"
-                                  }`}>
-                                    {active ? "✓" : ""}
-                                  </div>
-                                  <span className="capitalize font-medium text-zinc-200">{plate.label}</span>
-                                </div>
-                                <span className="text-[9px] text-zinc-500 truncate max-w-[140px]">{plate.desc}</span>
-                              </div>
-                            );
-                          })}
+                          {/* Transportation */}
+                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                              <span className="font-semibold text-zinc-200">Transport &amp; Corridors</span>
+                            </div>
+                            <span className="text-[9px] font-mono text-emerald-400">Available</span>
+                          </div>
+
+                          {/* Greenery */}
+                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
+                              <span className="font-semibold text-zinc-200">Greenery &amp; Canopy</span>
+                            </div>
+                            <span className="text-[9px] font-mono text-emerald-400">Available</span>
+                          </div>
+
+                          {/* Water / Lake Basin */}
+                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
+                              <span className="font-semibold text-zinc-200">Water / Drain Network</span>
+                            </div>
+                            <span className={`text-[9px] font-mono ${
+                              (siteEvaluation?.nearestLakeDistanceM != null && siteEvaluation.nearestLakeDistanceM <= focusRadiusM * 1.15)
+                                ? "text-sky-400 font-bold"
+                                : "text-zinc-500"
+                            }`}>
+                              {(siteEvaluation?.nearestLakeDistanceM != null && siteEvaluation.nearestLakeDistanceM <= focusRadiusM * 1.15)
+                                ? `${siteEvaluation.nearestLakeName || "Lake Basin"}`
+                                : "Buffer > 120m"}
+                            </span>
+                          </div>
+
+                          {/* Site Plot */}
+                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 flex items-center justify-between text-[11px]">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
+                              <span className="font-semibold text-zinc-200">Site Cadastral Boundary</span>
+                            </div>
+                            <span className={`text-[9px] font-mono ${activePlot ? "text-amber-400 font-bold" : "text-zinc-500"}`}>
+                              {activePlot ? `${activePlot.areaSqFt.toLocaleString()} sq ft` : "Not Plotted"}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>

@@ -907,32 +907,297 @@ export default function CesiumMapViewer() {
     }
   }, [baseMap, viewMode]);
 
-  // Archimaps Exploded View: Exclusively managed inside ExplodedDiagramStudio modal
+  // Archimaps In-Map Exploded Strata View: Generates suspended circular discs in-situ ONLY where real data is present
   const handleToggleExplode = useCallback((forcedState?: boolean) => {
     const viewer = viewerRef.current;
     const osmBuildings = osmBuildingsRef.current;
     const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
 
     const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
     isExplodedRef.current = nextState;
     setIsExploded(nextState);
 
-    // Clean up any legacy Cesium in-map strata entities
-    if (viewer && explodePlumbLinesDSRef.current) {
+    // Clean up existing in-map strata entities
+    if (explodePlumbLinesDSRef.current) {
       viewer.dataSources.remove(explodePlumbLinesDSRef.current);
       explodePlumbLinesDSRef.current = null;
     }
-    if (osmBuildings && Cesium) {
+    if (osmBuildings) {
       osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
     }
 
-    // Launch the dedicated 14-Plate Exploded Diagram Studio
-    if (nextState) {
-      setShowExplodedStudio(true);
-    } else {
-      setShowExplodedStudio(false);
+    if (!nextState) {
+      // Revert camera to default site perspective
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(
+        siteCoordinatesRef.current.lon,
+        siteCoordinatesRef.current.lat,
+        siteCoordinatesRef.current.elevation || 920
+      );
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, focusRadiusMRef.current * 0.4);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(0.0),
+          Cesium.Math.toRadians(-45.0),
+          Math.max(focusRadiusMRef.current * 2.2, 1000)
+        ),
+        duration: 1.2
+      });
+      return;
     }
-  }, []);
+
+    const lat = siteCoordinatesRef.current.lat;
+    const lon = siteCoordinatesRef.current.lon;
+    const groundZ = siteCoordinatesRef.current.elevation || 920;
+    const r = focusRadiusMRef.current;
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+
+    const center = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
+    const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
+
+    // Dynamic, generous vertical gap scaling so layers have plenty of space in between each other
+    const step = Math.max(90, Math.round(r * 0.22));
+
+    // Dynamic Layer Discovery: ONLY include layers that have real data in this circular area
+    interface AvailableStrataLayer {
+      id: string;
+      title: string;
+      subtitle: string;
+      color: string;
+      type: "base" | "water" | "green" | "transport" | "building" | "site";
+    }
+
+    const availableLayers: AvailableStrataLayer[] = [];
+
+    // 1. Base Ground & Terrain (always present)
+    availableLayers.push({
+      id: "base",
+      title: "base",
+      subtitle: "ground datum & topography",
+      color: "#64748b",
+      type: "base"
+    });
+
+    // 2. Water / Lake Layer (ONLY if water data exists within or near the circular boundary)
+    const hasWaterData = (siteEvaluation?.nearestLakeDistanceM != null && siteEvaluation.nearestLakeDistanceM <= r * 1.15) ||
+      Boolean(lakesDataSourceRef.current?.entities?.values?.length);
+    if (hasWaterData) {
+      availableLayers.push({
+        id: "water",
+        title: "water",
+        subtitle: siteEvaluation?.nearestLakeName ? `${siteEvaluation.nearestLakeName} basin` : "lake & storm drainage network",
+        color: "#0284c7",
+        type: "water"
+      });
+    }
+
+    // 3. Greenery / Parks / Tree Canopy (ONLY if green / park data exists)
+    const hasGreenData = Boolean(parksDataSourceRef.current?.entities?.values?.length) || layersRef.current.parks || layersRef.current.trees;
+    if (hasGreenData) {
+      availableLayers.push({
+        id: "green",
+        title: "green",
+        subtitle: "parks, gardens & urban canopy",
+        color: "#16a34a",
+        type: "green"
+      });
+    }
+
+    // 4. Transport & Mobility (Roads, Metro & Flyovers)
+    const hasTransportData = Boolean(roadsDataSourceRef.current?.entities?.values?.length) || layersRef.current.roads || layersRef.current.metro;
+    if (hasTransportData) {
+      availableLayers.push({
+        id: "transport",
+        title: "transport",
+        subtitle: "arterial corridors & transit lines",
+        color: "#f59e0b",
+        type: "transport"
+      });
+    }
+
+    // 5. 3D Buildings & Built Massing (ONLY if 3D buildings exist in the precinct)
+    const hasBuildingsData = Boolean(osmBuildingsRef.current) && layersRef.current.buildings;
+    let buildingLayerIndex = -1;
+    if (hasBuildingsData) {
+      buildingLayerIndex = availableLayers.length;
+      availableLayers.push({
+        id: "building",
+        title: "building",
+        subtitle: "extruded 3D architectural massing",
+        color: "#94a3b8",
+        type: "building"
+      });
+    }
+
+    // 6. Cadastral Site Plot (ONLY if user has plotted or selected a site/building)
+    if (activePlot) {
+      availableLayers.push({
+        id: "site",
+        title: "site",
+        subtitle: `${activePlot.name} (${activePlot.areaSqFt.toLocaleString()} sq ft)`,
+        color: "#eab308",
+        type: "site"
+      });
+    }
+
+    // Build the in-map strata DataSource
+    const strataDS = new Cesium.CustomDataSource("archimap-explode-strata-plates");
+
+    // 1. Shift 3D Buildings vertically to sit on its assigned building layer disc
+    if (osmBuildings && buildingLayerIndex >= 0) {
+      const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
+        upVector,
+        step * buildingLayerIndex,
+        new Cesium.Cartesian3()
+      );
+      osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
+    }
+
+    const totalHeight = (availableLayers.length - 1) * step;
+
+    // 2. Render each available layer disc, leader line & typography label
+    availableLayers.forEach((layer, idx) => {
+      const layerHeight = groundZ + idx * step;
+      const discCenter = Cesium.Cartesian3.fromDegrees(lon, lat, layerHeight);
+
+      // Clean architectural drafting disc matching circular boundary
+      strataDS.entities.add({
+        name: `Strata Layer ${idx + 1}: ${layer.title}`,
+        position: discCenter,
+        ellipse: {
+          semiMajorAxis: r,
+          semiMinorAxis: r,
+          height: layerHeight,
+          material: Cesium.Color.fromCssColorString(layer.color).withAlpha(0.12),
+          outline: true,
+          outlineColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.85),
+          outlineWidth: 2
+        }
+      });
+
+      // Disc Rim Ring for clean edge definition
+      strataDS.entities.add({
+        name: `Strata Ring ${idx + 1}`,
+        position: discCenter,
+        ellipse: {
+          semiMajorAxis: r * 0.998,
+          semiMinorAxis: r * 0.998,
+          height: layerHeight + 0.3,
+          material: Cesium.Color.TRANSPARENT,
+          outline: true,
+          outlineColor: Cesium.Color.fromCssColorString(layer.color).withAlpha(0.60),
+          outlineWidth: 2
+        }
+      });
+
+      // Leader Anchor Pin on the Eastern Rim of the circle
+      const anchorLon = lon + r / (111320 * cosLat);
+      const leaderEndLon = lon + (r * 1.18) / (111320 * cosLat);
+
+      // Leader pointer horizontal line
+      strataDS.entities.add({
+        name: `Leader Line ${idx + 1}`,
+        polyline: {
+          positions: [
+            Cesium.Cartesian3.fromDegrees(anchorLon, lat, layerHeight + 0.5),
+            Cesium.Cartesian3.fromDegrees(leaderEndLon, lat, layerHeight + 0.5)
+          ],
+          width: 1.5,
+          material: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.7)
+        }
+      });
+
+      // Anchor dot on the disc rim
+      strataDS.entities.add({
+        name: `Anchor Dot ${idx + 1}`,
+        position: Cesium.Cartesian3.fromDegrees(anchorLon, lat, layerHeight + 0.5),
+        point: {
+          pixelSize: 6,
+          color: Cesium.Color.fromCssColorString(layer.color),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+
+      // Swiss Typography Label Card matching user reference
+      strataDS.entities.add({
+        name: `${layer.title} Label`,
+        position: Cesium.Cartesian3.fromDegrees(leaderEndLon, lat, layerHeight + 0.5),
+        point: {
+          pixelSize: 4,
+          color: Cesium.Color.fromCssColorString("#18181b"),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        label: {
+          text: `── ${layer.title}\n   ${layer.subtitle}`,
+          font: "bold 12px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif",
+          fillColor: Cesium.Color.WHITE,
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.88),
+          backgroundPadding: new Cesium.Cartesian2(8, 4),
+          pixelOffset: new Cesium.Cartesian2(12, 0),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
+
+      // If this is the Site Plot layer and activePlot is present, render the plot footprint on this disc!
+      if (layer.type === "site" && activePlot && activePlot.corners?.length >= 3) {
+        const plotElevPositions = activePlot.corners.map(([cLon, cLat]) =>
+          Cesium.Cartesian3.fromDegrees(cLon, cLat, layerHeight + 1.5)
+        );
+        strataDS.entities.add({
+          name: "Strata Site Plot Polygon",
+          polygon: {
+            hierarchy: new Cesium.PolygonHierarchy(plotElevPositions),
+            material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.4),
+            outline: true,
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 3
+          }
+        });
+      }
+    });
+
+    // 3. Vertical Guide Plumb Lines (4 cardinal posts on disc perimeter)
+    const cardinalAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+    cardinalAngles.forEach((ang, idx) => {
+      const pX = Math.cos(ang) * (r * 0.99);
+      const pY = Math.sin(ang) * (r * 0.99);
+      const pLon = lon + pX / (111320 * cosLat);
+      const pLat = lat + pY / 111320;
+
+      strataDS.entities.add({
+        name: `Strata Guide Post ${idx + 1}`,
+        polyline: {
+          positions: [
+            Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ),
+            Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + totalHeight)
+          ],
+          width: 1.5,
+          material: new Cesium.PolylineDashMaterialProperty({
+            color: Cesium.Color.fromCssColorString("#71717a").withAlpha(0.7),
+            dashLength: 10.0
+          })
+        }
+      });
+    });
+
+    viewer.dataSources.add(strataDS);
+    explodePlumbLinesDSRef.current = strataDS;
+
+    // 4. Smoothly pitch camera into 3D isometric perspective framing the entire exploded stack
+    const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ + totalHeight * 0.45);
+    const bSphere = new Cesium.BoundingSphere(targetCartesian, Math.max(r * 1.4, totalHeight * 0.8));
+    viewer.camera.flyToBoundingSphere(bSphere, {
+      offset: new Cesium.HeadingPitchRange(
+        Cesium.Math.toRadians(38.0),
+        Cesium.Math.toRadians(-26.0),
+        Math.max(r * 2.8, totalHeight * 2.2, 1200)
+      ),
+      duration: 1.5
+    });
+  }, [siteEvaluation, activePlot]);
 
   // Clear selected building highlight & state
   const clearSelectedBuilding = useCallback(() => {
@@ -972,6 +1237,15 @@ export default function CesiumMapViewer() {
     if (proposedBuildingDSRef.current) {
       proposedBuildingDSRef.current.entities.removeAll();
     }
+    if (explodePlumbLinesDSRef.current && viewerRef.current) {
+      viewerRef.current.dataSources.remove(explodePlumbLinesDSRef.current);
+      explodePlumbLinesDSRef.current = null;
+    }
+    if (osmBuildingsRef.current && cesiumRef.current) {
+      osmBuildingsRef.current.modelMatrix = cesiumRef.current.Matrix4.IDENTITY;
+    }
+    setIsExploded(false);
+    isExplodedRef.current = false;
     setInspectorData(null);
     clearSelectedBuilding();
   }, [handleToggleBuilderFocus, clearSelectedBuilding]);
@@ -3195,7 +3469,6 @@ export default function CesiumMapViewer() {
           onToggleShowPlates={() => setShowPlates(!showPlates)}
           isExploded={isExploded}
           onToggleExplode={handleToggleExplode}
-          onOpenExplodedStudio={() => setShowExplodedStudio(true)}
           selectedBuilding={selectedBuilding}
           onClearSelectedBuilding={clearSelectedBuilding}
           onAdoptBuildingAsPlot={handleAdoptBuildingAsPlot}
