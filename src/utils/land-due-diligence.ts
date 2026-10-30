@@ -828,6 +828,7 @@ export async function evaluateSite(
     lat,
     lon,
     elevationM,
+    dataCoverage: { wards: Boolean(cachedWards?.features?.length), lakes: Boolean(cachedLakes?.features?.length), drains: Boolean(cachedDrains?.features?.length) },
     corners,
     edgeLengthsFt,
     edgeLengthsM,
