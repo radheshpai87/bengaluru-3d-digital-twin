@@ -1236,6 +1236,7 @@ export default function ArchiMapStudioOverlay({
                           <button
                             onClick={() => {
                               setExplodeMode("explode");
+                              if (onOpenExplodedStudio) onOpenExplodedStudio();
                               if (onToggleExplode) onToggleExplode(true);
                             }}
                             className={`py-1.5 px-1 text-[10px] font-extrabold uppercase rounded-lg border transition cursor-pointer text-center ${
@@ -1261,6 +1262,20 @@ export default function ArchiMapStudioOverlay({
                           </button>
                         </div>
                       </div>
+
+                      {/* Direct 14-Plate Studio Launcher Button */}
+                      {onOpenExplodedStudio && (
+                        <button
+                          onClick={onOpenExplodedStudio}
+                          className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs flex items-center justify-between shadow-lg transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span>🥞</span>
+                            <span>OPEN 14-PLATE EXPLODED STUDIO</span>
+                          </div>
+                          <span className="text-sm font-bold">→</span>
+                        </button>
+                      )}
 
                       {/* 27 Cesium Strata & Explode Discs Toggle */}
                       <div className="grid grid-cols-2 gap-1.5 text-[10px]">

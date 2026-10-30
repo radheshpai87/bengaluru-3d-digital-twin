@@ -914,6 +914,11 @@ export default function CesiumMapViewer() {
     isExplodedRef.current = nextState;
     setIsExploded(nextState);
 
+    // When exploding, launch the full 14-Plate Three.js Exploded Diagram Studio
+    if (nextState) {
+      setShowExplodedStudio(true);
+    }
+
     const lat = siteCoordinatesRef.current.lat;
     const lon = siteCoordinatesRef.current.lon;
     const groundZ = siteCoordinatesRef.current.elevation || 920;
@@ -923,12 +928,15 @@ export default function CesiumMapViewer() {
     const center = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
     const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
 
-    // 1. Shift 3D Buildings Layer vertically by +144 meters to sit on Plate 4
+    // Dynamic, generous vertical gap scaling with boundary radius so plates NEVER compress
+    const step = Math.max(160, Math.round(r * 0.35));
+
+    // 1. Shift 3D Buildings Layer vertically to sit on Plate 1 (Building massing)
     if (osmBuildings) {
       if (nextState) {
         const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
           upVector,
-          144.0,
+          step * 1.0,
           new Cesium.Cartesian3()
         );
         osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
@@ -946,24 +954,31 @@ export default function CesiumMapViewer() {
     if (nextState) {
       const strataDS = new Cesium.CustomDataSource("archimap-explode-strata-plates");
 
-      // The 7 architectural strata tiers matching Image 0:
+      // The 14 Functional Plates matching the reference diagram stack:
       const STRATA_TIERS_CESIUM = [
-        { name: "Plate 0 · base", label: "base", elev: 2, color: "#334155", alpha: 0.35, scale: 1.0 },
-        { name: "Plate 1 · Green", label: "Green", elev: 38, color: "#10b981", alpha: 0.40, scale: 0.98 },
-        { name: "Plate 2 · Water", label: "Water", elev: 74, color: "#06b6d4", alpha: 0.42, scale: 0.96 },
-        { name: "Plate 3 · Transport", label: "Transport", elev: 110, color: "#f59e0b", alpha: 0.42, scale: 0.94 },
-        { name: "Plate 4 · Building", label: "Building", elev: 146, color: "#64748b", alpha: 0.48, scale: 0.92 },
-        { name: "Plate 5 · Site", label: "Site", elev: 186, color: "#eab308", alpha: 0.52, scale: 0.90 },
-        { name: "Plate 6 · Trees", label: "Trees", elev: 226, color: "#22c55e", alpha: 0.45, scale: 0.88 }
+        { index: 0, name: "Plate 0 · basic", label: "basic", sub: "streetmap & site footprint", color: "#38bdf8" },
+        { index: 1, name: "Plate 1 · building", label: "building", sub: "monolithic massing", color: "#94a3b8" },
+        { index: 2, name: "Plate 2 · city block", label: "city block", sub: "cadastral parcel & block boundaries", color: "#f59e0b" },
+        { index: 3, name: "Plate 3 · building use", label: "building use", sub: "tech office · commercial · residential", color: "#3b82f6" },
+        { index: 4, name: "Plate 4 · building height", label: "building height", sub: "height gradient 4m – 147m", color: "#ec4899" },
+        { index: 5, name: "Plate 5 · building floor", label: "building floor", sub: "3.4m architectural floor slabs & landmark tower", color: "#8b5cf6" },
+        { index: 6, name: "Plate 6 · floor area", label: "floor area", sub: "gross floor area envelopes (55%)", color: "#10b981" },
+        { index: 7, name: "Plate 7 · green", label: "green", sub: "parks & boulevard tree canopy", color: "#22c55e" },
+        { index: 8, name: "Plate 8 · traffic", label: "traffic", sub: "BETL expressway (+13.5m) · Metro (+16.5m)", color: "#eab308" },
+        { index: 9, name: "Plate 9 · contour line", label: "contour line", sub: "topographic contour rings", color: "#d97706" },
+        { index: 10, name: "Plate 10 · business", label: "business", sub: "enterprise POIs & corporate nodes", color: "#6366f1" },
+        { index: 11, name: "Plate 11 · facility", label: "facility", sub: "public civic amenities & emergency infrastructure", color: "#06b6d4" },
+        { index: 12, name: "Plate 12 · wind", label: "wind", sub: "aerodynamic wind flow & vector streamlines", color: "#0ea5e9" },
+        { index: 13, name: "Plate 13 · sunpath", label: "sunpath", sub: "Bengaluru solar trajectory arc & daylight angles", color: "#f97316" }
       ];
 
       // A. Add Suspended Circular Discs with Perimeter Rings & Callout Labels
       STRATA_TIERS_CESIUM.forEach((tier) => {
-        const plateRadius = r * tier.scale;
-        const plateHeight = groundZ + tier.elev;
+        const plateRadius = r;
+        const plateHeight = groundZ + tier.index * step;
         const plateCenter = Cesium.Cartesian3.fromDegrees(lon, lat, plateHeight);
 
-        // Circular disc plane
+        // Clean transparent architectural drafting disc (NOT muddy pancake)
         strataDS.entities.add({
           name: tier.name,
           position: plateCenter,
@@ -971,33 +986,33 @@ export default function CesiumMapViewer() {
             semiMajorAxis: plateRadius,
             semiMinorAxis: plateRadius,
             height: plateHeight,
-            material: Cesium.Color.fromCssColorString(tier.color).withAlpha(tier.alpha),
+            material: Cesium.Color.WHITE.withAlpha(0.08),
             outline: true,
-            outlineColor: Cesium.Color.fromCssColorString(tier.color).withAlpha(0.95),
+            outlineColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.75),
             outlineWidth: 2
           }
         });
 
-        // Callout text label on the right (+X / East edge) matching Image 0 diagram
-        const labelLon = lon + plateRadius / (111320 * cosLat);
+        // Callout text label on the right (+X / East edge) matching Screenshot 1 diagram
+        const labelLon = lon + (plateRadius * 1.05) / (111320 * cosLat);
         strataDS.entities.add({
           name: `${tier.label} Callout`,
           position: Cesium.Cartesian3.fromDegrees(labelLon, lat, plateHeight),
           point: {
             pixelSize: 6,
-            color: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.fromCssColorString(tier.color),
+            color: Cesium.Color.fromCssColorString("#18181b"),
+            outlineColor: Cesium.Color.WHITE,
             outlineWidth: 2,
             disableDepthTestDistance: Number.POSITIVE_INFINITY
           },
           label: {
-            text: `── ${tier.label}`,
-            font: "bold 13px ui-monospace, sans-serif",
+            text: `── ${tier.label}\n   ${tier.sub}`,
+            font: "bold 12px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif",
             fillColor: Cesium.Color.WHITE,
             showBackground: true,
-            backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.88),
+            backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.85),
             backgroundPadding: new Cesium.Cartesian2(8, 4),
-            pixelOffset: new Cesium.Cartesian2(48, 0),
+            pixelOffset: new Cesium.Cartesian2(16, 0),
             disableDepthTestDistance: Number.POSITIVE_INFINITY
           }
         });

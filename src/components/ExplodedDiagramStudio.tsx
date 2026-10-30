@@ -44,20 +44,20 @@ export const ARCHITECTURAL_7_TIERS: TierDefinition[] = [
 
 // 14 Functional Plates matching user reference image exactly from basic (0) to sunpath (13)
 export const CORE_14_TIERS: TierDefinition[] = [
-  { index: 0, id: "basic", title: "basic", subtitle: "Geodetic base ground disc & water bodies", color: "#38bdf8", discTint: "#f8fafc", visible: true },
-  { index: 1, id: "building", title: "building", subtitle: "Real 3D building massing extruded to exact heights via earcut", color: "#94a3b8", discTint: "#f1f5f9", visible: true },
-  { index: 2, id: "city_block", title: "city block", subtitle: "Real cadastral parcel linework & pastel polygon blocks", color: "#f59e0b", discTint: "#f8fafc", visible: true },
-  { index: 3, id: "building_use", title: "building use", subtitle: "Functional classification: Office, Commercial, Residential, Tower", color: "#3b82f6", discTint: "#f1f5f9", visible: true },
-  { index: 4, id: "building_height", title: "building height", subtitle: "Real height heatmap gradient (4m to 147m)", color: "#ec4899", discTint: "#f8fafc", visible: true },
-  { index: 5, id: "building_floor", title: "building floor", subtitle: "Sliced architectural floor slabs spaced at 3.4m intervals", color: "#8b5cf6", discTint: "#f1f5f9", visible: true },
-  { index: 6, id: "floor_area", title: "floor area", subtitle: "Volumetric Gross Floor Area (GFA) envelopes", color: "#10b981", discTint: "#f8fafc", visible: true },
-  { index: 7, id: "green", title: "green", subtitle: "Real parks polygons and 3D tree canopy spheres", color: "#22c55e", discTint: "#f0fdf4", visible: true },
-  { index: 8, id: "traffic", title: "traffic", subtitle: "Real BETL flyovers, ramps, and Yellow/Purple Line metro viaducts", color: "#eab308", discTint: "#f8fafc", visible: true },
-  { index: 9, id: "contour_line", title: "contour line", subtitle: "Topographic contour rings (890m–935m MSL) from Copernicus DEM", color: "#d97706", discTint: "#f8fafc", visible: true },
-  { index: 10, id: "business", title: "business", subtitle: "Real enterprise POIs & corporate nodes", color: "#6366f1", discTint: "#f8fafc", visible: true },
-  { index: 11, id: "facility", title: "facility", subtitle: "Public civic amenities & emergency infrastructure", color: "#06b6d4", discTint: "#f8fafc", visible: true },
-  { index: 12, id: "wind", title: "wind", subtitle: "Aerodynamic microclimate wind streamlines with vector arrows", color: "#0ea5e9", discTint: "#f0f9ff", visible: true },
-  { index: 13, id: "sunpath", title: "sunpath", subtitle: "Bengaluru solar trajectory arc & daylight azimuth angles", color: "#f97316", discTint: "#fff7ed", visible: true }
+  { index: 0, id: "basic", title: "basic", subtitle: "streetmap & site footprint", color: "#38bdf8", discTint: "#f8fafc", visible: true },
+  { index: 1, id: "building", title: "building", subtitle: "monolithic massing (579 bldgs)", color: "#94a3b8", discTint: "#f1f5f9", visible: true },
+  { index: 2, id: "city_block", title: "city block", subtitle: "cadastral parcel & block boundaries", color: "#f59e0b", discTint: "#f8fafc", visible: true },
+  { index: 3, id: "building_use", title: "building use", subtitle: "tech office · commercial · residential", color: "#3b82f6", discTint: "#f1f5f9", visible: true },
+  { index: 4, id: "building_height", title: "building height", subtitle: "height gradient 4m – 147m", color: "#ec4899", discTint: "#f8fafc", visible: true },
+  { index: 5, id: "building_floor", title: "building floor", subtitle: "3.4m architectural floor slabs & landmark tower", color: "#8b5cf6", discTint: "#f1f5f9", visible: true },
+  { index: 6, id: "floor_area", title: "floor area", subtitle: "gross floor area envelopes (55%)", color: "#10b981", discTint: "#f8fafc", visible: true },
+  { index: 7, id: "green", title: "green", subtitle: "parks & boulevard tree canopy", color: "#22c55e", discTint: "#f0fdf4", visible: true },
+  { index: 8, id: "traffic", title: "traffic", subtitle: "BETL expressway (+13.5m) · Metro (+16.5m)", color: "#eab308", discTint: "#f8fafc", visible: true },
+  { index: 9, id: "contour_line", title: "contour line", subtitle: "topographic contour rings (890m–935m MSL)", color: "#d97706", discTint: "#f8fafc", visible: true },
+  { index: 10, id: "business", title: "business", subtitle: "enterprise POIs & corporate nodes", color: "#6366f1", discTint: "#f8fafc", visible: true },
+  { index: 11, id: "facility", title: "facility", subtitle: "public civic amenities & emergency infrastructure", color: "#06b6d4", discTint: "#f8fafc", visible: true },
+  { index: 12, id: "wind", title: "wind", subtitle: "aerodynamic wind flow & vector streamlines", color: "#0ea5e9", discTint: "#f0f9ff", visible: true },
+  { index: 13, id: "sunpath", title: "sunpath", subtitle: "Bengaluru solar trajectory arc & daylight angles", color: "#f97316", discTint: "#fff7ed", visible: true }
 ];
 
 export const ALL_27_TIERS: TierDefinition[] = [
@@ -88,7 +88,13 @@ export default function ExplodedDiagramStudio({
 }: ExplodedDiagramStudioProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [stackGap, setStackGap] = useState<number>(85); // 40m - 250m
+  const defaultGap = Math.max(160, Math.round(siteRadiusM * 0.38));
+  const [stackGap, setStackGap] = useState<number>(defaultGap);
+
+  // Automatically recalculate gap when user adjusts site radius to guarantee ample vertical space
+  useEffect(() => {
+    setStackGap(Math.max(160, Math.round(siteRadiusM * 0.38)));
+  }, [siteRadiusM]);
   const [presetMode, setPresetMode] = useState<"7" | "14" | "27">(initialPreset);
   const [isWhiteTheme, setIsWhiteTheme] = useState<boolean>(true); // Drafting White matching Image 2
   const [tiers, setTiers] = useState<TierDefinition[]>(() => {
@@ -156,37 +162,47 @@ export default function ExplodedDiagramStudio({
     );
   }, []);
 
-  // Generate crisp Swiss typography text label matching the reference diagram
-  const createSwissLabelSprite = useCallback((title: string, isWhite: boolean) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 128;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return new THREE.Sprite();
+  // Generate crisp Swiss typography text label matching Screenshot 1 (title + subtitle)
+  const createSwissLabelSprite = useCallback(
+    (title: string, subtitle: string, isWhite: boolean, bldgCount?: number) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 280;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return new THREE.Sprite();
 
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Clean lowercase Swiss typography font matching the reference diagram
-    ctx.font = "600 48px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
-    ctx.fillStyle = isWhite ? "#18181b" : "#f4f4f5";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillText(title.toLowerCase(), 16, 64);
+      // Title: bold lowercase Swiss typography (60px)
+      ctx.font = "bold 60px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
+      ctx.fillStyle = isWhite ? "#09090b" : "#f4f4f5";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText(title.toLowerCase(), 24, 30);
 
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.minFilter = THREE.LinearFilter;
-    texture.magFilter = THREE.LinearFilter;
+      // Dynamic subtitle (32px regular gray)
+      let sub = subtitle;
+      if (title.toLowerCase() === "building" && bldgCount && bldgCount > 0) {
+        sub = `monolithic massing (${bldgCount} bldgs)`;
+      }
+      ctx.font = "normal 32px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
+      ctx.fillStyle = isWhite ? "#71717a" : "#a1a1aa";
+      ctx.fillText(sub, 24, 115);
 
-    const spriteMaterial = new THREE.SpriteMaterial({
-      map: texture,
-      transparent: true,
-      depthTest: false
-    });
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+      texture.magFilter = THREE.LinearFilter;
 
-    const sprite = new THREE.Sprite(spriteMaterial);
-    sprite.scale.set(75, 18.75, 1);
-    return sprite;
-  }, []);
+      const spriteMaterial = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false
+      });
+
+      return new THREE.Sprite(spriteMaterial);
+    },
+    []
+  );
 
   // Main Three.js Scene Setup & Rebuilding
   useEffect(() => {
@@ -270,24 +286,40 @@ export default function ExplodedDiagramStudio({
       );
       tierGroup.visible = tier.visible;
 
-      // Swiss Typography Leader Line & Text Sprite on right edge (+X)
+      // Swiss Typography Leader Line, Rim Dot & Text Sprite on right edge (+X)
       const anchorPos = new THREE.Vector3(siteRadiusM, 1.0, 0);
 
-      // Horizontal leader line extending out to the right (+65m)
+      // Black dot on disc rim matching Screenshot 1
+      const dotGeo = new THREE.SphereGeometry(Math.max(2.8, siteRadiusM * 0.009), 16, 16);
+      const dotMat = new THREE.MeshBasicMaterial({ color: isWhiteTheme ? 0x18181b : 0xf4f4f5 });
+      const dotMesh = new THREE.Mesh(dotGeo, dotMat);
+      dotMesh.position.copy(anchorPos);
+      tierGroup.add(dotMesh);
+
+      // Horizontal leader line extending out to the right
+      const leaderLen = Math.max(80, siteRadiusM * 0.22);
       const leaderGeo = new THREE.BufferGeometry().setFromPoints([
         anchorPos,
-        new THREE.Vector3(siteRadiusM + 65, 1.0, 0)
+        new THREE.Vector3(siteRadiusM + leaderLen, 1.0, 0)
       ]);
       const leaderMat = new THREE.LineBasicMaterial({
-        color: isWhiteTheme ? 0x27272a : 0x94a3b8,
-        linewidth: 1.5
+        color: isWhiteTheme ? 0x18181b : 0x94a3b8,
+        linewidth: 1.6
       });
       const leaderLine = new THREE.Line(leaderGeo, leaderMat);
       tierGroup.add(leaderLine);
 
-      // Clean Swiss typography text sprite
-      const sprite = createSwissLabelSprite(tier.title, isWhiteTheme);
-      sprite.position.set(siteRadiusM + 110, 1.0, 0);
+      // Clean Swiss typography text sprite with title + subtitle
+      const sprite = createSwissLabelSprite(
+        tier.title,
+        tier.subtitle,
+        isWhiteTheme,
+        effectiveData.buildings.length
+      );
+      const spriteW = Math.max(160, siteRadiusM * 0.48);
+      const spriteH = spriteW * 0.27;
+      sprite.scale.set(spriteW, spriteH, 1);
+      sprite.position.set(siteRadiusM + leaderLen + spriteW * 0.48, 1.0, 0);
       tierGroup.add(sprite);
 
       scene.add(tierGroup);
@@ -556,9 +588,9 @@ export default function ExplodedDiagramStudio({
 
           <input
             type="range"
-            min={40}
-            max={250}
-            step={5}
+            min={Math.max(40, Math.round(siteRadiusM * 0.12))}
+            max={Math.max(350, Math.round(siteRadiusM * 0.90))}
+            step={10}
             disabled={isCollapsed}
             value={stackGap}
             onChange={(e) => setStackGap(Number(e.target.value))}

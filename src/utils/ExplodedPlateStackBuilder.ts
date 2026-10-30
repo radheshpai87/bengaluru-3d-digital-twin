@@ -354,13 +354,13 @@ export function buildExplodedPlate(
   const buildings = sceneData.buildings;
   const radius = siteRadiusM;
 
-  // A. Base circular disc (White clay architectural disc)
+  // A. Base circular disc (Architectural drafting tracing disc matching Screenshot 1)
   const discMat = new THREE.MeshStandardMaterial({
     color: isWhiteTheme ? 0xfcfcfd : 0x0f172a,
     roughness: 0.9,
     metalness: 0.05,
     transparent: true,
-    opacity: isWhiteTheme ? 0.94 : 0.88
+    opacity: isWhiteTheme ? 0.18 : 0.22
   });
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.8, 64), discMat);
   disc.position.set(0, 0, 0);
@@ -405,6 +405,13 @@ export function buildExplodedPlate(
       const waterMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, 2.0, 32), waterMat);
       waterMesh.position.set(radius * 0.35, 1.0, -radius * 0.25);
       tierGroup.add(waterMesh);
+
+      // 3. Central geodetic datum anchor pin pointing down (matching Screenshot 1)
+      const pinMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 });
+      const pinGeo = new THREE.CylinderGeometry(Math.max(2.5, radius * 0.007), Math.max(2.5, radius * 0.007), Math.max(40, radius * 0.18), 16);
+      const pin = new THREE.Mesh(pinGeo, pinMat);
+      pin.position.set(0, -Math.max(20, radius * 0.09), 0);
+      tierGroup.add(pin);
       break;
     }
 
