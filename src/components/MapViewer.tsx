@@ -453,6 +453,7 @@ export default function MapViewer() {
   // Layer toggles state - clean, zero-lag architectural defaults (no clutter)
   const [layers, setLayers] = useState<LayerState>({
     buildings: true,
+    landmarks: false,
     metro: false,
     flyovers: false,
     roads: false,
@@ -941,6 +942,38 @@ export default function MapViewer() {
           1.6,
           "#71717a"
         );
+
+        // Midpoint landmark label (visible when flyovers layer is enabled)
+        const midIdx = Math.floor(coords.length / 2);
+        const midPoint = coords[midIdx];
+        flyoversDS.entities.add({
+          name: flyover.name,
+          position: Cesium.Cartesian3.fromDegrees(midPoint[0], midPoint[1], flyover.deckHeight + 6),
+          properties: {
+            category: flyover.type,
+            deckHeight: flyover.deckHeight,
+            description: flyover.description
+          },
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.fromCssColorString(flyover.color),
+            outlineColor: Cesium.Color.WHITE,
+            outlineWidth: 1.5,
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+          },
+          label: {
+            text: `🌉 ${flyover.name}`,
+            font: "11px -apple-system, BlinkMacSystemFont, sans-serif",
+            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+            fillColor: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.BLACK,
+            outlineWidth: 2,
+            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+            pixelOffset: new Cesium.Cartesian2(0, -12),
+            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 9000)
+          }
+        });
       });
       await viewer.dataSources.add(flyoversDS);
       flyoversDataSourceRef.current = flyoversDS;
@@ -981,7 +1014,7 @@ export default function MapViewer() {
       });
       await viewer.dataSources.add(landmarkLabelsDS);
       landmarksDataSourceRef.current = landmarkLabelsDS;
-      landmarkLabelsDS.show = false; // Hidden by default to eliminate visual billboard clutter
+      landmarkLabelsDS.show = layersRef.current.landmarks; // Optional toggle layer
 
       // 6. Add 3D Procedural Trees across Bengaluru Parks & Avenues (High-Speed Batched Primitives)
       setLoadingMessage("Spawning 3D procedural tree canopies across Bengaluru parks...");
@@ -1264,6 +1297,36 @@ export default function MapViewer() {
                       distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 95000)
                     }
                   });
+
+                  // Centroid badge label (visible when BBMP Wards layer is enabled)
+                  const center = Cesium.BoundingSphere.fromPoints(hierarchy.positions).center;
+                  wardsDS.entities.add({
+                    name: `Ward ${wardNo}: ${wardName}`,
+                    position: center,
+                    properties: entity.properties,
+                    label: {
+                      text: `🏛️ ${wardNo}. ${wardName}`,
+                      font: "bold 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+                      fillColor: Cesium.Color.WHITE,
+                      outlineColor: Cesium.Color.fromCssColorString("#09090b"),
+                      outlineWidth: 3,
+                      showBackground: true,
+                      backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.88),
+                      backgroundPadding: new Cesium.Cartesian2(6, 4),
+                      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
+                    },
+                    point: {
+                      pixelSize: 5,
+                      color: color,
+                      outlineColor: Cesium.Color.WHITE,
+                      outlineWidth: 1.5,
+                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
+                    }
+                  });
                 }
               } catch {
                 // Ignore ring extraction if malformed
@@ -1412,6 +1475,7 @@ export default function MapViewer() {
 
     if (layerKey === "buildings") {
       if (osmBuildingsRef.current) osmBuildingsRef.current.show = viewMode === "3D" ? nextState : false;
+    } else if (layerKey === "landmarks") {
       if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = nextState;
     } else if (layerKey === "metro") {
       if (metroDataSourceRef.current) metroDataSourceRef.current.show = nextState;
@@ -1510,6 +1574,8 @@ export default function MapViewer() {
   const handleFocusLayer = useCallback((layerKey: keyof LayerState) => {
     if (layerKey === "buildings") {
       flyToLocation(12.9720, 77.5907, 1400, -28, 35);
+    } else if (layerKey === "landmarks") {
+      flyToLocation(12.9797, 77.5907, 850, -32, 20); // Vidhana Soudha & Central Civic Landmarks
     } else if (layerKey === "metro") {
       flyToLocation(12.9782, 77.6375, 450, -20, 265); // Indiranagar Metro Viaduct, Pillars & Train
     } else if (layerKey === "flyovers") {

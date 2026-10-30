@@ -557,115 +557,136 @@ export default function ArchiMapStudioOverlay({
                 </div>
               )}
 
-              {/* SECTION 1: AREA (Circle, Rectangle, Polygon) - Only when site is active */}
-              {hasSelectedArea && (
-                <div className="pt-3 space-y-2.5">
+              {/* SECTION 1: AREA (Circle, Rectangle, Polygon) */}
+              <div className="pt-3 space-y-2.5">
+                <div className="flex items-center justify-between">
                   <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                    AREA
+                    AREA FOOTPRINT
                   </div>
-
-                  {/* Shape Selection Grid */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <button
-                      onClick={() => setShape("circle")}
-                      className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
-                        shape === "circle"
-                          ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                          : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      <span className="text-sm">⊙</span>
-                      <span>Circle</span>
-                    </button>
-
-                    <button
-                      onClick={() => setShape("rectangle")}
-                      className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
-                        shape === "rectangle"
-                          ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                          : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      <span className="text-sm">▭</span>
-                      <span>Rectangle</span>
-                    </button>
-
-                    <button
-                      onClick={() => setShape("polygon")}
-                      className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
-                        shape === "polygon"
-                          ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                          : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                      }`}
-                    >
-                      <span className="text-sm">⬡</span>
-                      <span>Polygon</span>
-                    </button>
-                  </div>
-
-                  {/* Diameter Input & Slider */}
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-zinc-400">Diameter</span>
-                      <div className="flex items-center gap-1 font-mono">
-                        <input
-                          type="number"
-                          value={diameterFt}
-                          onChange={(e) => handleDiameterChange(Number(e.target.value))}
-                          className="w-16 bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-right text-xs text-white focus:outline-none focus:border-amber-400"
-                        />
-                        <span className="text-zinc-400 text-[10px]">ft</span>
-                      </div>
-                    </div>
-                    <input
-                      type="range"
-                      min={1000}
-                      max={10000}
-                      step={100}
-                      value={diameterFt}
-                      onChange={(e) => handleDiameterChange(Number(e.target.value))}
-                      className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Dynamic Area Statistics (Indian & International Units) */}
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-zinc-400">Area</span>
-                    <span className="text-zinc-200 font-mono text-[11px]">
-                      {areaSqKm} km² · {areaAcres} ac ({areaSqMi} sq mi)
+                  {hasSelectedArea ? (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">
+                      Active
                     </span>
-                  </div>
-
-                  {/* Spatial Engine Status */}
-                  <div className="flex items-center justify-between text-xs py-1">
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      LIVE TWIN
+                  ) : (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
+                      Preset Ready
                     </span>
-                    <span className="text-[11px] text-zinc-400">
-                      Real-time <strong className="text-zinc-200">OSM Spatial</strong>
-                    </span>
-                  </div>
-
-                  {/* Action buttons: Unlock area / Recenter */}
-                  <div className="grid grid-cols-2 gap-1.5 pt-1">
-                    <button
-                      onClick={onOpenArchiInspector}
-                      className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
-                    >
-                      <Lock className="w-3 h-3 text-zinc-400" />
-                      <span>Unlock area</span>
-                    </button>
-
-                    <button
-                      onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
-                      className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
-                    >
-                      <Crosshair className="w-3 h-3 text-zinc-400" />
-                      <span>Recenter</span>
-                    </button>
-                  </div>
+                  )}
                 </div>
-              )}
+
+                {/* Shape Selection Grid */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    onClick={() => setShape("circle")}
+                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
+                      shape === "circle"
+                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span className="text-sm">⊙</span>
+                    <span>Circle</span>
+                  </button>
+
+                  <button
+                    onClick={() => setShape("rectangle")}
+                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
+                      shape === "rectangle"
+                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span className="text-sm">▭</span>
+                    <span>Rectangle</span>
+                  </button>
+
+                  <button
+                    onClick={() => setShape("polygon")}
+                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
+                      shape === "polygon"
+                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    <span className="text-sm">⬡</span>
+                    <span>Polygon</span>
+                  </button>
+                </div>
+
+                {/* Diameter Input & Slider */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Diameter</span>
+                    <div className="flex items-center gap-1 font-mono">
+                      <input
+                        type="number"
+                        value={diameterFt}
+                        onChange={(e) => handleDiameterChange(Number(e.target.value))}
+                        className="w-16 bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-right text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                      <span className="text-zinc-400 text-[10px]">ft</span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={1000}
+                    max={10000}
+                    step={100}
+                    value={diameterFt}
+                    onChange={(e) => handleDiameterChange(Number(e.target.value))}
+                    className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                  />
+                </div>
+
+                {/* Dynamic Area Statistics (Indian & International Units) */}
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-zinc-400">Area</span>
+                  <span className="text-zinc-200 font-mono text-[11px]">
+                    {areaSqKm} km² · {areaAcres} ac ({areaSqMi} sq mi)
+                  </span>
+                </div>
+
+                {/* Spatial Engine Status */}
+                <div className="flex items-center justify-between text-xs py-1">
+                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    LIVE TWIN
+                  </span>
+                  <span className="text-[11px] text-zinc-400">
+                    Real-time <strong className="text-zinc-200">OSM Spatial</strong>
+                  </span>
+                </div>
+
+                {/* Action buttons: Unlock area / Recenter / Clear */}
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  {hasSelectedArea ? (
+                    <>
+                      <button
+                        onClick={onOpenArchiInspector}
+                        className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3 text-zinc-400" />
+                        <span>Unlock area</span>
+                      </button>
+
+                      <button
+                        onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
+                        className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                      >
+                        <Crosshair className="w-3 h-3 text-zinc-400" />
+                        <span>Recenter</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={onTogglePickLocation}
+                      className="col-span-2 py-1.5 px-3 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[11px] text-amber-300 font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{isPickingLocation ? "Click Map to Select Site..." : "Pick Site on 3D Map"}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
 
               {/* SECTION 2: DATE • TIME (Solar Sun Simulation) */}
               <div className="pt-3 space-y-2.5">
@@ -840,61 +861,215 @@ export default function ArchiMapStudioOverlay({
                     )}
                   </div>
 
-                  {/* Environment 3D (highlighted orange text as in screenshot!) */}
-                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.trees}
-                        onChange={() => onToggleLayer("trees")}
-                        className="rounded border-zinc-700 accent-amber-500"
-                      />
-                      <span className="font-bold text-amber-500">Environment (3D)</span>
-                    </div>
-                    <span className="text-[10px] text-emerald-400 font-mono">Trees ON</span>
-                  </div>
-
-                  {/* Building Layer */}
-                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                  {/* 3D Buildings */}
+                  <div
+                    onClick={() => onToggleLayer("buildings")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
                     <div className="flex items-center gap-1.5">
                       <ChevronRight className="w-3 h-3 text-zinc-500" />
                       <input
                         type="checkbox"
                         checked={layers.buildings}
                         onChange={() => onToggleLayer("buildings")}
-                        className="rounded border-zinc-700 accent-amber-500"
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
                       />
-                      <span>Building</span>
+                      <span className="font-medium text-zinc-200">3D Buildings</span>
                     </div>
+                    <span className="text-[10px] text-zinc-500 font-mono">OSM 3D</span>
                   </div>
 
-                  {/* Infrastructure Layer (Metro + Flyovers) */}
-                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                  {/* Landmark Callouts */}
+                  <div
+                    onClick={() => onToggleLayer("landmarks")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.landmarks}
+                        onChange={() => onToggleLayer("landmarks")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>Landmark Labels</span>
+                    </div>
+                    <span className="text-[10px] text-zinc-500 font-mono">Civic Pins</span>
+                  </div>
+
+                  {/* Environment 3D Trees */}
+                  <div
+                    onClick={() => onToggleLayer("trees")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.trees}
+                        onChange={() => onToggleLayer("trees")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span className="font-bold text-amber-500">Environment (3D Trees)</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 font-mono">
+                      {layers.trees ? "ON" : "OFF"}
+                    </span>
+                  </div>
+
+                  {/* BBMP Municipal Wards (243) */}
+                  <div
+                    onClick={() => onToggleLayer("wards")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.wards}
+                        onChange={() => onToggleLayer("wards")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>BBMP Wards (243)</span>
+                    </div>
+                    <span className="text-[10px] text-indigo-400 font-mono">K-GIS</span>
+                  </div>
+
+                  {/* Namma Metro 3D Network */}
+                  <div
+                    onClick={() => onToggleLayer("metro")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
                     <div className="flex items-center gap-1.5">
                       <ChevronRight className="w-3 h-3 text-zinc-500" />
                       <input
                         type="checkbox"
                         checked={layers.metro}
                         onChange={() => onToggleLayer("metro")}
-                        className="rounded border-zinc-700 accent-amber-500"
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
                       />
-                      <span>Infrastructure</span>
+                      <span>Namma Metro 3D</span>
                     </div>
+                    <span className="text-[10px] text-purple-400 font-mono">Viaducts</span>
                   </div>
 
-                  {/* Traffic Layer */}
-                  <div className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer">
+                  {/* Elevated Flyovers */}
+                  <div
+                    onClick={() => onToggleLayer("flyovers")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
                     <div className="flex items-center gap-1.5">
                       <ChevronRight className="w-3 h-3 text-zinc-500" />
                       <input
                         type="checkbox"
                         checked={layers.flyovers}
                         onChange={() => onToggleLayer("flyovers")}
-                        className="rounded border-zinc-700 accent-amber-500"
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
                       />
-                      <span>Traffic</span>
+                      <span>Elevated Flyovers</span>
                     </div>
+                    <span className="text-[10px] text-orange-400 font-mono">3D Corridors</span>
+                  </div>
+
+                  {/* Lakes & Reservoirs */}
+                  <div
+                    onClick={() => onToggleLayer("lakes")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.lakes}
+                        onChange={() => onToggleLayer("lakes")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>Lakes &amp; Reservoirs</span>
+                    </div>
+                    <span className="text-[10px] text-cyan-400 font-mono">2.1k Water</span>
+                  </div>
+
+                  {/* Parks & Green Reserves */}
+                  <div
+                    onClick={() => onToggleLayer("parks")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.parks}
+                        onChange={() => onToggleLayer("parks")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>Parks &amp; Green Spaces</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 font-mono">Overture</span>
+                  </div>
+
+                  {/* Stormwater Drains (Rajakaluves) */}
+                  <div
+                    onClick={() => onToggleLayer("drains")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.drains}
+                        onChange={() => onToggleLayer("drains")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>Stormwater Drains</span>
+                    </div>
+                    <span className="text-[10px] text-sky-400 font-mono">Rajakaluve</span>
+                  </div>
+
+                  {/* Roads & Streets */}
+                  <div
+                    onClick={() => onToggleLayer("roads")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.roads}
+                        onChange={() => onToggleLayer("roads")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>Surface Road Network</span>
+                    </div>
+                    <span className="text-[10px] text-amber-400 font-mono">Arterials</span>
+                  </div>
+
+                  {/* 3D Terrain */}
+                  <div
+                    onClick={() => onToggleLayer("terrain")}
+                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <ChevronRight className="w-3 h-3 text-zinc-500" />
+                      <input
+                        type="checkbox"
+                        checked={layers.terrain}
+                        onChange={() => onToggleLayer("terrain")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
+                      />
+                      <span>3D Elevation Terrain</span>
+                    </div>
+                    <span className="text-[10px] text-zinc-400 font-mono">Cesium 3D</span>
                   </div>
                 </div>
               </div>

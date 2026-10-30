@@ -1,5 +1,6 @@
 export interface LayerState {
   buildings: boolean;
+  landmarks: boolean;
   metro: boolean;
   flyovers: boolean;
   roads: boolean;

@@ -457,6 +457,27 @@ export default function Sidebar({
                     />
                   </div>
 
+                  {/* Landmark Labels & Pins */}
+                  <div
+                    onClick={() => onToggleLayer("landmarks")}
+                    className="flex items-center justify-between p-2.5 rounded-lg bg-[#202024] hover:bg-zinc-800 border border-[#2d2d33] transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-sky-400" />
+                      <div>
+                        <div className="font-medium text-zinc-200 text-xs">Landmark Labels &amp; Pins</div>
+                        <div className="text-[10px] text-zinc-400">Vidhana Soudha, UB City, stadiums</div>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={layers.landmarks}
+                      onChange={() => onToggleLayer("landmarks")}
+                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+
                   {/* 3D Trees & Vegetation */}
                   <div
                     onClick={() => onToggleLayer("trees")}
