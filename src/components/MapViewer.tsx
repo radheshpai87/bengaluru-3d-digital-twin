@@ -533,21 +533,20 @@ export default function MapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "google-streets" || style === "osm") {
-        // Architectural Positron Map (Exact Match with ArchiMap Screenshot 2 & 5)
+        // Pure OpenStreetMap (Zero watermarks, No API key required, 100% open)
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
-          subdomains: ["a", "b", "c", "d"],
+          url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+          subdomains: ["a", "b", "c"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "dark") {
-        // Dark Architectural Base
+        // Dark Canvas Base (Zero watermarks, No API key required)
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
-          subdomains: ["a", "b", "c", "d"],
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri Canvas Data from OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "google-hybrid" || style === "aerial") {
@@ -886,10 +885,10 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Architectural Positron (Exact Match with ArchiMap Screenshot 2 & 5)
+      // Base imagery provider: Pure OpenStreetMap (Zero watermarks, No API key required)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
-        subdomains: ["a", "b", "c", "d"],
+        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        subdomains: ["a", "b", "c"],
         maximumLevel: 19,
         credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
       });
