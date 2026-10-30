@@ -29,33 +29,13 @@ import {
 } from "@/utils/land-due-diligence";
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { AgentToolCall, ToolResult, toolSchemas, validateToolCall } from "@/lib/naksha-tools";
+import { computeBuildingFootprint, measureConceptualBuilding } from "@/utils/conceptual-building";
 
 // Helper to compute perimeter handle point at circle edge
 const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
   const cosLat = Math.cos((centerLat * Math.PI) / 180);
   const lonOffset = radiusM / (111320 * cosLat);
   return [centerLon + lonOffset, centerLat];
-};
-
-// Helper to compute setback building footprint from plot corners
-const computeBuildingFootprint = (corners: [number, number][], setbackScale = 0.82): [number, number][] => {
-  if (!corners || corners.length < 3) return corners || [];
-  const n = corners.length;
-  let cx = 0;
-  let cy = 0;
-  for (const c of corners) {
-    cx += c[0];
-    cy += c[1];
-  }
-  cx /= n;
-  cy /= n;
-
-  const footprint: [number, number][] = corners.map(([x, y]) => [
-    cx + (x - cx) * setbackScale,
-    cy + (y - cy) * setbackScale
-  ]);
-  footprint.push(footprint[0]); // close loop
-  return footprint;
 };
 
 interface OpenFreeMapViewerProps {
@@ -1046,8 +1026,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           // Ignore a response for a plot/settings the user changed while it was running.
           if (activePlotRef.current !== plot || buildingConfigRef.current !== config) throw new Error("The plot changed during analysis. Run the evaluation again.");
           setSiteEvaluation(result);
-          const blockFootprint = calculatePolygonAreaAndLengths(computeBuildingFootprint(plot.corners, 0.82));
-          const proposedFloorAreaSqFt = Math.round(blockFootprint.areaSqFt * config.floors);
+          const block = measureConceptualBuilding(plot.corners, config.floors);
           return { ok: true, data: {
             evidence: "Preliminary heuristic screening; not legal, title, geotechnical or construction approval.",
             plotAreaSqFt: result.plotAreaSqFt, plotAreaSqM: result.plotAreaSqM,
@@ -1057,10 +1036,8 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
             estimatedSetbacks: result.setbacks,
             estimatedMaxHeightM: result.maxPermissibleHeightM,
             conceptualBlock: {
-              footprintAreaSqFt: blockFootprint.areaSqFt,
-              totalFloorAreaSqFt: proposedFloorAreaSqFt,
-              achievedFar: Number((proposedFloorAreaSqFt / result.plotAreaSqFt).toFixed(2)),
-              exceedsEstimatedFar: proposedFloorAreaSqFt > result.maxBuiltUpAreaSqFt,
+              ...block,
+              exceedsEstimatedFar: block.totalFloorAreaSqFt > result.maxBuiltUpAreaSqFt,
               note: "Computed from the displayed scaled footprint; no FAR exemptions or architectural deductions modeled.",
             },
             lakeScreening: { name: result.nearestLakeName, distanceM: result.nearestLakeDistanceM, status: result.lakeBufferStatus },

@@ -52,6 +52,7 @@ import {
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { LayerState } from "@/types/map";
 import CartoMCPModal from "@/components/CartoMCPModal";
+import { measureConceptualBuilding } from "@/utils/conceptual-building";
 
 // Quick preset locations in Bengaluru
 const BENGALURU_PRESETS = [
@@ -1361,12 +1362,11 @@ export default function ArchiMapStudioOverlay({
 
                     {/* DUE DILIGENCE & REGULATORY INSIGHTS CARD */}
                     {siteEvaluation && (() => {
-                      const plotSqFt = activePlot?.areaSqFt || 1200;
-                      const groundCoveragePct = Math.min(75, siteEvaluation.maxCoveragePct || 70);
-                      const groundFootprintSqFt = Math.round(plotSqFt * (groundCoveragePct / 100));
-                      const totalBuaSqFt = groundFootprintSqFt * buildingConfig.floors;
+                      const block = measureConceptualBuilding(activePlot!.corners, buildingConfig.floors);
+                      const groundCoveragePct = block.groundCoveragePct;
+                      const totalBuaSqFt = block.totalFloorAreaSqFt;
                       const totalBuaSqM = Math.round(totalBuaSqFt * 0.092903);
-                      const achievedFar = Number((totalBuaSqFt / plotSqFt).toFixed(2));
+                      const achievedFar = block.achievedFar;
                       const permissibleFar = siteEvaluation.permissibleFar || 2.25;
                       const isFarViolated = achievedFar > permissibleFar;
                       const isBufferViolated = siteEvaluation.lakeBufferStatus === "violation" || siteEvaluation.drainBufferStatus === "violation";
@@ -1424,7 +1424,7 @@ export default function ArchiMapStudioOverlay({
                               <div className="font-mono font-bold text-zinc-100 mt-0.5">
                                 {groundCoveragePct}%
                               </div>
-                              <div className="text-[9px] text-zinc-500 font-mono">Open Space: {100 - groundCoveragePct}%</div>
+                              <div className="text-[9px] text-zinc-500 font-mono">Open Space: {Number((100 - groundCoveragePct).toFixed(2))}% (conceptual)</div>
                             </div>
                           </div>
 
