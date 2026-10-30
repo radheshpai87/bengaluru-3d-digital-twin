@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
 import { X, Sliders, Eye, EyeOff, Layers, RotateCcw, Sparkles, Filter } from "lucide-react";
+import { Infrastructure3DBuilder, InfrastructureFeature } from "@/utils/Infrastructure3DBuilder";
 
 export interface ExplodedDiagramStudioProps {
   isOpen: boolean;
@@ -474,26 +475,65 @@ export default function ExplodedDiagramStudio({
         }
 
         case "traffic": {
-          // Tier 8: Elevated flyovers, highway bridges, and metro rail viaducts with hammerhead piers
-          const metroMat = new THREE.MeshStandardMaterial({ color: 0x9333ea, roughness: 0.4 });
-          const pierMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 });
+          // Tier 8: Continuous 3D Box-Girder Flyovers, Coral Ramps & Dual-Track Metro with Hammerhead Bent Caps
+          const infraBuilder = new Infrastructure3DBuilder({
+            centerLon,
+            centerLat,
+            clipRadiusM: siteRadiusM * 0.95,
+            pierSpacingM: 41.0,
+            castShadows: true,
+            receiveShadows: true
+          });
 
-          // Elevated metro viaduct curve
-          const viaductGeo = new THREE.BoxGeometry(siteRadiusM * 1.7, 2.5, 12);
-          const viaductMesh = new THREE.Mesh(viaductGeo, metroMat);
-          viaductMesh.position.set(0, 18.0, 0);
-          tierGroup.add(viaductMesh);
+          // Degree offsets corresponding to local site scale
+          const latDegPerM = 1 / 110852;
+          const lonDegPerM = 1 / (108485 * Math.cos((centerLat * Math.PI) / 180));
+          const rOffsetLon = siteRadiusM * lonDegPerM;
+          const rOffsetLat = siteRadiusM * latDegPerM;
 
-          // Hammerhead support piers
-          for (let px = -siteRadiusM * 0.7; px <= siteRadiusM * 0.7; px += 85) {
-            const pierStem = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 17, 16), pierMat);
-            pierStem.position.set(px, 8.5, 0);
-            tierGroup.add(pierStem);
+          const infraFeatures: InfrastructureFeature[] = [
+            // 1. Expressway Mainline (Width: 6.0m, Base Elev: 13.5m, Dark Charcoal Asphalt)
+            {
+              id: "expressway-mainline",
+              name: "Elevated Expressway Mainline",
+              type: "expressway",
+              coordinates: [
+                [centerLon - rOffsetLon * 1.1, centerLat - rOffsetLat * 0.25],
+                [centerLon - rOffsetLon * 0.4, centerLat - rOffsetLat * 0.15],
+                [centerLon + rOffsetLon * 0.3, centerLat + rOffsetLat * 0.1],
+                [centerLon + rOffsetLon * 1.1, centerLat + rOffsetLat * 0.25]
+              ]
+            },
+            // 2. Interchange & Slip Ramp (Width: 4.2m, Architectural Coral-Pink Deck, Slope: 13.5m -> 0.5m)
+            {
+              id: "slip-ramp-loop",
+              name: "Interchange Slip Ramp",
+              type: "ramp",
+              elevationStart: 13.5,
+              elevationEnd: 0.5,
+              coordinates: [
+                [centerLon - rOffsetLon * 0.2, centerLat - rOffsetLat * 0.12],
+                [centerLon - rOffsetLon * 0.05, centerLat - rOffsetLat * 0.45],
+                [centerLon + rOffsetLon * 0.25, centerLat - rOffsetLat * 0.55],
+                [centerLon + rOffsetLon * 0.55, centerLat - rOffsetLat * 0.35]
+              ]
+            },
+            // 3. Elevated Metro Viaduct (Width: 7.8m, Base Elev: 16.5m, Slate Concrete & Dual Tracks)
+            {
+              id: "metro-viaduct",
+              name: "Namma Metro Viaduct",
+              type: "metro",
+              coordinates: [
+                [centerLon - rOffsetLon * 0.85, centerLat + rOffsetLat * 0.95],
+                [centerLon - rOffsetLon * 0.3, centerLat + rOffsetLat * 0.35],
+                [centerLon + rOffsetLon * 0.35, centerLat - rOffsetLat * 0.35],
+                [centerLon + rOffsetLon * 0.95, centerLat - rOffsetLat * 0.85]
+              ]
+            }
+          ];
 
-            const pierHead = new THREE.Mesh(new THREE.BoxGeometry(7, 2.2, 14), pierMat);
-            pierHead.position.set(px, 16.5, 0);
-            tierGroup.add(pierHead);
-          }
+          const infraResult = infraBuilder.buildInfrastructure(infraFeatures);
+          tierGroup.add(infraResult.group);
           break;
         }
 
