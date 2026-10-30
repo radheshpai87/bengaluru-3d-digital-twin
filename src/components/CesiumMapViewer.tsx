@@ -21,7 +21,12 @@ import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import Link from "next/link";
-import { PenTool, RotateCcw, Layers, Sparkles, Home } from "lucide-react";
+import { PenTool, RotateCcw, Layers, Sparkles, Home, ShieldAlert, X } from "lucide-react";
+import {
+  validatePointPlacement,
+  validatePolygonPlot,
+  initializePlacementDatabases
+} from "@/utils/PlotPlacementValidator";
 import {
   createRectangularCorners,
   calculatePolygonAreaAndLengths,
@@ -573,6 +578,20 @@ export default function CesiumMapViewer() {
   const [plotCorners, setPlotCorners] = useState<[number, number][]>([]);
   const plotCornersRef = useRef<[number, number][]>([]);
   const renderPlotVisualsRef = useRef<(corners: [number, number][]) => void>(() => {});
+
+  // Vacant Land Plotting Enforcement Alert
+  const [plotPlacementAlert, setPlotPlacementAlert] = useState<{
+    type: string;
+    entityName?: string;
+    message: string;
+    dataSource: string;
+    statutoryRule?: string;
+    recommendation?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    initializePlacementDatabases();
+  }, []);
 
   // Camera & view telemetry (Defaults to 3D isometric axonometric perspective)
   const [cameraState, setCameraState] = useState({
@@ -1699,9 +1718,41 @@ export default function CesiumMapViewer() {
 
         // Intercept click if user is drawing 4-point plot boundary
         if (isDrawingPlotRef.current) {
+          const pickedFeature = viewer.scene.pick(movement.position);
+          const validation = validatePointPlacement(lat, lon, pickedFeature);
+          if (!validation.isValid) {
+            setPlotPlacementAlert({
+              type: validation.conflictType || "BUILDING",
+              entityName: validation.conflictEntityName,
+              message: validation.blockedReason || "Cannot place plot boundary corner on occupied land.",
+              dataSource: validation.dataSource,
+              statutoryRule: validation.statutoryRule,
+              recommendation: validation.recommendation
+            });
+            setTimeout(() => setPlotPlacementAlert(null), 8000);
+            return;
+          }
+
           const current = plotCornersRef.current;
           if (current.length < 4) {
             const nextCorners = [...current, [lon, lat] as [number, number]];
+            if (nextCorners.length === 4) {
+              const polyValidation = validatePolygonPlot(nextCorners);
+              if (!polyValidation.isValid) {
+                setPlotPlacementAlert({
+                  type: polyValidation.conflictType || "BUILDING",
+                  entityName: polyValidation.conflictEntityName,
+                  message: polyValidation.blockedReason || "Plot boundary intersects protected urban infrastructure or environmental zone.",
+                  dataSource: polyValidation.dataSource,
+                  statutoryRule: polyValidation.statutoryRule,
+                  recommendation: polyValidation.recommendation
+                });
+                setTimeout(() => setPlotPlacementAlert(null), 8000);
+                return;
+              }
+            }
+
+            setPlotPlacementAlert(null);
             plotCornersRef.current = nextCorners;
             setPlotCorners(nextCorners);
             renderPlotVisualsRef.current(nextCorners);
@@ -1741,6 +1792,24 @@ export default function CesiumMapViewer() {
         }
 
         // Intercept click if user is in "Pick Site on 3D Map" mode or clicking in Studio mode
+        if (isPickingSiteRef.current) {
+          const pickedFeature = viewer.scene.pick(movement.position);
+          const validation = validatePointPlacement(lat, lon, pickedFeature);
+          if (!validation.isValid) {
+            setPlotPlacementAlert({
+              type: validation.conflictType || "BUILDING",
+              entityName: validation.conflictEntityName,
+              message: validation.blockedReason || "Cannot set plot center on occupied land.",
+              dataSource: validation.dataSource,
+              statutoryRule: validation.statutoryRule,
+              recommendation: validation.recommendation
+            });
+            setTimeout(() => setPlotPlacementAlert(null), 8000);
+            return;
+          }
+          setPlotPlacementAlert(null);
+        }
+
         if (isPickingSiteRef.current || studioModeRef.current) {
           setSiteCoordinates({
             lat,
@@ -2647,6 +2716,23 @@ export default function CesiumMapViewer() {
       widthFt,
       depthFt
     );
+
+    // Validate that the site is on vacant land (not over existing buildings, parks, lakes, or metros)
+    const validation = validatePolygonPlot(corners);
+    if (!validation.isValid) {
+      setPlotPlacementAlert({
+        type: validation.conflictType || "BUILDING",
+        entityName: validation.conflictEntityName,
+        message: `Cannot place ${name} here: ${validation.blockedReason}`,
+        dataSource: validation.dataSource,
+        statutoryRule: validation.statutoryRule,
+        recommendation: validation.recommendation
+      });
+      setTimeout(() => setPlotPlacementAlert(null), 8000);
+      return;
+    }
+
+    setPlotPlacementAlert(null);
     const areaSqFt = widthFt * depthFt;
     const areaSqM = Math.round(areaSqFt * 0.092903);
     const plot: ActivePlotData = {
@@ -3632,6 +3718,59 @@ export default function CesiumMapViewer() {
             >
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Vacant Land Enforcement & Conflict Alert Modal */}
+      {plotPlacementAlert && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 max-w-xl w-[94%] sm:w-[560px] bg-[#16161a]/95 border border-rose-500/70 rounded-2xl p-4 shadow-2xl backdrop-blur-lg animate-in fade-in zoom-in-95 duration-200">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0 text-rose-400">
+              <ShieldAlert className="w-5 h-5 animate-pulse" />
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-white tracking-wide uppercase">
+                    Plotting Prohibited · Occupied Land
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                    {plotPlacementAlert.type}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setPlotPlacementAlert(null)}
+                  className="text-zinc-400 hover:text-white p-1 rounded transition"
+                  title="Close alert"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-rose-200/90 font-medium mt-1 leading-relaxed">
+                {plotPlacementAlert.message}
+              </p>
+
+              <div className="mt-2.5 pt-2 border-t border-rose-950/60 flex flex-col gap-1 text-[10px]">
+                <div className="flex items-center gap-1.5 text-zinc-300">
+                  <span className="text-amber-400 font-semibold font-mono">📡 DATA SOURCE:</span>
+                  <span className="text-zinc-200">{plotPlacementAlert.dataSource}</span>
+                </div>
+                {plotPlacementAlert.statutoryRule && (
+                  <div className="flex items-center gap-1.5 text-zinc-400">
+                    <span className="text-rose-400 font-semibold font-mono">⚖️ STATUTORY RULE:</span>
+                    <span className="text-zinc-300">{plotPlacementAlert.statutoryRule}</span>
+                  </div>
+                )}
+                {plotPlacementAlert.recommendation && (
+                  <div className="flex items-center gap-1.5 text-emerald-400 mt-0.5">
+                    <span className="font-semibold font-mono">💡 ACTION:</span>
+                    <span>{plotPlacementAlert.recommendation}</span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
