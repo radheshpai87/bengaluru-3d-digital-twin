@@ -1019,7 +1019,10 @@ export default function MapViewer() {
       viewerRef.current = viewer;
       baseImageryLayerRef.current = viewer.imageryLayers.get(0);
       if (viewer.cesiumWidget) {
-        viewer.cesiumWidget.showErrorPanel = false;
+        viewer.cesiumWidget.showErrorPanel = function () {};
+      }
+      if ((viewer as any).showErrorPanel) {
+        (viewer as any).showErrorPanel = function () {};
       }
 
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter

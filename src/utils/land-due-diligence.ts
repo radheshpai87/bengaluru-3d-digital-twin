@@ -854,8 +854,7 @@ export async function queryRealRoadFrontage(lat: number, lon: number): Promise<F
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 3500);
-    const query = `[out:json][timeout:3];way(around:60,${lat.toFixed(5)},${lon.toFixed(5)})[highway];out tags 3;`;
-    const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`, {
+    const res = await fetch(`/api/osm/overpass?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`, {
       signal: controller.signal
     });
     clearTimeout(timeout);
