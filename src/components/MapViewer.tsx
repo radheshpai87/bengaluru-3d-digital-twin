@@ -491,10 +491,11 @@ export default function MapViewer() {
     try {
       viewer.imageryLayers.removeAll();
 
-      if (style === "google-streets" || style === "osm") {
-        // Normal Map (OpenFreeMap / OpenMapTiles / OSM) - Clean architectural drawing base
+      if (style === "google-streets" || style === "osm" || style === "dark") {
+        // Normal Map (OpenStreetMap) - 100% Free, No API key required
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+          url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          subdomains: ["a", "b", "c"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
         });
@@ -514,13 +515,6 @@ export default function MapViewer() {
           maximumLevel: 19
         });
         viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
-      } else if (style === "dark") {
-        const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-          maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
-        });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else {
         const satProvider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -808,9 +802,10 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Normal Map (OpenFreeMap / Carto Positron / OSM)
+      // Base imagery provider: OpenStreetMap standard tiles (100% Free, No API key required)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        subdomains: ["a", "b", "c"],
         maximumLevel: 19,
         credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
       });
