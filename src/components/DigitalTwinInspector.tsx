@@ -8,12 +8,14 @@ interface DigitalTwinInspectorProps {
   data: InspectorData | null;
   onClose: () => void;
   onFocus: (lat: number, lon: number, height?: number) => void;
+  onAdoptAsPlot?: () => void;
 }
 
 export default function DigitalTwinInspector({
   data,
   onClose,
-  onFocus
+  onFocus,
+  onAdoptAsPlot
 }: DigitalTwinInspectorProps) {
   if (!data) return null;
 
@@ -121,13 +123,24 @@ export default function DigitalTwinInspector({
       )}
 
       {/* Actions */}
-      <button
-        onClick={() => onFocus(data.lat, data.lon, Math.max(500, (data.height || 25) * 4))}
-        className="w-full flex items-center justify-center gap-1.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-[#3f3f46] text-xs font-medium text-zinc-100 rounded transition"
-      >
-        <Navigation className="w-3.5 h-3.5 text-sky-400" />
-        Focus Camera on Asset
-      </button>
+      <div className="grid grid-cols-2 gap-2 mt-2">
+        <button
+          onClick={() => onFocus(data.lat, data.lon, Math.max(500, (data.height || 25) * 4))}
+          className="flex items-center justify-center gap-1.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-[#3f3f46] text-xs font-medium text-zinc-100 rounded transition cursor-pointer"
+        >
+          <Navigation className="w-3.5 h-3.5 text-sky-400" />
+          Focus Camera
+        </button>
+
+        {onAdoptAsPlot && (
+          <button
+            onClick={onAdoptAsPlot}
+            className="flex items-center justify-center gap-1.5 py-1.5 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-xs font-semibold text-amber-300 rounded transition cursor-pointer"
+          >
+            <span>📐 Build on Plot</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

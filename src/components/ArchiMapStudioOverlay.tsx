@@ -84,6 +84,31 @@ interface ArchiMapStudioOverlayProps {
   isPickingLocation: boolean;
   onTogglePickLocation: () => void;
   onSwitchTwinStyle?: (style: any) => void;
+  // Plot Selection, 3D Building & Due Diligence Props
+  activePlot?: ActivePlotData | null;
+  onSelectPresetPlot?: (widthFt: number, depthFt: number, name: string) => void;
+  onStartDrawCustomPlot?: () => void;
+  onClearPlot?: () => void;
+  buildingConfig?: ActiveBuildingConfig;
+  onUpdateBuildingConfig?: (config: Partial<ActiveBuildingConfig>) => void;
+  siteEvaluation?: SiteEvaluationResult | null;
+}
+
+export interface ActivePlotData {
+  id: string;
+  name: string;
+  type: "preset" | "custom" | "footprint";
+  corners: [number, number][];
+  widthFt?: number;
+  depthFt?: number;
+  areaSqFt: number;
+  areaSqM: number;
+}
+
+export interface ActiveBuildingConfig {
+  floors: number;
+  buildingType: "residential" | "commercial" | "mixed";
+  roadWidthM: number;
 }
 
 interface ColorgramColor {
@@ -276,7 +301,14 @@ export default function ArchiMapStudioOverlay({
   onClearArea,
   isPickingLocation,
   onTogglePickLocation,
-  onSwitchTwinStyle
+  onSwitchTwinStyle,
+  activePlot,
+  onSelectPresetPlot = () => {},
+  onStartDrawCustomPlot = () => {},
+  onClearPlot = () => {},
+  buildingConfig = { floors: 4, buildingType: "residential", roadWidthM: 12 },
+  onUpdateBuildingConfig = () => {},
+  siteEvaluation
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -937,6 +969,273 @@ export default function ArchiMapStudioOverlay({
                     </button>
                   )}
                 </div>
+              </div>
+
+              {/* SECTION 1.5: CHOOSE A PLOT, 3D MASSING & DUE DILIGENCE */}
+              <div className="pt-3 space-y-2.5 border-t border-zinc-800/80">
+                <div className="flex items-center justify-between">
+                  <div className="text-[11px] font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5" />
+                    <span>PLOT & 3D BUILDING</span>
+                  </div>
+                  {activePlot ? (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-semibold">
+                      Plot Active
+                    </span>
+                  ) : (
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
+                      Step 2: Choose Plot
+                    </span>
+                  )}
+                </div>
+
+                {!activePlot ? (
+                  <div className="p-2.5 rounded-lg bg-[#161618] border border-dashed border-zinc-700/80 space-y-2">
+                    <p className="text-[11px] text-zinc-300 leading-snug">
+                      Choose a plot inside the highlighted area to start 3D building and calculate real-time due diligence:
+                    </p>
+                    {/* Preset Plot Chips */}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        onClick={() => onSelectPresetPlot(30, 40, "30×40 ft Plot (1,200 sq ft)")}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                      >
+                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">30 × 40 ft</div>
+                        <div className="text-[9px] text-zinc-400 font-mono">1,200 sq ft (Standard)</div>
+                      </button>
+                      <button
+                        onClick={() => onSelectPresetPlot(30, 50, "30×50 ft Plot (1,500 sq ft)")}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                      >
+                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">30 × 50 ft</div>
+                        <div className="text-[9px] text-zinc-400 font-mono">1,500 sq ft (Villa)</div>
+                      </button>
+                      <button
+                        onClick={() => onSelectPresetPlot(40, 60, "40×60 ft Plot (2,400 sq ft)")}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                      >
+                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">40 × 60 ft</div>
+                        <div className="text-[9px] text-zinc-400 font-mono">2,400 sq ft (Duplex)</div>
+                      </button>
+                      <button
+                        onClick={() => onSelectPresetPlot(50, 80, "50×80 ft Plot (4,000 sq ft)")}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                      >
+                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">50 × 80 ft</div>
+                        <div className="text-[9px] text-zinc-400 font-mono">4,000 sq ft (Commercial)</div>
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={onStartDrawCustomPlot}
+                      className="w-full py-1.5 px-2 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-200 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <span>✏️ Outline Custom 4-Corner Plot</span>
+                    </button>
+                  </div>
+                ) : (
+                  /* PLOT ACTIVE & 3D BUILDING STUDIO */
+                  <div className="space-y-2.5">
+                    {/* Plot Info Card */}
+                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
+                      <div>
+                        <div className="text-xs font-bold text-amber-300 flex items-center gap-1">
+                          <span>📐</span>
+                          <span>{activePlot.name}</span>
+                        </div>
+                        <div className="text-[10px] text-zinc-400 font-mono">
+                          {activePlot.areaSqFt.toLocaleString()} sq ft ({activePlot.areaSqM} m²)
+                        </div>
+                      </div>
+                      <button
+                        onClick={onClearPlot}
+                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-400 hover:text-white border border-zinc-700 transition cursor-pointer"
+                      >
+                        Change
+                      </button>
+                    </div>
+
+                    {/* Building Controls */}
+                    <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800 space-y-2">
+                      <div className="text-[10px] font-bold tracking-wider uppercase text-zinc-400">
+                        3D MASSING GENERATOR
+                      </div>
+
+                      {/* Building Typology */}
+                      <div className="grid grid-cols-3 gap-1">
+                        {(["residential", "commercial", "mixed"] as const).map((t) => (
+                          <button
+                            key={t}
+                            onClick={() => onUpdateBuildingConfig({ buildingType: t })}
+                            className={`py-1 rounded text-[10px] font-semibold capitalize border transition cursor-pointer ${
+                              buildingConfig.buildingType === t
+                                ? t === "commercial"
+                                  ? "bg-amber-500/20 text-amber-300 border-amber-500/50"
+                                  : t === "residential"
+                                  ? "bg-sky-500/20 text-sky-300 border-sky-500/50"
+                                  : "bg-purple-500/20 text-purple-300 border-purple-500/50"
+                                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                            }`}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Floors Slider */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Storeys</span>
+                          <span className="font-mono text-zinc-100 font-bold">
+                            G+{buildingConfig.floors - 1} ({buildingConfig.floors} Floors · {(buildingConfig.floors * 3.5).toFixed(1)}m)
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={1}
+                          max={20}
+                          step={1}
+                          value={buildingConfig.floors}
+                          onChange={(e) => onUpdateBuildingConfig({ floors: Number(e.target.value) })}
+                          className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                        />
+                      </div>
+
+                      {/* Road Width Selector */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Abutting Road Width</span>
+                          <span className="font-mono text-amber-400 font-semibold">{buildingConfig.roadWidthM}m ({(buildingConfig.roadWidthM * 3.28).toFixed(0)} ft)</span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1">
+                          {[9.0, 12.0, 18.0, 24.0].map((rw) => (
+                            <button
+                              key={rw}
+                              onClick={() => onUpdateBuildingConfig({ roadWidthM: rw })}
+                              className={`py-1 rounded text-[10px] font-mono border transition cursor-pointer ${
+                                buildingConfig.roadWidthM === rw
+                                  ? "bg-amber-500/20 text-amber-300 border-amber-500/50"
+                                  : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                              }`}
+                            >
+                              {rw}m
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* DUE DILIGENCE & REGULATORY INSIGHTS CARD */}
+                    {siteEvaluation && (() => {
+                      const plotSqFt = activePlot?.areaSqFt || 1200;
+                      const groundCoveragePct = Math.min(75, siteEvaluation.maxCoveragePct || 70);
+                      const groundFootprintSqFt = Math.round(plotSqFt * (groundCoveragePct / 100));
+                      const totalBuaSqFt = groundFootprintSqFt * buildingConfig.floors;
+                      const totalBuaSqM = Math.round(totalBuaSqFt * 0.092903);
+                      const achievedFar = Number((totalBuaSqFt / plotSqFt).toFixed(2));
+                      const permissibleFar = siteEvaluation.permissibleFar || 2.25;
+                      const isFarViolated = achievedFar > permissibleFar;
+                      const isBufferViolated = siteEvaluation.lakeBufferStatus === "violation" || siteEvaluation.drainBufferStatus === "violation";
+
+                      return (
+                        <div className="p-3 rounded-lg bg-[#141417] border border-zinc-700/80 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <div className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>DUE DILIGENCE INSIGHTS</span>
+                            </div>
+                            {isFarViolated ? (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40 font-mono font-semibold">
+                                FAR Exceeded
+                              </span>
+                            ) : (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-semibold">
+                                FAR Compliant
+                              </span>
+                            )}
+                          </div>
+
+                          {/* FAR Meter */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-zinc-400">Achieved FAR / Permissible</span>
+                              <span className="font-mono font-bold text-zinc-100">
+                                {achievedFar.toFixed(2)} / {permissibleFar.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="w-full bg-zinc-800 h-1.5 rounded-full overflow-hidden flex">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  isFarViolated ? "bg-red-500" : "bg-emerald-400"
+                                }`}
+                                style={{
+                                  width: `${Math.min(100, (achievedFar / permissibleFar) * 100)}%`
+                                }}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Metric Grid */}
+                          <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
+                            <div className="p-2 rounded bg-zinc-900/80 border border-zinc-800">
+                              <div className="text-zinc-400 text-[10px]">Built-up Area (BUA)</div>
+                              <div className="font-mono font-bold text-zinc-100 mt-0.5">
+                                {totalBuaSqFt.toLocaleString()} sq ft
+                              </div>
+                              <div className="text-[9px] text-zinc-500 font-mono">{totalBuaSqM} m²</div>
+                            </div>
+
+                            <div className="p-2 rounded bg-zinc-900/80 border border-zinc-800">
+                              <div className="text-zinc-400 text-[10px]">Ground Coverage</div>
+                              <div className="font-mono font-bold text-zinc-100 mt-0.5">
+                                {groundCoveragePct}%
+                              </div>
+                              <div className="text-[9px] text-zinc-500 font-mono">Open Space: {100 - groundCoveragePct}%</div>
+                            </div>
+                          </div>
+
+                          {/* Setbacks Breakdown */}
+                          <div className="p-2 rounded bg-zinc-900/80 border border-zinc-800 space-y-1 text-[10px]">
+                            <div className="text-zinc-400 font-medium">BBMP Mandatory Setbacks:</div>
+                            <div className="grid grid-cols-3 gap-1 font-mono text-zinc-300">
+                              <div>Front: <span className="text-emerald-400 font-bold">{siteEvaluation.setbacks.frontM}m</span></div>
+                              <div>Rear: <span className="text-emerald-400 font-bold">{siteEvaluation.setbacks.rearM}m</span></div>
+                              <div>Sides: <span className="text-emerald-400 font-bold">{siteEvaluation.setbacks.leftM}m</span></div>
+                            </div>
+                          </div>
+
+                          {/* Environmental Buffer Verdict */}
+                          <div className="text-[10px] p-2 rounded bg-zinc-900/80 border border-zinc-800 flex items-center justify-between">
+                            <span className="text-zinc-400">Lake & SWD Buffers:</span>
+                            {isBufferViolated ? (
+                              <span className="text-red-400 font-semibold flex items-center gap-1 font-mono">
+                                ⚠️ Encroachment Warning
+                              </span>
+                            ) : (
+                              <span className="text-emerald-400 font-semibold flex items-center gap-1 font-mono">
+                                ✅ Clear (&gt;50m buffer)
+                              </span>
+                            )}
+                          </div>
+
+                          {/* BBMP Ward & Parking */}
+                          <div className="flex items-center justify-between text-[10px] text-zinc-400 px-1 font-mono">
+                            <span>Ward: {siteEvaluation.wardNo || "110"} ({siteEvaluation.wardName || "Central"})</span>
+                            <span>Parking: {Math.max(1, Math.round(totalBuaSqFt / 1400))} ECS</span>
+                          </div>
+
+                          {/* Full Due Diligence Button */}
+                          <button
+                            onClick={onOpenArchiInspector}
+                            className="w-full py-1.5 px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                          >
+                            <span>View Full Due Diligence Dossier &rarr;</span>
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
               </div>
 
               {/* SECTION 2: DATE • TIME (Solar Sun Simulation) */}
