@@ -404,6 +404,14 @@ export default function MapViewer() {
   const [showArchiMap, setShowArchiMap] = useState(false);
   const [showArchiInspector, setShowArchiInspector] = useState(false);
   const [studioMode, setStudioMode] = useState<boolean>(true);
+  const studioModeRef = useRef<boolean>(true);
+  useEffect(() => {
+    studioModeRef.current = studioMode;
+  }, [studioMode]);
+
+  // Site selection state for Naksha 3D
+  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(false);
+  const hasSelectedAreaRef = useRef<boolean>(false);
   const [viewMode, setViewMode] = useState<"2D" | "3D">("2D");
   const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
@@ -549,9 +557,11 @@ export default function MapViewer() {
   }, []);
 
   // Toggle Builder Focus Mode (isolates 3D buildings strictly to the builder's active site)
-  const handleToggleBuilderFocus = useCallback((enabled?: boolean, radius?: number) => {
+  const handleToggleBuilderFocus = useCallback((enabled?: boolean, radius?: number, centerLat?: number, centerLon?: number) => {
     const next = enabled !== undefined ? enabled : !builderFocusMode;
     const r = radius !== undefined ? radius : focusRadiusM;
+    const lat = centerLat !== undefined ? centerLat : siteCoordinates.lat;
+    const lon = centerLon !== undefined ? centerLon : siteCoordinates.lon;
     setBuilderFocusMode(next);
     if (radius) setFocusRadiusM(r);
 
@@ -560,7 +570,7 @@ export default function MapViewer() {
     const viewer = viewerRef.current;
     if (!Cesium || !viewer) return;
 
-    const centerCartesian = Cesium.Cartesian3.fromDegrees(siteCoordinates.lon, siteCoordinates.lat, 0);
+    const centerCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, 0);
 
     if (osmBuildings?.customShader) {
       osmBuildings.customShader.setUniform("u_focusEnabled", next ? 1.0 : 0.0);
@@ -580,7 +590,7 @@ export default function MapViewer() {
     if (next) {
       ds.entities.add({
         name: "Builder Active Precinct (3D Isolated Area)",
-        position: Cesium.Cartesian3.fromDegrees(siteCoordinates.lon, siteCoordinates.lat, 0),
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
         ellipse: {
           semiMinorAxis: r,
           semiMajorAxis: r,
@@ -595,8 +605,8 @@ export default function MapViewer() {
       for (let a = 0; a <= 360; a += 5) {
         const rad = (a * Math.PI) / 180;
         const dLat = (Math.cos(rad) * r) / 111320;
-        const dLon = (Math.sin(rad) * r) / (111320 * Math.cos((siteCoordinates.lat * Math.PI) / 180));
-        ringPts.push(Cesium.Cartesian3.fromDegrees(siteCoordinates.lon + dLon, siteCoordinates.lat + dLat, 1.5));
+        const dLon = (Math.sin(rad) * r) / (111320 * Math.cos((lat * Math.PI) / 180));
+        ringPts.push(Cesium.Cartesian3.fromDegrees(lon + dLon, lat + dLat, 1.5));
       }
       ds.entities.add({
         polyline: {
@@ -608,6 +618,17 @@ export default function MapViewer() {
       });
     }
   }, [builderFocusMode, focusRadiusM, siteCoordinates]);
+
+  // Clear active parcel selection
+  const handleClearArea = useCallback(() => {
+    setHasSelectedArea(false);
+    hasSelectedAreaRef.current = false;
+    handleToggleBuilderFocus(false);
+    if (focusCircleDSRef.current) {
+      focusCircleDSRef.current.entities.removeAll();
+    }
+    setInspectorData(null);
+  }, [handleToggleBuilderFocus]);
 
   // Naksha 2D / 3D Mode Switcher (on the exact same map canvas)
   const handleToggleViewMode = useCallback((mode: "2D" | "3D") => {
@@ -996,16 +1017,20 @@ export default function MapViewer() {
           return;
         }
 
-        // Intercept click if user is in "Pick Site on 3D Map" mode
-        if (isPickingSiteRef.current) {
+        // Intercept click if user is in "Pick Site on 3D Map" mode or clicking in Studio mode
+        if (isPickingSiteRef.current || studioModeRef.current) {
           setSiteCoordinates({
             lat,
             lon,
             elevation
           });
-          setIsPickingSite(false);
-          isPickingSiteRef.current = false;
-          return;
+          setHasSelectedArea(true);
+          hasSelectedAreaRef.current = true;
+          handleToggleBuilderFocus(true, focusRadiusM, lat, lon);
+          if (isPickingSiteRef.current) {
+            setIsPickingSite(false);
+            isPickingSiteRef.current = false;
+          }
         }
 
         const picked = viewer.scene.pick(movement.position);
@@ -2140,6 +2165,9 @@ export default function MapViewer() {
           }}
           onFlyToLocation={(lat, lon, height, pitch, heading) => {
             setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
+            setHasSelectedArea(true);
+            hasSelectedAreaRef.current = true;
+            handleToggleBuilderFocus(true, focusRadiusM, lat, lon);
             flyToLocation(lat, lon, height || 750, pitch || -35, heading || 10);
           }}
           onOpen3DModeling={() => setShowUrbanStudio(true)}
@@ -2153,6 +2181,16 @@ export default function MapViewer() {
           onSetSolarHour={handleSetSolarHour}
           onSwitchBaseMap={applyBaseMap}
           baseMap={baseMap}
+          hasSelectedArea={hasSelectedArea}
+          onClearArea={handleClearArea}
+          isPickingLocation={isPickingSite}
+          onTogglePickLocation={() => {
+            setIsPickingSite((prev) => {
+              const next = !prev;
+              isPickingSiteRef.current = next;
+              return next;
+            });
+          }}
         />
       ) : (
         <>

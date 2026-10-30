@@ -12,7 +12,8 @@ import {
   Crosshair,
   ArrowUpRight,
   Loader2,
-  User
+  User,
+  MapPin
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -52,6 +53,10 @@ interface ArchiMapStudioOverlayProps {
   onSetSolarHour?: (hour: number) => void;
   onSwitchBaseMap?: (style: any) => void;
   baseMap?: string;
+  hasSelectedArea: boolean;
+  onClearArea: () => void;
+  isPickingLocation: boolean;
+  onTogglePickLocation: () => void;
 }
 
 export default function ArchiMapStudioOverlay({
@@ -70,7 +75,11 @@ export default function ArchiMapStudioOverlay({
   onToggleViewMode,
   onSetSolarHour,
   onSwitchBaseMap,
-  baseMap
+  baseMap,
+  hasSelectedArea,
+  onClearArea,
+  isPickingLocation,
+  onTogglePickLocation
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -112,8 +121,14 @@ export default function ArchiMapStudioOverlay({
   const [siteAddress, setSiteAddress] = useState<string>("Palace Road, Bengaluru");
   const [loadingData, setLoadingData] = useState<boolean>(true);
 
-  // Re-run real queries whenever coordinates or diameter change
+  // Re-run real queries ONLY when an area is actively selected
   useEffect(() => {
+    if (!hasSelectedArea) {
+      setNeighborhoodData(null);
+      setLoadingData(false);
+      return;
+    }
+
     let active = true;
     setLoadingData(true);
 
@@ -137,7 +152,7 @@ export default function ArchiMapStudioOverlay({
     return () => {
       active = false;
     };
-  }, [currentLat, currentLon, diameterFt]);
+  }, [hasSelectedArea, currentLat, currentLon, diameterFt]);
 
   const filteredPresets = useMemo(() => {
     if (!searchQuery.trim()) return BENGALURU_PRESETS;
@@ -210,7 +225,7 @@ export default function ArchiMapStudioOverlay({
               className="hover:text-white transition flex items-center gap-1 cursor-pointer"
               title="Open Sun, Shadows & Climate Analysis"
             >
-              <span>SOLAR &amp; CLIMATE</span>
+              <span>SOLAR & CLIMATE</span>
             </button>
             <button
               onClick={onOpenArchiInspector}
@@ -271,14 +286,14 @@ export default function ArchiMapStudioOverlay({
             className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition"
             title="Sun Position & Shadow Compass"
           >
-            <span className="font-serif text-xs font-bold">&Delta;</span>
+            <span className="font-serif text-xs font-bold">Δ</span>
           </button>
           <button
             onClick={onOpenArchiInspector}
             className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition"
             title="Site Coordinates & Parcel Inspector"
           >
-            <span className="font-serif text-xs font-bold">&Phi;</span>
+            <span className="font-serif text-xs font-bold">Φ</span>
           </button>
 
           <div className="h-4 w-px bg-zinc-800" />
@@ -315,7 +330,7 @@ export default function ArchiMapStudioOverlay({
                     <p className="text-xs font-bold text-white">{user.name}</p>
                     <p className="text-[10px] text-zinc-400 font-mono truncate">{user.email}</p>
                     <span className="inline-block mt-1.5 px-2 py-0.5 rounded text-[9px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                      {user.role} &middot; {user.organization || "Bengaluru Spatial Lab"}
+                      {user.role} · {user.organization || "Bengaluru Spatial Lab"}
                     </span>
                   </div>
 
@@ -331,7 +346,7 @@ export default function ArchiMapStudioOverlay({
                       onClick={() => { onOpenSolarClimate(); setUserMenuOpen(false); }}
                       className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between"
                     >
-                      <span>Solar &amp; Wind Studies</span>
+                      <span>Solar & Wind Studies</span>
                       <span className="text-[9px] text-zinc-500 font-mono">Active</span>
                     </button>
                   </div>
@@ -363,7 +378,7 @@ export default function ArchiMapStudioOverlay({
             className="px-2 py-1 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-800/40 text-[11px] font-semibold transition"
             title="Switch back to standard GIS twin viewer"
           >
-            &times; Exit
+            ✕ Exit
           </button>
         </div>
       </header>
@@ -416,7 +431,7 @@ export default function ArchiMapStudioOverlay({
                           {preset.name}
                         </span>
                         <span className="text-[10px] text-zinc-500 group-hover:text-amber-400">
-                          Fly &rarr;
+                          Fly →
                         </span>
                       </button>
                     ))}
@@ -424,25 +439,56 @@ export default function ArchiMapStudioOverlay({
                 )}
               </div>
 
-              {/* Live Selected Parcel & Geocoded Address Card */}
-              <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800/80 space-y-1">
-                <div className="text-[10px] text-zinc-400 flex items-center justify-between">
-                  <span className="font-semibold text-zinc-300">Selected Location</span>
-                  {loadingData ? (
-                    <span className="text-[9px] text-amber-400 font-mono flex items-center gap-1">
-                      <Loader2 className="w-2.5 h-2.5 animate-spin" /> Live GIS Query
+              {/* Selected Parcel or Empty State */}
+              {!hasSelectedArea ? (
+                <div className="p-3 rounded-lg bg-[#161618] border border-dashed border-amber-500/40 space-y-2 text-center">
+                  <div className="flex items-center justify-center gap-1.5 text-amber-400 text-xs font-semibold">
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>No Site Selected</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-400 leading-tight">
+                    Click any site or parcel on the 3D map to define the project footprint and inspect real-time amenities.
+                  </p>
+                  <button
+                    onClick={onTogglePickLocation}
+                    className={`w-full py-1.5 px-3 rounded text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                      isPickingLocation
+                        ? "bg-amber-500 text-black animate-pulse"
+                        : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
+                    }`}
+                  >
+                    <MapPin className="w-3 h-3" />
+                    {isPickingLocation ? "Click 3D Map to Select..." : "Pick Site on 3D Map"}
+                  </button>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800/80 space-y-1 relative group">
+                  <div className="text-[10px] text-zinc-400 flex items-center justify-between">
+                    <span className="font-semibold text-zinc-300">Selected Location</span>
+                    <button
+                      onClick={onClearArea}
+                      className="text-[9px] text-zinc-500 hover:text-red-400 underline transition cursor-pointer"
+                    >
+                      Clear Site
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-zinc-100 font-medium leading-snug line-clamp-2" title={siteAddress}>
+                    {siteAddress}
+                  </p>
+                  <div className="text-[9px] font-mono text-zinc-500 flex items-center justify-between">
+                    <span>
+                      {currentLat.toFixed(4)}°N, {currentLon.toFixed(4)}°E · Radius {Math.round((diameterFt / 2) / 3.28084)}m
                     </span>
-                  ) : (
-                    <span className="text-[9px] text-emerald-400 font-mono">100% Dynamic OSM</span>
-                  )}
+                    {loadingData ? (
+                      <span className="text-amber-400 flex items-center gap-1 font-mono">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" /> Querying...
+                      </span>
+                    ) : (
+                      <span className="text-emerald-400 font-mono">Active Parcel</span>
+                    )}
+                  </div>
                 </div>
-                <p className="text-[11px] text-zinc-100 font-medium leading-snug line-clamp-2" title={siteAddress}>
-                  {siteAddress}
-                </p>
-                <div className="text-[9px] font-mono text-zinc-500">
-                  {currentLat.toFixed(4)}°N, {currentLon.toFixed(4)}°E &middot; Radius {Math.round((diameterFt / 2) / 3.28084)}m
-                </div>
-              </div>
+              )}
 
               {/* SECTION 1: AREA (Circle, Rectangle, Polygon) */}
               <div className="pt-3 space-y-2.5">
@@ -460,7 +506,7 @@ export default function ArchiMapStudioOverlay({
                         : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <span className="text-sm">&odot;</span>
+                    <span className="text-sm">⊙</span>
                     <span>Circle</span>
                   </button>
 
@@ -472,7 +518,7 @@ export default function ArchiMapStudioOverlay({
                         : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <span className="text-sm">&#9645;</span>
+                    <span className="text-sm">▭</span>
                     <span>Rectangle</span>
                   </button>
 
@@ -484,7 +530,7 @@ export default function ArchiMapStudioOverlay({
                         : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    <span className="text-sm">&#11040;</span>
+                    <span className="text-sm">⬡</span>
                     <span>Polygon</span>
                   </button>
                 </div>
@@ -518,7 +564,7 @@ export default function ArchiMapStudioOverlay({
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span className="text-zinc-400">Area</span>
                   <span className="text-zinc-200 font-mono text-[11px]">
-                    {areaSqKm} km&sup2; &middot; {areaAcres} ac ({areaSqMi} sq mi)
+                    {areaSqKm} km² · {areaAcres} ac ({areaSqMi} sq mi)
                   </span>
                 </div>
 
@@ -555,7 +601,7 @@ export default function ArchiMapStudioOverlay({
               {/* SECTION 2: DATE • TIME (Solar Sun Simulation) */}
               <div className="pt-3 space-y-2.5">
                 <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                  DATE &middot; TIME
+                  DATE · TIME
                 </div>
 
                 {/* Period tabs */}
@@ -596,7 +642,7 @@ export default function ArchiMapStudioOverlay({
                     >
                       {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
                         <option key={m} value={m}>
-                          {m} &or;
+                          {m} ▾
                         </option>
                       ))}
                     </select>
@@ -608,7 +654,7 @@ export default function ArchiMapStudioOverlay({
                     >
                       {[1, 5, 10, 15, 20, 25, 30].map((d) => (
                         <option key={d} value={d}>
-                          {d} &or;
+                          {d} ▾
                         </option>
                       ))}
                     </select>
@@ -800,21 +846,44 @@ export default function ArchiMapStudioOverlay({
         {/* -------------------------------------------------------- */}
         {/* CENTER CANVAS FLOATING OVERLAYS (North & Sun Compass) */}
         {/* -------------------------------------------------------- */}
+        {/* Floating Site Picker Notification if active */}
+        {isPickingLocation && (
+          <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 bg-amber-500 text-black text-xs font-bold rounded-full shadow-2xl flex items-center gap-2 pointer-events-auto animate-bounce">
+            <MapPin className="w-4 h-4" />
+            <span>Click anywhere on the 3D map to define the active parcel</span>
+            <button
+              onClick={onTogglePickLocation}
+              className="ml-2 text-[11px] font-semibold underline hover:text-zinc-900 cursor-pointer"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
         {/* North Arrow Widget (Top Right of Map) */}
-        <div className="absolute top-4 right-84 z-20 pointer-events-auto select-none">
-          <div className="w-8 h-8 rounded-full bg-[#121214]/90 border border-zinc-700/60 shadow-xl flex items-center justify-center text-zinc-100 hover:bg-zinc-800 transition cursor-pointer">
+        <div
+          className="absolute top-4 z-20 pointer-events-auto select-none transition-all duration-300"
+          style={{ right: rightOpen ? "21rem" : "1.5rem" }}
+        >
+          <div
+            className="w-8 h-8 rounded-full bg-[#121214]/90 border border-zinc-700/60 shadow-xl flex items-center justify-center text-zinc-100 hover:bg-zinc-800 transition cursor-pointer"
+            title="Orient North"
+          >
             <span className="text-[10px] font-extrabold flex items-center gap-0.5">
-              <span>&blacktriangle;</span>
+              <span>▲</span>
               <span>N</span>
             </span>
           </div>
         </div>
 
         {/* Sun Dial & Attribution Widget (Bottom Right of Map) */}
-        <div className="absolute bottom-3 right-84 z-20 flex items-center gap-3 text-[10px] text-zinc-400 bg-black/60 backdrop-blur px-2.5 py-1 rounded-md border border-white/10 pointer-events-auto">
-          <span>MapLibre | &copy; OpenStreetMap &middot; Overture Maps Foundation | Open Data</span>
+        <div
+          className="absolute bottom-3 z-20 flex items-center gap-3 text-[10px] text-zinc-400 bg-black/60 backdrop-blur px-2.5 py-1 rounded-md border border-white/10 pointer-events-auto transition-all duration-300"
+          style={{ right: rightOpen ? "21rem" : "1.5rem" }}
+        >
+          <span>MapLibre | © OpenStreetMap · Overture Maps Foundation | Open Data</span>
           <div className="w-4 h-4 rounded-full border border-zinc-500 flex items-center justify-center text-[8px] font-mono">
-            &Phi;
+            Φ
           </div>
         </div>
 
@@ -827,266 +896,310 @@ export default function ArchiMapStudioOverlay({
           }`}
         >
           {rightOpen && (
-            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3.5 space-y-3.5 text-xs">
-              {/* SECTION 1: 15-MINUTE NEIGHBORHOOD */}
-              <div>
-                <button
-                  onClick={() => setNeighborhoodOpen(!neighborhoodOpen)}
-                  className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                        neighborhoodOpen ? "rotate-0" : "-rotate-90"
-                      }`}
-                    />
-                    <span>15-MINUTE NEIGHBORHOOD</span>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3.5 space-y-3.5 text-xs flex flex-col">
+              {!hasSelectedArea ? (
+                /* Sleek Empty State: No parcel selected */
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4 my-auto">
+                  <div className="w-14 h-14 rounded-2xl bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center text-amber-400 shadow-xl">
+                    <MapPin className="w-7 h-7" />
                   </div>
-                </button>
-
-                {neighborhoodOpen && (
-                  <div className="pt-2 space-y-3">
-                    {loadingData && !neighborhoodData ? (
-                      <div className="py-6 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                        <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
-                        <span className="text-[11px] font-mono">Filtering real OSM amenities in selected area...</span>
-                      </div>
-                    ) : neighborhoodData ? (
-                      <>
-                        {/* Big Summary Counters */}
-                        <div className="grid grid-cols-2 gap-3 py-1">
-                          <div>
-                            <div className="text-xl font-black text-white">
-                              {neighborhoodData.amenityTypesCount} / {neighborhoodData.amenityTypesTotal}
-                            </div>
-                            <div className="text-[10px] text-zinc-400 font-normal leading-tight">
-                              Amenity types within 15 min
-                            </div>
-                          </div>
-
-                          <div>
-                            <div className="text-xl font-black text-white">
-                              {neighborhoodData.totalAmenitiesCount}
-                            </div>
-                            <div className="text-[10px] text-zinc-400 font-normal leading-tight">
-                              Amenities within 15 min
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Amenity Breakdown Bars with Colors & Walking Minutes */}
-                        <div className="space-y-2 pt-1">
-                          {neighborhoodData.categories.map((cat) => (
-                            <div key={cat.id} className="space-y-1">
-                              <div className="flex items-center justify-between text-[11px]">
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className="w-2.5 h-2.5 rounded-xs shrink-0"
-                                    style={{ backgroundColor: cat.color }}
-                                  />
-                                  <span className="text-zinc-200 font-medium">{cat.name}</span>
-                                  <strong className="text-white font-mono">{cat.count}</strong>
-                                </div>
-                                <span className="text-zinc-400 text-[10px] font-mono">
-                                  {cat.count > 0 ? `${cat.walkTimeMin} min` : "None"}
-                                </span>
-                              </div>
-
-                              {/* Progress Bar */}
-                              <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
-                                <div
-                                  className="h-full rounded-full transition-all duration-500"
-                                  style={{
-                                    width: `${cat.percentage}%`,
-                                    backgroundColor: cat.color
-                                  }}
-                                />
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-
-              {/* SECTION 2: TEMPERATURE */}
-              <div className="pt-3">
-                <button
-                  onClick={() => setTemperatureOpen(!temperatureOpen)}
-                  className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                        temperatureOpen ? "rotate-0" : "-rotate-90"
-                      }`}
-                    />
-                    <span>TEMPERATURE</span>
-                  </div>
-                </button>
-
-                {temperatureOpen && (
-                  <div className="pt-2 space-y-3">
-                    {/* SVG Temperature Graph (12 Months Curve & Range) */}
-                    <div className="h-28 w-full bg-[#161618] border border-zinc-800 rounded-lg p-2 flex flex-col justify-between">
-                      <svg viewBox="0 0 240 70" className="w-full h-full overflow-visible">
-                        {/* High-Low Range Area Band */}
-                        <polygon
-                          points="10,48 30,42 50,30 70,22 90,26 110,38 130,42 150,44 170,42 190,44 210,46 230,50 230,62 210,58 190,56 170,54 150,54 130,54 110,52 90,48 70,44 50,52 30,58 10,64"
-                          fill="#f87171"
-                          fillOpacity="0.25"
-                        />
-                        {/* Monthly Mean Line */}
-                        <polyline
-                          points="10,56 30,50 50,38 70,30 90,34 110,44 130,48 150,49 170,48 190,49 210,52 230,57"
-                          fill="none"
-                          stroke="#fb923c"
-                          strokeWidth="2"
-                        />
-                        {/* Data dots on curve */}
-                        {[
-                          [10, 56],
-                          [30, 50],
-                          [50, 38],
-                          [70, 30],
-                          [90, 34],
-                          [110, 44],
-                          [130, 48],
-                          [150, 49],
-                          [170, 48],
-                          [190, 49],
-                          [210, 52],
-                          [230, 57]
-                        ].map(([x, y], i) => (
-                          <circle key={i} cx={x} cy={y} r="2" fill="#ffffff" />
-                        ))}
-                      </svg>
-
-                      {/* Legend & Month numbers */}
-                      <div className="flex items-center justify-between text-[9px] text-zinc-500 pt-1 border-t border-zinc-800">
-                        <div className="flex items-center gap-2">
-                          <span className="flex items-center gap-1">
-                            <span className="w-2 h-2 rounded-xs bg-red-400/50" />
-                            <span>Daily range</span>
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <span className="w-2 h-0.5 bg-orange-400" />
-                            <span>Mean</span>
-                          </span>
-                        </div>
-                        <div className="flex gap-1.5 font-mono text-[8px]">
-                          <span>1</span>
-                          <span>3</span>
-                          <span>6</span>
-                          <span>9</span>
-                          <span>12</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Stat Badges Grid */}
-                    <div className="grid grid-cols-2 gap-y-2.5 gap-x-3">
-                      <div>
-                        <div className="text-base font-extrabold text-white">
-                          {climateData.annualMeanF}&deg;F
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-normal">
-                          Annual mean temp
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-base font-extrabold text-white">
-                          {climateData.hottestMonth}
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-normal">
-                          Hottest month ({climateData.hottestMonthF}&deg;F)
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-base font-extrabold text-white">
-                          {climateData.coldestMonth}
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-normal">
-                          Coldest month ({climateData.coldestMonthF}&deg;F)
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-base font-extrabold text-white">
-                          {climateData.annualRangeF}&deg;F
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-normal">
-                          Annual range
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Architectural Climate Recommendation Text */}
-                    <p className="text-[11px] text-zinc-400 leading-relaxed font-normal bg-[#161618] p-2.5 rounded-lg border border-zinc-800/80">
-                      {climateData.diagnosisText}
+                  <div className="space-y-1.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                      No Area Selected
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 max-w-[220px] leading-relaxed">
+                      Click any location or building on the 3D map to define an active site and inspect 15-minute neighborhood amenities, transit, and micro-climate data.
                     </p>
                   </div>
-                )}
-              </div>
-
-              {/* SECTION 3: OUTDOOR COMFORT */}
-              <div className="pt-3">
-                <button
-                  onClick={() => setComfortOpen(!comfortOpen)}
-                  className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                        comfortOpen ? "rotate-0" : "-rotate-90"
-                      }`}
-                    />
-                    <span>OUTDOOR COMFORT</span>
+                  <button
+                    onClick={onTogglePickLocation}
+                    className={`py-2 px-4 rounded-lg text-xs font-semibold transition shadow-md flex items-center gap-1.5 cursor-pointer ${
+                      isPickingLocation
+                        ? "bg-amber-500 text-black animate-pulse"
+                        : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
+                    }`}
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    {isPickingLocation ? "Click Map to Select..." : "Select Site on 3D Map"}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Top Bar with Clear Site Action */}
+                  <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="text-[11px] font-bold text-zinc-200">Selected Parcel Analysis</span>
+                    </div>
+                    <button
+                      onClick={onClearArea}
+                      className="text-[10px] text-zinc-400 hover:text-red-400 font-medium transition cursor-pointer"
+                    >
+                      ✕ Clear Site
+                    </button>
                   </div>
-                </button>
 
-                {comfortOpen && (
-                  <div className="pt-2 space-y-1.5">
-                    {climateData.comfortMatrix.map((row) => (
-                      <div key={row.month} className="flex items-center gap-2 text-[10px] font-mono">
-                        <span className="w-7 text-zinc-400 shrink-0">{row.month}</span>
-
-                        {/* Stacked Colored Comfort Bar */}
-                        <div className="flex-1 h-3.5 bg-zinc-800 rounded flex overflow-hidden">
-                          {row.comfortable > 0 && (
-                            <div
-                              className="bg-emerald-600/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
-                              style={{ width: `${row.comfortable}%` }}
-                            >
-                              {row.comfortable > 25 && row.comfortable}
-                            </div>
-                          )}
-                          {row.cold > 0 && (
-                            <div
-                              className="bg-zinc-600/80 text-[8px] text-zinc-200 flex items-center justify-center font-sans"
-                              style={{ width: `${row.cold}%` }}
-                            >
-                              {row.cold > 25 && row.cold}
-                            </div>
-                          )}
-                          {row.warm > 0 && (
-                            <div
-                              className="bg-orange-700/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
-                              style={{ width: `${row.warm}%` }}
-                            >
-                              {row.warm > 25 && row.warm}
-                            </div>
-                          )}
-                        </div>
+                  {/* SECTION 1: 15-MINUTE NEIGHBORHOOD */}
+                  <div>
+                    <button
+                      onClick={() => setNeighborhoodOpen(!neighborhoodOpen)}
+                      className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                            neighborhoodOpen ? "rotate-0" : "-rotate-90"
+                          }`}
+                        />
+                        <span>15-MINUTE NEIGHBORHOOD</span>
                       </div>
-                    ))}
+                    </button>
+
+                    {neighborhoodOpen && (
+                      <div className="pt-2 space-y-3">
+                        {loadingData && !neighborhoodData ? (
+                          <div className="py-6 flex flex-col items-center justify-center gap-2 text-zinc-400">
+                            <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+                            <span className="text-[11px] font-mono">Filtering real OSM amenities in selected area...</span>
+                          </div>
+                        ) : neighborhoodData ? (
+                          <>
+                            {/* Big Summary Counters */}
+                            <div className="grid grid-cols-2 gap-3 py-1">
+                              <div>
+                                <div className="text-xl font-black text-white">
+                                  {neighborhoodData.amenityTypesCount} / {neighborhoodData.amenityTypesTotal}
+                                </div>
+                                <div className="text-[10px] text-zinc-400 font-normal leading-tight">
+                                  Amenity types within 15 min
+                                </div>
+                              </div>
+
+                              <div>
+                                <div className="text-xl font-black text-white">
+                                  {neighborhoodData.totalAmenitiesCount}
+                                </div>
+                                <div className="text-[10px] text-zinc-400 font-normal leading-tight">
+                                  Amenities within 15 min
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Amenity Breakdown Bars with Colors & Walking Minutes */}
+                            <div className="space-y-2 pt-1">
+                              {neighborhoodData.categories.map((cat) => (
+                                <div key={cat.id} className="space-y-1">
+                                  <div className="flex items-center justify-between text-[11px]">
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                        style={{ backgroundColor: cat.color }}
+                                      />
+                                      <span className="text-zinc-200 font-medium">{cat.name}</span>
+                                      <strong className="text-white font-mono">{cat.count}</strong>
+                                    </div>
+                                    <span className="text-zinc-400 text-[10px] font-mono">
+                                      {cat.count > 0 ? `${cat.walkTimeMin} min` : "None"}
+                                    </span>
+                                  </div>
+
+                                  {/* Progress Bar */}
+                                  <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full rounded-full transition-all duration-500"
+                                      style={{
+                                        width: `${cat.percentage}%`,
+                                        backgroundColor: cat.color
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </>
+                        ) : null}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+
+                  {/* SECTION 2: TEMPERATURE */}
+                  <div className="pt-3">
+                    <button
+                      onClick={() => setTemperatureOpen(!temperatureOpen)}
+                      className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                            temperatureOpen ? "rotate-0" : "-rotate-90"
+                          }`}
+                        />
+                        <span>TEMPERATURE</span>
+                      </div>
+                    </button>
+
+                    {temperatureOpen && (
+                      <div className="pt-2 space-y-3">
+                        {/* SVG Temperature Graph (12 Months Curve & Range) */}
+                        <div className="h-28 w-full bg-[#161618] border border-zinc-800 rounded-lg p-2 flex flex-col justify-between">
+                          <svg viewBox="0 0 240 70" className="w-full h-full overflow-visible">
+                            {/* High-Low Range Area Band */}
+                            <polygon
+                              points="10,48 30,42 50,30 70,22 90,26 110,38 130,42 150,44 170,42 190,44 210,46 230,50 230,62 210,58 190,56 170,54 150,54 130,54 110,52 90,48 70,44 50,52 30,58 10,64"
+                              fill="#f87171"
+                              fillOpacity="0.25"
+                            />
+                            {/* Monthly Mean Line */}
+                            <polyline
+                              points="10,56 30,50 50,38 70,30 90,34 110,44 130,48 150,49 170,48 190,49 210,52 230,57"
+                              fill="none"
+                              stroke="#fb923c"
+                              strokeWidth="2"
+                            />
+                            {/* Data dots on curve */}
+                            {[
+                              [10, 56],
+                              [30, 50],
+                              [50, 38],
+                              [70, 30],
+                              [90, 34],
+                              [110, 44],
+                              [130, 48],
+                              [150, 49],
+                              [170, 48],
+                              [190, 49],
+                              [210, 52],
+                              [230, 57]
+                            ].map(([x, y], i) => (
+                              <circle key={i} cx={x} cy={y} r="2" fill="#ffffff" />
+                            ))}
+                          </svg>
+
+                          {/* Legend & Month numbers */}
+                          <div className="flex items-center justify-between text-[9px] text-zinc-500 pt-1 border-t border-zinc-800">
+                            <div className="flex items-center gap-2">
+                              <span className="flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-xs bg-red-400/50" />
+                                <span>Daily range</span>
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <span className="w-2 h-0.5 bg-orange-400" />
+                                <span>Mean</span>
+                              </span>
+                            </div>
+                            <div className="flex gap-1.5 font-mono text-[8px]">
+                              <span>1</span>
+                              <span>3</span>
+                              <span>6</span>
+                              <span>9</span>
+                              <span>12</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Stat Badges Grid */}
+                        <div className="grid grid-cols-2 gap-y-2.5 gap-x-3">
+                          <div>
+                            <div className="text-base font-extrabold text-white">
+                              {climateData.annualMeanF}°F
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-normal">
+                              Annual mean temp
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-base font-extrabold text-white">
+                              {climateData.hottestMonth}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-normal">
+                              Hottest month ({climateData.hottestMonthF}°F)
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-base font-extrabold text-white">
+                              {climateData.coldestMonth}
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-normal">
+                              Coldest month ({climateData.coldestMonthF}°F)
+                            </div>
+                          </div>
+
+                          <div>
+                            <div className="text-base font-extrabold text-white">
+                              {climateData.annualRangeF}°F
+                            </div>
+                            <div className="text-[10px] text-zinc-400 font-normal">
+                              Annual range
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Architectural Climate Recommendation Text */}
+                        <p className="text-[11px] text-zinc-400 leading-relaxed font-normal bg-[#161618] p-2.5 rounded-lg border border-zinc-800/80">
+                          {climateData.diagnosisText}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* SECTION 3: OUTDOOR COMFORT */}
+                  <div className="pt-3">
+                    <button
+                      onClick={() => setComfortOpen(!comfortOpen)}
+                      className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+                            comfortOpen ? "rotate-0" : "-rotate-90"
+                          }`}
+                        />
+                        <span>OUTDOOR COMFORT</span>
+                      </div>
+                    </button>
+
+                    {comfortOpen && (
+                      <div className="pt-2 space-y-1.5">
+                        {climateData.comfortMatrix.map((row) => (
+                          <div key={row.month} className="flex items-center gap-2 text-[10px] font-mono">
+                            <span className="w-7 text-zinc-400 shrink-0">{row.month}</span>
+
+                            {/* Stacked Colored Comfort Bar */}
+                            <div className="flex-1 h-3.5 bg-zinc-800 rounded flex overflow-hidden">
+                              {row.comfortable > 0 && (
+                                <div
+                                  className="bg-emerald-600/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
+                                  style={{ width: `${row.comfortable}%` }}
+                                >
+                                  {row.comfortable > 25 && row.comfortable}
+                                </div>
+                              )}
+                              {row.cold > 0 && (
+                                <div
+                                  className="bg-zinc-600/80 text-[8px] text-zinc-200 flex items-center justify-center font-sans"
+                                  style={{ width: `${row.cold}%` }}
+                                >
+                                  {row.cold > 25 && row.cold}
+                                </div>
+                              )}
+                              {row.warm > 0 && (
+                                <div
+                                  className="bg-orange-700/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
+                                  style={{ width: `${row.warm}%` }}
+                                >
+                                  {row.warm > 25 && row.warm}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </aside>
