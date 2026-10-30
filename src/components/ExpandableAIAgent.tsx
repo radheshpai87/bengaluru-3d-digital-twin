@@ -24,7 +24,9 @@ import {
   MicOff
 } from "lucide-react";
 import { SiteEvaluationResult } from "@/types/due-diligence";
-import { MapAction } from "@/app/api/ai-chat/route";
+import type { MapAction } from "@/app/api/ai-chat/route";
+import { AgentMessage, AgentToolCall, ToolResult } from "@/lib/naksha-tools";
+import { runAgentTurn } from "@/lib/naksha-agent-client";
 import AIResponseRenderer from "@/components/AIResponseRenderer";
 
 interface ExpandableAIAgentProps {
@@ -43,6 +45,7 @@ interface ExpandableAIAgentProps {
   onUpdateBuildingConfig?: (cfg: any) => void;
   onStartDrawCustomPlot?: () => void;
   onToggleLayer?: (layer: string) => void;
+  onExecuteTool?: (call: AgentToolCall) => Promise<ToolResult>;
 }
 
 interface Message {
@@ -54,6 +57,7 @@ interface Message {
   timestamp: string;
   suggestions?: string[];
   actions?: MapAction[];
+  operations?: { name: string; ok: boolean; error?: string }[];
   snapshot?: {
     areaSqFt?: number;
     far?: number;
@@ -67,8 +71,8 @@ interface Message {
 const QUICK_PROMPTS = [
   {
     icon: "📍",
-    label: "Best Areas to Buy in Bangalore",
-    query: "I want to buy land or property in Bangalore. Where can I go, which areas do you recommend, and what are the price ranges and FAR bylaws?"
+    label: "What Can You Do?",
+    query: "Explain how you can answer questions, inspect a selected site, and create conceptual 3D blocks."
   },
   {
     icon: "🏙️",
@@ -87,8 +91,8 @@ const QUICK_PROMPTS = [
   },
   {
     icon: "🌊",
-    label: "Lake Buffer Rules (75m)",
-    query: "What is the Supreme Court 75m lake buffer rule and does my plot violate any protected catchment?"
+    label: "Check My Plot",
+    query: "Evaluate my selected plot and explain the screening results, assumptions, and checks that need official verification."
   },
   {
     icon: "🛰️",
@@ -112,12 +116,16 @@ export default function ExpandableAIAgent({
   onSwitchBaseMap,
   onUpdateBuildingConfig,
   onStartDrawCustomPlot,
-  onToggleLayer
+  onToggleLayer,
+  onExecuteTool
 }: ExpandableAIAgentProps) {
   // Screen expansion state: 'half' = ~48% width, 'wide' = 72% width, 'full' = 100% width
   const [expandMode, setExpandMode] = useState<"half" | "wide" | "full">("half");
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
+  const [progress, setProgress] = useState("Thinking…");
+  const conversationRef = useRef<AgentMessage[]>([]);
+  const busyRef = useRef(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -257,110 +265,44 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
 
   const handleSendMessage = async (queryText?: string) => {
     const q = (queryText || input).trim();
-    if (!q || loading) return;
-
-    const userMsg: Message = {
-      id: `user-${Date.now()}`,
-      role: "user",
-      content: q,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInput("");
+    if (!q || busyRef.current) return;
+    busyRef.current = true;
     setLoading(true);
-
+    setInput("");
+    setMessages(prev => [...prev, {
+      id: "user-" + Date.now(), role: "user", content: q,
+      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    }]);
+    const deadline = Date.now() + 120000;
     try {
-      const payload = {
-        messages: [...messages, userMsg].map((m) => ({ role: m.role, content: m.content })),
-        parcel: evaluation
-          ? {
-              corners: evaluation.corners || plotCorners,
-              areaSqFt: evaluation.plotAreaSqFt,
-              areaSqM: evaluation.plotAreaSqM,
-              edgeLengthsFt: evaluation.edgeLengthsFt,
-              roadWidthM: 12.0,
-              floors: 4,
-              wardName: evaluation.wardName,
-              wardNo: evaluation.wardNo,
-              ownershipTitle: evaluation.ownership?.ownershipTitle,
-              isGovernmentLand: evaluation.ownership?.isGovernmentLand,
-              purchaseEligibility: evaluation.ownership?.purchaseEligibility,
-              lakeDistanceM: evaluation.nearestLakeDistanceM,
-              lakeBufferStatus: evaluation.lakeBufferStatus,
-              nearestLakeName: evaluation.nearestLakeName,
-              drainDistanceM: evaluation.nearestDrainDistanceM,
-              drainBufferStatus: evaluation.drainBufferStatus,
-              nearestDrainName: evaluation.nearestDrainName,
-              permissibleFar: evaluation.permissibleFar,
-              isBuildingPermitted: evaluation.isBuildingPermitted,
-              prohibitionReason: evaluation.prohibitionReason,
-              maxFloorsAllowed: evaluation.maxFloorsAllowed,
-              setbacks: evaluation.setbacks
-            }
-          : plotCorners && plotCorners.length >= 3
-          ? {
-              corners: plotCorners,
-              roadWidthM: 12.0
-            }
-          : undefined,
-        viewport: {
-          lat: currentLat,
-          lon: currentLon,
-          elevation: currentElevation
+      const result = await runAgentTurn({
+        history: conversationRef.current, query: q, onProgress: setProgress,
+        execute: async call => {
+          if (!onExecuteTool) return { ok: false, error: "AI map tools are available in the default OpenFreeMap viewer. Switch back to use them." };
+          if (Date.now() >= deadline) return { ok: false, error: "Request time limit reached." };
+          return onExecuteTool(call);
+        },
+        request: async (messages, toolsEnabled) => {
+          const remaining = deadline - Date.now();
+          if (remaining <= 0) throw new Error("Request time limit reached. Please continue with a smaller request.");
+          const res = await fetch("/api/ai-chat", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(Math.min(30000, remaining)),
+            body: JSON.stringify({ messages, toolsEnabled: toolsEnabled && Boolean(onExecuteTool) })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "The AI service could not answer.");
+          return data;
         }
-      };
-
-      const res = await fetch("/api/ai-chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
       });
-
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      const data = await res.json();
-      const returnedActions: MapAction[] = data.actions || [];
-
-      // Automatically execute primary map action if returned
-      if (returnedActions.length > 0) {
-        executeMapAction(returnedActions[0]);
-      }
-
-      const aiReply: Message = {
-        id: `assistant-${Date.now()}`,
-        role: "assistant",
-        content: data.reply || "Awaiting further instructions.",
-        engine: data.engine || "Naksha AI Copilot",
-        intent: data.intent,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        suggestions: data.suggestions || [],
-        actions: returnedActions,
-        snapshot:
-          data.intent === "site_analysis" || data.intent === "mixed_request" || evaluation
-            ? {
-                areaSqFt: evaluation?.plotAreaSqFt,
-                far: evaluation?.permissibleFar || 2.25,
-                roadWidthM: 12.0,
-                lakeStatus: evaluation?.lakeBufferStatus || "pass",
-                drainStatus: evaluation?.drainBufferStatus || "pass",
-                title: evaluation?.ownership?.ownershipTitle || "Private Freehold"
-              }
-            : undefined
-      };
-
-      setMessages((prev) => [...prev, aiReply]);
-    } catch {
-      // Local fallback
-      const fallbackReply: Message = {
-        id: `assistant-${Date.now()}`,
-        role: "assistant",
-        content: `I am here and processing your request. If you'd like to explore a specific location or check planning bylaws, let me know!`,
-        engine: "Naksha Local Heuristics",
+      conversationRef.current = result.messages;
+      setMessages(prev => [...prev, {
+        id: "assistant-" + Date.now(), role: "assistant", content: result.reply,
+        engine: result.engine, operations: result.operations,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      };
-      setMessages((prev) => [...prev, fallbackReply]);
+      }]);
     } finally {
+      busyRef.current = false;
       setLoading(false);
     }
   };
@@ -414,6 +356,8 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
           </button>
           <button
             onClick={() => {
+              if (busyRef.current) return;
+              conversationRef.current = [];
               setMessages([messages[0]]);
             }}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition"
@@ -504,7 +448,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
               {m.actions && m.actions.length > 0 && (
                 <div className="mt-3 pt-2.5 border-t border-white/10 space-y-1.5">
                   <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                    <Navigation className="w-3 h-3" /> Map Actions Executed
+                    <Navigation className="w-3 h-3" /> Map shortcuts
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {m.actions.map((act, i) => (
@@ -519,6 +463,17 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
                     ))}
                   </div>
                 </div>
+              )}
+
+              {m.operations && m.operations.length > 0 && (
+                <details className="mt-3 text-[11px] text-zinc-400">
+                  <summary className="cursor-pointer">Operations: {m.operations.filter(op => op.ok).length} completed, {m.operations.filter(op => !op.ok).length} failed</summary>
+                  <ul className="mt-2 space-y-1">
+                    {m.operations.map((op, index) => <li key={index} className={op.ok ? "text-emerald-300" : "text-amber-300"}>
+                      {op.ok ? "✓" : "!"} {op.name.replaceAll("_", " ")}{op.error ? ": " + op.error : ""}
+                    </li>)}
+                  </ul>
+                </details>
               )}
 
               {/* Spatial Suggestions if provided */}
@@ -601,7 +556,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         {loading && (
           <div className="flex items-center gap-2.5 text-zinc-400 text-xs bg-[#1a1c24] border border-white/10 px-4 py-3 rounded-2xl w-fit animate-pulse">
             <Cpu className="w-4 h-4 text-emerald-400 animate-spin" />
-            <span>Consulting Groq intelligence and spatial telemetry...</span>
+            <span role="status" aria-live="polite">{progress}</span>
           </div>
         )}
         <div ref={messagesEndRef} />

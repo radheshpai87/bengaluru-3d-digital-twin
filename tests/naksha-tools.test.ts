@@ -17,8 +17,8 @@ describe("Naksha tool contracts", () => {
     assert.equal(toolSchemas.update_building.safeParse({ floors: 31 }).success, false);
     assert.equal(toolSchemas.update_building.safeParse({ floors: 4 }).success, true);
   });
-  it("exports all nine tools as provider function schemas", () => {
-    assert.equal(agentTools.length, 9);
+  it("exports all eleven tools as provider function schemas", () => {
+    assert.equal(agentTools.length, 11);
     assert.ok(agentTools.every(tool => tool.function.parameters.type === "object"));
   });
 });

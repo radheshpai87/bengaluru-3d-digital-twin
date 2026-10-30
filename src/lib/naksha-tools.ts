@@ -7,12 +7,14 @@ const coordinates = {
 
 export const toolSchemas = {
   read_project: z.object({}).strict(),
+  inspect_map: z.object({}).strict(),
+  undo_design_change: z.object({}).strict(),
   search_location: z.object({ query: z.string().trim().min(2).max(160) }).strict(),
   navigate: z.object(coordinates).strict(),
   set_view: z.object({ mode: z.enum(["2D", "3D"]) }).strict(),
   set_basemap: z.object({ style: z.enum(["osm", "google-hybrid"]) }).strict(),
   set_layer_visibility: z.object({
-    layer: z.enum(["buildings", "roads", "parks", "lakes", "drains", "wards", "metro"]),
+    layer: z.enum(["buildings", "roads", "parks", "lakes"]),
     visible: z.boolean(),
   }).strict(),
   create_concept_plot: z.object({
@@ -52,6 +54,8 @@ export function validateToolCall(call: AgentToolCall) {
 
 const descriptions: Record<ToolName, string> = {
   read_project: "Read the current selected site, plot, building settings and preliminary evaluation. Use before referring to project-specific facts.",
+  inspect_map: "Inspect loaded, visible building/road/park/water features in the current viewport. Limited to rendered map data; not exhaustive geographic coverage, property ownership or availability.",
+  undo_design_change: "Undo the latest AI plot creation or building configuration change in this session. Does not undo map navigation or layer changes.",
   search_location: "Find named places in Bengaluru. Returns candidate coordinates; does not navigate or establish parcel boundaries.",
   navigate: "Move the map to coordinates and select the site. Do not move away from an existing plot unless the user requests it.",
   set_view: "Set the map to 2D or 3D.",

@@ -28,6 +28,7 @@ import {
   evaluateSite
 } from "@/utils/land-due-diligence";
 import { SiteEvaluationResult } from "@/types/due-diligence";
+import { AgentToolCall, ToolResult, toolSchemas, validateToolCall } from "@/lib/naksha-tools";
 
 // Helper to compute perimeter handle point at circle edge
 const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
@@ -120,6 +121,9 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     buildingType: "residential",
     roadWidthM: 12.0
   });
+  const buildingConfigRef = useRef(buildingConfig);
+  const agentUndoRef = useRef<{ plot: ActivePlotData | null; config: ActiveBuildingConfig }[]>([]);
+  useEffect(() => { buildingConfigRef.current = buildingConfig; }, [buildingConfig]);
 
   const [siteEvaluation, setSiteEvaluation] = useState<SiteEvaluationResult | null>(null);
 
@@ -370,6 +374,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
       duration: 1200
     });
     setSiteCoordinates({ lat, lon, elevation: 920 });
+    siteCoordinatesRef.current = { lat, lon, elevation: 920 };
     setHasSelectedArea(true);
     const circleSource = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
     if (circleSource) {
@@ -399,6 +404,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
       areaSqM
     };
     setActivePlot(plot);
+    activePlotRef.current = plot;
     setProposedBuildingState({
       name,
       storeys: buildingConfig.floors,
@@ -416,6 +422,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
 
   const handleClearPlot = useCallback(() => {
     setActivePlot(null);
+    activePlotRef.current = null;
     setSiteEvaluation(null);
     setProposedBuildingState(null);
     setPlotCorners([]);
@@ -486,6 +493,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
       const bldgSource = map.getSource("proposed-building-3d") as maplibregl.GeoJSONSource;
       if (bldgSource) {
         const footprint = computeBuildingFootprint(activePlot.corners, 0.82);
+        setProposedBuildingState({ name: activePlot.name, storeys: buildingConfig.floors, height: buildingConfig.floors * 3.5, coordinates: footprint });
         bldgSource.setData({
           type: "FeatureCollection",
           features: [
@@ -923,6 +931,142 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     };
   }, [applyBuildingColorTheme, createCircleGeoJSON, syncMarkersToCoordinates]);
 
+  // Tools share the exact state used by the UI. Refs are updated before returning
+  // so a dependent operation in the same agent turn sees the applied change.
+  const executeAgentTool = async (call: AgentToolCall): Promise<ToolResult> => {
+    try {
+      const args = validateToolCall(call);
+      const map = mapRef.current;
+      const plot = activePlotRef.current;
+      const config = buildingConfigRef.current;
+      switch (call.function.name) {
+        case "read_project":
+          return { ok: true, data: {
+            site: { ...siteCoordinatesRef.current, elevationSource: "default estimate, not surveyed" },
+            plot,
+            building: { ...config, heightM: config.floors * 3.5, floorHeightAssumptionM: 3.5 },
+            layers: layersRef.current,
+            notes: ["Preset rectangles are hypothetical, not cadastral boundaries.", "Road width is a configured assumption unless supplied by the user.", "Run evaluate_plot for fresh preliminary screening. Title and legal buildability are unverified."],
+          } };
+        case "search_location": {
+          const input = toolSchemas.search_location.parse(args);
+          const response = await fetch(`/api/ai-location?q=${encodeURIComponent(input.query)}`, { signal: AbortSignal.timeout(10000) });
+          const data = await response.json();
+          return response.ok ? { ok: true, data } : { ok: false, error: data.error || "Location search failed." };
+        }
+        case "inspect_map": {
+          if (!map || !map.isStyleLoaded()) throw new Error("Map is still loading.");
+          const seen = new Set<string>();
+          const features = map.queryRenderedFeatures().filter(feature => {
+            if (!/building|transportation|water|park|landuse/.test(feature.sourceLayer || "")) return false;
+            const key = `${feature.sourceLayer}:${feature.id ?? JSON.stringify(feature.properties)}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
+          return { ok: true, data: {
+            bounds: map.getBounds().toArray(), loadedFeatureCount: features.length,
+            features: features.slice(0, 40).map(feature => ({ id: feature.id, category: feature.sourceLayer, properties: feature.properties })),
+            note: "Sample of currently rendered map features only. Hidden, unloaded or unmapped features may be absent. No ownership, vacancy or sale availability established.",
+          } };
+        }
+        case "undo_design_change": {
+          const previous = agentUndoRef.current.pop();
+          if (!previous) throw new Error("No AI design change is available to undo in this session.");
+          activePlotRef.current = previous.plot;
+          buildingConfigRef.current = previous.config;
+          setActivePlot(previous.plot);
+          setBuildingConfig(previous.config);
+          setSiteEvaluation(null);
+          if (!previous.plot) setProposedBuildingState(null);
+          return { ok: true, data: previous };
+        }
+        case "navigate": {
+          const input = toolSchemas.navigate.parse(args);
+          if (!map || !map.isStyleLoaded()) throw new Error("Map is still loading. Please retry.");
+          if (plot) throw new Error("A plot is already selected. Clear it using the plot controls before changing sites, to avoid evaluating the wrong location.");
+          flyToLocation(input.lat, input.lon);
+          await new Promise(resolve => setTimeout(resolve, 1400));
+          return { ok: true, data: { ...input, note: "Site selected; no parcel boundary or ownership established." } };
+        }
+        case "set_view": {
+          if (!map || !map.isStyleLoaded()) throw new Error("Map is still loading.");
+          const input = toolSchemas.set_view.parse(args);
+          handleToggleViewMode(input.mode);
+          return { ok: true, data: input };
+        }
+        case "set_basemap": {
+          if (!map || !map.isStyleLoaded()) throw new Error("Map is still loading.");
+          const input = toolSchemas.set_basemap.parse(args);
+          applyBaseMap(input.style);
+          return { ok: true, data: input };
+        }
+        case "set_layer_visibility": {
+          const input = toolSchemas.set_layer_visibility.parse(args);
+          // Do not advertise toggles for layers not wired in this viewer.
+          if (!map || !map.isStyleLoaded()) throw new Error("Map is still loading.");
+          const ids = map.getStyle().layers.filter(layer => {
+            const sourceLayer = "source-layer" in layer ? layer["source-layer"] : "";
+            if (input.layer === "buildings") return layer.id === "building-3d";
+            if (input.layer === "roads") return sourceLayer === "transportation" || sourceLayer === "transportation_name";
+            if (input.layer === "lakes") return sourceLayer === "water" || sourceLayer === "water_name";
+            return /park/i.test(layer.id);
+          }).map(layer => layer.id);
+          if (!ids.length) throw new Error("This layer is not available in the current map style.");
+          for (const id of ids) map.setLayoutProperty(id, "visibility", input.visible ? "visible" : "none");
+          layersRef.current = { ...layersRef.current, [input.layer]: input.visible };
+          setLayers(layersRef.current);
+          return { ok: true, data: input };
+        }
+        case "create_concept_plot": {
+          if (!map || !map.isStyleLoaded()) throw new Error("Map is still loading.");
+          if (plot) throw new Error("A plot already exists. Clear it using the plot controls before replacing it.");
+          const input = toolSchemas.create_concept_plot.parse(args);
+          agentUndoRef.current.push({ plot, config: { ...config } });
+          handleSelectPresetPlot(input.widthFt, input.depthFt, "AI conceptual plot (hypothetical)");
+          return { ok: true, data: { plot: activePlotRef.current, note: "Hypothetical rectangle at the selected site; not a verified parcel or listing." } };
+        }
+        case "update_building": {
+          if (!plot) throw new Error("Select a plot first, or provide dimensions for a hypothetical plot.");
+          const input = toolSchemas.update_building.parse(args);
+          agentUndoRef.current.push({ plot, config: { ...config } });
+          const next = { ...config, ...input };
+          buildingConfigRef.current = next;
+          setBuildingConfig(next);
+          return { ok: true, data: { ...next, heightM: next.floors * 3.5, note: "Conceptual block updated. Evaluate the plot to review preliminary constraints. Footprint is a scaled illustration, not a verified setback envelope." } };
+        }
+        case "evaluate_plot": {
+          if (!plot) throw new Error("No plot selected. Supply a boundary or dimensions for a hypothetical plot.");
+          const lat = plot.corners.reduce((sum, corner) => sum + corner[1], 0) / plot.corners.length;
+          const lon = plot.corners.reduce((sum, corner) => sum + corner[0], 0) / plot.corners.length;
+          const result = await evaluateSite(lat, lon, siteCoordinatesRef.current.elevation, {
+            ...config, plotWidthFt: plot.widthFt, plotDepthFt: plot.depthFt, customCorners: plot.corners,
+          });
+          // Ignore a response for a plot/settings the user changed while it was running.
+          if (activePlotRef.current !== plot || buildingConfigRef.current !== config) throw new Error("The plot changed during analysis. Run the evaluation again.");
+          setSiteEvaluation(result);
+          return { ok: true, data: {
+            evidence: "Preliminary heuristic screening; not legal, title, geotechnical or construction approval.",
+            plotAreaSqFt: result.plotAreaSqFt, plotAreaSqM: result.plotAreaSqM,
+            configuredBuilding: config,
+            estimatedFar: result.permissibleFar,
+            estimatedMaxBuiltUpAreaSqFt: result.maxBuiltUpAreaSqFt,
+            estimatedSetbacks: result.setbacks,
+            estimatedMaxHeightM: result.maxPermissibleHeightM,
+            lakeScreening: { name: result.nearestLakeName, distanceM: result.nearestLakeDistanceM, status: result.lakeBufferStatus },
+            drainScreening: { name: result.nearestDrainName, distanceM: result.nearestDrainDistanceM, status: result.drainBufferStatus },
+            screeningRestriction: result.prohibitionReason || null,
+            ownership: "Unknown; authoritative property records required.",
+            note: "Distances depend on bundled GIS coverage. Rule values and surveyed access require verification. The visual footprint does not implement these setbacks.",
+          } };
+        }
+      }
+      return { ok: false, error: "Unsupported operation." };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Operation failed." };
+    }
+  };
+
   // Navigation Handlers
   const handleZoomIn = () => mapRef.current?.zoomIn();
   const handleZoomOut = () => mapRef.current?.zoomOut();
@@ -1019,6 +1163,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         currentLon={siteCoordinates.lon}
         plotCorners={plotCorners}
         evaluation={siteEvaluation}
+        onExecuteTool={executeAgentTool}
         onFlyToLocation={flyToLocation}
         onToggleViewMode={handleToggleViewMode}
         onSwitchBaseMap={applyBaseMap}
