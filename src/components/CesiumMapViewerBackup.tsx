@@ -571,7 +571,7 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
     flyovers: false,
     roads: false,
     parks: false,
-    trees: true,
+    trees: false,
     lakes: false,
     drains: false,
     wards: false,
