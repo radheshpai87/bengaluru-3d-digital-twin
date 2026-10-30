@@ -15,6 +15,7 @@ import {
   User,
   MapPin,
   Building2,
+  Layers,
   ShieldCheck,
   AlertTriangle,
   FileCheck,
@@ -312,7 +313,8 @@ export default function ArchiMapStudioOverlay({
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(false);
+  const [activeLeftTab, setActiveLeftTab] = useState<"build" | "layers" | "environment">("build");
 
   // Auth & Profile state
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
@@ -383,8 +385,6 @@ export default function ArchiMapStudioOverlay({
   const [temperatureOpen, setTemperatureOpen] = useState(true);
   const [comfortOpen, setComfortOpen] = useState(true);
 
-  // Layer tree expansion states
-  const [baseExpanded, setBaseExpanded] = useState(true);
 
   // Right Rail Tab state: "parcel" | "analyze" | "neighborhood" | "climate"
   const [activeRightTab, setActiveRightTab] = useState<"parcel" | "analyze" | "neighborhood" | "climate">("parcel");
@@ -550,11 +550,16 @@ export default function ArchiMapStudioOverlay({
               <span>SOLAR & CLIMATE</span>
             </button>
             <button
-              onClick={onOpenArchiInspector}
-              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
-              title="Open Parcel Coordinates & BBMP Due Diligence"
+              onClick={() => setRightOpen(!rightOpen)}
+              className={`transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                rightOpen
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+              title="Toggle BBMP Due Diligence Dossier Panel"
             >
-              <span>SITE DUE DILIGENCE</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+              <span>DUE DILIGENCE</span>
             </button>
             <button
               onClick={onOpen3DModeling}
@@ -568,7 +573,7 @@ export default function ArchiMapStudioOverlay({
         </div>
 
         {/* Right: Controls, 2D/3D pill, Save, 3D Modeling CTA & User Profile */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {/* Day / Night Theme Button */}
           <button
             onClick={() => setIsDarkTheme(!isDarkTheme)}
@@ -582,7 +587,7 @@ export default function ArchiMapStudioOverlay({
           <div className="flex items-center bg-[#1c1c20] p-0.5 rounded-md border border-zinc-800 text-[11px] font-semibold">
             <button
               onClick={() => handleToggleViewMode("2D")}
-              className={`px-2 py-0.5 rounded transition ${
+              className={`px-2 py-0.5 rounded transition cursor-pointer ${
                 viewMode === "2D"
                   ? "bg-white text-zinc-950 font-bold shadow-sm"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -592,7 +597,7 @@ export default function ArchiMapStudioOverlay({
             </button>
             <button
               onClick={() => handleToggleViewMode("3D")}
-              className={`px-2 py-0.5 rounded transition ${
+              className={`px-2 py-0.5 rounded transition cursor-pointer ${
                 viewMode === "3D"
                   ? "bg-white text-zinc-950 font-bold shadow-sm"
                   : "text-zinc-400 hover:text-zinc-200"
@@ -601,22 +606,6 @@ export default function ArchiMapStudioOverlay({
               3D
             </button>
           </div>
-
-          {/* Quick measurement / view icons */}
-          <button
-            onClick={onOpenSolarClimate}
-            className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition"
-            title="Sun Position & Shadow Compass"
-          >
-            <span className="font-serif text-xs font-bold">Δ</span>
-          </button>
-          <button
-            onClick={onOpenArchiInspector}
-            className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded transition"
-            title="Site Coordinates & Parcel Inspector"
-          >
-            <span className="font-serif text-xs font-bold">Φ</span>
-          </button>
 
           {/* Colorgram Palette Tool Trigger */}
           <button
@@ -789,29 +778,69 @@ export default function ArchiMapStudioOverlay({
                 )}
               </div>
 
-              {/* Selected Parcel or Empty State */}
-              {!hasSelectedArea ? (
-                <div className="p-3 rounded-lg bg-[#161618] border border-dashed border-amber-500/40 space-y-2 text-center">
-                  <div className="flex items-center justify-center gap-1.5 text-amber-400 text-xs font-semibold">
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>No Site Selected</span>
-                  </div>
-                  <p className="text-[11px] text-zinc-400 leading-tight">
-                    Click any site or parcel on the 3D map to define the project footprint and inspect real-time amenities.
-                  </p>
-                  <button
-                    onClick={onTogglePickLocation}
-                    className={`w-full py-1.5 px-3 rounded text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                      isPickingLocation
-                        ? "bg-amber-500 text-black animate-pulse"
-                        : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
-                    }`}
-                  >
-                    <MapPin className="w-3 h-3" />
-                    {isPickingLocation ? "Click 3D Map to Select..." : "Pick Site on 3D Map"}
-                  </button>
-                </div>
-              ) : (
+              {/* Clean 3-Tab Segmented Mode Switcher */}
+              <div className="grid grid-cols-3 gap-1 p-0.5 bg-[#161618] rounded-xl border border-zinc-800 text-[11px] font-semibold text-center select-none shadow-sm">
+                <button
+                  onClick={() => setActiveLeftTab("build")}
+                  className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    activeLeftTab === "build"
+                      ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>Build</span>
+                </button>
+                <button
+                  onClick={() => setActiveLeftTab("layers")}
+                  className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    activeLeftTab === "layers"
+                      ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>Layers</span>
+                </button>
+                <button
+                  onClick={() => setActiveLeftTab("environment")}
+                  className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    activeLeftTab === "environment"
+                      ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
+                      : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                  <span>Sun</span>
+                </button>
+              </div>
+
+              {/* TAB 1: BUILD (SITE FOCUS, PLOT & 3D MASSING) */}
+              {activeLeftTab === "build" && (
+                <div className="space-y-3.5">
+                  {/* Selected Parcel or Empty State */}
+                  {!hasSelectedArea ? (
+                    <div className="p-3 rounded-lg bg-[#161618] border border-dashed border-amber-500/40 space-y-2 text-center">
+                      <div className="flex items-center justify-center gap-1.5 text-amber-400 text-xs font-semibold">
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>No Site Selected</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 leading-tight">
+                        Click any site or parcel on the 3D map to define the project footprint and inspect real-time amenities.
+                      </p>
+                      <button
+                        onClick={onTogglePickLocation}
+                        className={`w-full py-1.5 px-3 rounded text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                          isPickingLocation
+                            ? "bg-amber-500 text-black animate-pulse"
+                            : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
+                        }`}
+                      >
+                        <MapPin className="w-3 h-3" />
+                        {isPickingLocation ? "Click 3D Map to Select..." : "Pick Site on 3D Map"}
+                      </button>
+                    </div>
+                  ) : (
                 <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800/80 space-y-1 relative group">
                   <div className="text-[10px] text-zinc-400 flex items-center justify-between">
                     <span className="font-semibold text-zinc-300">Selected Location</span>
@@ -1237,395 +1266,183 @@ export default function ArchiMapStudioOverlay({
                   </div>
                 )}
               </div>
+            </div>
+          )}
 
-              {/* SECTION 2: DATE • TIME (Solar Sun Simulation) */}
-              <div className="pt-3 space-y-2.5">
+          {/* TAB 2: CLEAN GIS & 3D LAYERS */}
+          {activeLeftTab === "layers" && (
+            <div className="pt-2 space-y-3">
+              <div className="flex items-center justify-between">
                 <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                  DATE · TIME
+                  GIS &amp; 3D LAYERS
                 </div>
+                <span className="text-[10px] text-emerald-400 font-mono">OpenFreeMap</span>
+              </div>
 
-                {/* Period tabs */}
-                <div className="grid grid-cols-4 gap-1 p-0.5 bg-[#161618] rounded-lg border border-zinc-800/80 text-[10px] font-medium text-center">
-                  {(["Period", "Annual", "Monthly", "Daily"] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setPeriodTab(tab)}
-                      className={`py-1 rounded transition ${
-                        periodTab === tab
-                          ? "bg-zinc-800 text-white font-bold"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
+              <div className="space-y-1.5">
+                {[
+                  { key: "buildings", label: "3D Buildings", desc: "OpenStreetMap 3D Extrusions", badge: "OSM 3D", icon: "🏙️" },
+                  { key: "roads", label: "Surface Road Network", desc: "Arterial & Ring Corridors", badge: "Streets", icon: "🛣️" },
+                  { key: "metro", label: "Namma Metro 3D", desc: "Viaducts & Elevated Stations", badge: "Transit", icon: "🚇" },
+                  { key: "flyovers", label: "Elevated Flyovers", desc: "Grade-separated Corridors", badge: "Flyovers", icon: "🌉" },
+                  { key: "lakes", label: "Lakes & Water Bodies", desc: "2,124 Hydrographic Basins", badge: "Water", icon: "💧" },
+                  { key: "parks", label: "Parks & Green Reserves", desc: "Botanical Gardens & Reserves", badge: "Parks", icon: "🌳" },
+                  { key: "wards", label: "BBMP Municipal Wards", desc: "243 Administrative Wards", badge: "K-GIS", icon: "🏛️" },
+                  { key: "terrain", label: "3D Elevation Terrain", desc: "Bengaluru Topography", badge: "Terrain", icon: "🏔️" },
+                  { key: "landmarks", label: "Civic Landmark Pins", desc: "Vidhana Soudha, High Court", badge: "Pins", icon: "📍" }
+                ].map((item) => {
+                  const isChecked = layers[item.key as keyof typeof layers];
+                  return (
+                    <div
+                      key={item.key}
+                      onClick={() => onToggleLayer(item.key as any)}
+                      className="p-2 rounded-xl bg-[#161618] hover:bg-[#1a1a1e] border border-zinc-800/80 flex items-center justify-between transition cursor-pointer group"
                     >
-                      {tab}
-                    </button>
-                  ))}
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-base">{item.icon}</span>
+                        <div>
+                          <div className="text-xs font-semibold text-zinc-200 group-hover:text-amber-400 transition">
+                            {item.label}
+                          </div>
+                          <div className="text-[10px] text-zinc-500">
+                            {item.desc}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-400 font-mono">
+                          {item.badge}
+                        </span>
+                        <div
+                          className={`w-7 h-4 rounded-full transition-colors relative flex items-center p-0.5 ${
+                            isChecked ? "bg-amber-500" : "bg-zinc-700"
+                          }`}
+                        >
+                          <div
+                            className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${
+                              isChecked ? "translate-x-3" : "translate-x-0"
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: SUN & ENVIRONMENT */}
+          {activeLeftTab === "environment" && (
+            <div className="pt-2 space-y-3.5">
+              <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                DATE &amp; SOLAR SIMULATION
+              </div>
+
+              {/* Period tabs */}
+              <div className="grid grid-cols-4 gap-1 p-0.5 bg-[#161618] rounded-lg border border-zinc-800/80 text-[10px] font-medium text-center">
+                {(["Period", "Annual", "Monthly", "Daily"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    onClick={() => setPeriodTab(tab)}
+                    className={`py-1 rounded transition cursor-pointer ${
+                      periodTab === tab
+                        ? "bg-zinc-800 text-white font-bold"
+                        : "text-zinc-400 hover:text-zinc-200"
+                    }`}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+
+              {/* Season Pills */}
+              <div className="grid grid-cols-4 gap-1 text-[10px] text-zinc-400 text-center">
+                <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Spring</div>
+                <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Summer</div>
+                <div className="py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">
+                  Autumn
                 </div>
+                <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Winter</div>
+              </div>
 
-                {/* Season Pills */}
-                <div className="grid grid-cols-4 gap-1 text-[10px] text-zinc-400 text-center">
-                  <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Spring</div>
-                  <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Summer</div>
-                  <div className="py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">
-                    Autumn
-                  </div>
-                  <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Winter</div>
-                </div>
+              {/* Date Dropdowns */}
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-zinc-400">Date</span>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={month}
+                    onChange={(e) => setMonth(Number(e.target.value))}
+                    className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                      <option key={m} value={m}>
+                        {m} ▾
+                      </option>
+                    ))}
+                  </select>
 
-                {/* Date Dropdowns */}
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Date</span>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={month}
-                      onChange={(e) => setMonth(Number(e.target.value))}
-                      className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
-                        <option key={m} value={m}>
-                          {m} ▾
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={day}
-                      onChange={(e) => setDay(Number(e.target.value))}
-                      className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
-                    >
-                      {[1, 5, 10, 15, 20, 25, 30].map((d) => (
-                        <option key={d} value={d}>
-                          {d} ▾
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Time (solar) */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">Time (solar)</span>
-                    <span className="text-zinc-200 font-mono text-[11px] font-bold">
-                      {String(solarHour).padStart(2, "0")}:10
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={6}
-                    max={18}
-                    step={1}
-                    value={solarHour}
-                    onChange={(e) => handleSolarTimeChange(Number(e.target.value))}
-                    className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
-                  />
-                </div>
-
-                {/* Day / Night Toggle */}
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-zinc-400">Day / night</span>
-                  <div className="flex items-center bg-[#161618] p-0.5 rounded border border-zinc-800 text-[10px]">
-                    <button
-                      onClick={() => setDayNight("Off")}
-                      className={`px-2 py-0.5 rounded ${
-                        dayNight === "Off" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
-                      }`}
-                    >
-                      Off
-                    </button>
-                    <button
-                      onClick={() => setDayNight("On")}
-                      className={`px-2 py-0.5 rounded ${
-                        dayNight === "On" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
-                      }`}
-                    >
-                      On
-                    </button>
-                  </div>
+                  <select
+                    value={day}
+                    onChange={(e) => setDay(Number(e.target.value))}
+                    className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
+                  >
+                    {[1, 5, 10, 15, 20, 25, 30].map((d) => (
+                      <option key={d} value={d}>
+                        {d} ▾
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              {/* SECTION 3: LAYER TREE */}
-              <div className="pt-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                    LAYER
-                  </div>
-                  <div className="flex items-center gap-1 text-[10px] text-zinc-500">
-                    <span className="px-1 py-0.5 rounded bg-zinc-800 text-zinc-300">A</span>
-                    <span className="px-1 py-0.5 rounded hover:bg-zinc-800">a</span>
-                    <span className="px-1 py-0.5 rounded hover:bg-zinc-800">J</span>
-                  </div>
+              {/* Time (solar) */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Solar Hour</span>
+                  <span className="text-zinc-200 font-mono text-[11px] font-bold">
+                    {String(solarHour).padStart(2, "0")}:00 hrs
+                  </span>
                 </div>
+                <input
+                  type="range"
+                  min={6}
+                  max={18}
+                  step={1}
+                  value={solarHour}
+                  onChange={(e) => handleSolarTimeChange(Number(e.target.value))}
+                  className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                />
+              </div>
 
-                <div className="space-y-1.5 text-xs text-zinc-300">
-                  {/* Base Layers */}
-                  <div>
-                    <div
-                      onClick={() => setBaseExpanded(!baseExpanded)}
-                      className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <ChevronDown
-                          className={`w-3 h-3 text-zinc-400 transition-transform ${
-                            baseExpanded ? "rotate-0" : "-rotate-90"
-                          }`}
-                        />
-                        <input
-                          type="checkbox"
-                          checked={layers.buildings}
-                          onChange={() => onToggleLayer("buildings")}
-                          className="rounded border-zinc-700 accent-amber-500"
-                        />
-                        <span className="font-semibold text-zinc-200">Base</span>
-                      </div>
-                    </div>
-
-                    {baseExpanded && (
-                      <div className="pl-6 space-y-1 text-[11px] text-zinc-400">
-                        <div className="flex items-center justify-between py-0.5">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
-                            <span>Grid</span>
-                          </label>
-                        </div>
-                        <div className="flex items-center justify-between py-0.5">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
-                            <span>Area</span>
-                          </label>
-                        </div>
-                        <div className="flex items-center justify-between py-0.5">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
-                            <span>Site</span>
-                          </label>
-                          <span className="w-2.5 h-2.5 rounded-sm bg-pink-400 border border-pink-300" />
-                        </div>
-                        <div className="flex items-center justify-between py-0.5">
-                          <label className="flex items-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" defaultChecked className="rounded accent-amber-500" />
-                            <span>Screen</span>
-                          </label>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 3D Buildings */}
-                  <div
-                    onClick={() => onToggleLayer("buildings")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+              {/* Day / Night Toggle */}
+              <div className="flex items-center justify-between text-xs pt-1">
+                <span className="text-zinc-400">Day / Night Shadowing</span>
+                <div className="flex items-center bg-[#161618] p-0.5 rounded border border-zinc-800 text-[10px]">
+                  <button
+                    onClick={() => setDayNight("Off")}
+                    className={`px-2.5 py-0.5 rounded transition cursor-pointer ${
+                      dayNight === "Off" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
+                    }`}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.buildings}
-                        onChange={() => onToggleLayer("buildings")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span className="font-medium text-zinc-200">3D Buildings</span>
-                    </div>
-                    <span className="text-[10px] text-zinc-500 font-mono">OSM 3D</span>
-                  </div>
-
-                  {/* Landmark Callouts */}
-                  <div
-                    onClick={() => onToggleLayer("landmarks")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
+                    Day
+                  </button>
+                  <button
+                    onClick={() => setDayNight("On")}
+                    className={`px-2.5 py-0.5 rounded transition cursor-pointer ${
+                      dayNight === "On" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
+                    }`}
                   >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.landmarks}
-                        onChange={() => onToggleLayer("landmarks")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Landmark Labels</span>
-                    </div>
-                    <span className="text-[10px] text-zinc-500 font-mono">Civic Pins</span>
-                  </div>
-
-                  {/* Environment 3D Trees */}
-                  <div
-                    onClick={() => onToggleLayer("trees")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.trees}
-                        onChange={() => onToggleLayer("trees")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span className="font-bold text-amber-500">Environment (3D Trees)</span>
-                    </div>
-                    <span className="text-[10px] text-emerald-400 font-mono">
-                      {layers.trees ? "ON" : "OFF"}
-                    </span>
-                  </div>
-
-                  {/* BBMP Municipal Wards (243) */}
-                  <div
-                    onClick={() => onToggleLayer("wards")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.wards}
-                        onChange={() => onToggleLayer("wards")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>BBMP Wards (243)</span>
-                    </div>
-                    <span className="text-[10px] text-indigo-400 font-mono">K-GIS</span>
-                  </div>
-
-                  {/* Namma Metro 3D Network */}
-                  <div
-                    onClick={() => onToggleLayer("metro")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.metro}
-                        onChange={() => onToggleLayer("metro")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Namma Metro 3D</span>
-                    </div>
-                    <span className="text-[10px] text-purple-400 font-mono">Viaducts</span>
-                  </div>
-
-                  {/* Elevated Flyovers */}
-                  <div
-                    onClick={() => onToggleLayer("flyovers")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.flyovers}
-                        onChange={() => onToggleLayer("flyovers")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Elevated Flyovers</span>
-                    </div>
-                    <span className="text-[10px] text-orange-400 font-mono">3D Corridors</span>
-                  </div>
-
-                  {/* Lakes & Reservoirs */}
-                  <div
-                    onClick={() => onToggleLayer("lakes")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.lakes}
-                        onChange={() => onToggleLayer("lakes")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Lakes &amp; Reservoirs</span>
-                    </div>
-                    <span className="text-[10px] text-cyan-400 font-mono">2.1k Water</span>
-                  </div>
-
-                  {/* Parks & Green Reserves */}
-                  <div
-                    onClick={() => onToggleLayer("parks")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.parks}
-                        onChange={() => onToggleLayer("parks")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Parks &amp; Green Spaces</span>
-                    </div>
-                    <span className="text-[10px] text-emerald-400 font-mono">Overture</span>
-                  </div>
-
-                  {/* Stormwater Drains (Rajakaluves) */}
-                  <div
-                    onClick={() => onToggleLayer("drains")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.drains}
-                        onChange={() => onToggleLayer("drains")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Stormwater Drains</span>
-                    </div>
-                    <span className="text-[10px] text-sky-400 font-mono">Rajakaluve</span>
-                  </div>
-
-                  {/* Roads & Streets */}
-                  <div
-                    onClick={() => onToggleLayer("roads")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.roads}
-                        onChange={() => onToggleLayer("roads")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>Surface Road Network</span>
-                    </div>
-                    <span className="text-[10px] text-amber-400 font-mono">Arterials</span>
-                  </div>
-
-                  {/* 3D Terrain */}
-                  <div
-                    onClick={() => onToggleLayer("terrain")}
-                    className="flex items-center justify-between py-1 px-1 rounded hover:bg-white/[0.03] cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <ChevronRight className="w-3 h-3 text-zinc-500" />
-                      <input
-                        type="checkbox"
-                        checked={layers.terrain}
-                        onChange={() => onToggleLayer("terrain")}
-                        onClick={(e) => e.stopPropagation()}
-                        className="rounded border-zinc-700 accent-amber-500 cursor-pointer"
-                      />
-                      <span>3D Elevation Terrain</span>
-                    </div>
-                    <span className="text-[10px] text-zinc-400 font-mono">Cesium 3D</span>
-                  </div>
+                    Night
+                  </button>
                 </div>
               </div>
             </div>
           )}
-        </aside>
+        </div>
+      )}
+    </aside>
 
         {/* Left Toggle Collapse Tab */}
         <button
