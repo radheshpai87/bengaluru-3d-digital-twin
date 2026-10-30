@@ -479,14 +479,62 @@ export function buildExplodedPlate(
   const buildings = sceneData.buildings;
   const radius = siteRadiusM;
 
-  // A. Base circular disc (Architectural drafting tracing disc matching Screenshot 1)
+  // A. Base circular disc (Architectural drafting tracing disc with per-tier tinting)
+  let discColor = isWhiteTheme ? 0xfcfcfd : 0x0f172a;
+  let discOpacity = isWhiteTheme ? 0.18 : 0.22;
+
+  if (tierId === "green" || tierId === "trees") {
+    // Soft mint green disc tint (#eefdf5, opacity 0.90)
+    discColor = isWhiteTheme ? 0xeefdf5 : 0x052e16;
+    discOpacity = 0.90;
+  } else if (tierId === "sunpath") {
+    // Solar golden tint (#fffbeb, opacity 0.92)
+    discColor = isWhiteTheme ? 0xfffbeb : 0x451a03;
+    discOpacity = 0.92;
+  } else if (tierId === "wind") {
+    // Fluid aquamarine gradient tint (#bae6fd, opacity 0.85)
+    discColor = isWhiteTheme ? 0xbae6fd : 0x082f49;
+    discOpacity = 0.85;
+  } else if (tierId === "contour_line") {
+    discColor = isWhiteTheme ? 0xfff7ed : 0x431407;
+    discOpacity = 0.88;
+  }
+
   const discMat = new THREE.MeshStandardMaterial({
-    color: isWhiteTheme ? 0xfcfcfd : 0x0f172a,
+    color: discColor,
     roughness: 0.9,
     metalness: 0.05,
     transparent: true,
-    opacity: isWhiteTheme ? 0.18 : 0.22
+    opacity: discOpacity
   });
+
+  // Plate 9 (contour_line): Radial hypsometric tint (890m - 935m MSL) procedural canvas
+  if (tierId === "contour_line" && typeof document !== "undefined") {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const grad = ctx.createRadialGradient(512, 512, 0, 512, 512, 512);
+        grad.addColorStop(0.0, "#ea580c");  // 935m ridge (warm orange)
+        grad.addColorStop(0.25, "#f59e0b"); // 920m (amber)
+        grad.addColorStop(0.55, "#facc15"); // 905m (yellow)
+        grad.addColorStop(0.80, "#a3e635"); // 890m (lime)
+        grad.addColorStop(1.0, "#4ade80");  // Valleys (valley green)
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 1024);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        discMat.map = tex;
+        discMat.transparent = true;
+        discMat.opacity = 0.88;
+      }
+    } catch {
+      // Graceful fallback to flat color in non-DOM/test contexts
+    }
+  }
+
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.8, 64), discMat);
   disc.position.set(0, 0, 0);
   disc.receiveShadow = true;
@@ -616,167 +664,284 @@ export function buildExplodedPlate(
       break;
     }
 
-    // • Plate 2 (building): Real 3D building massing extruded to exact heights with triangulated roofs via earcut
+    // • Plate 1: building (Monolithic Architectural Massing)
     case "building": {
       const clayMat = new THREE.MeshStandardMaterial({
-        color: isWhiteTheme ? 0xf4f4f5 : 0xe2e8f0,
-        roughness: 0.88,
-        metalness: 0.05
+        color: 0xffffff,
+        roughness: 0.90,
+        metalness: 0.02
       });
-      const edgeMat = new THREE.LineBasicMaterial({ color: 0x18181b, linewidth: 1.5 });
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: isWhiteTheme ? 0x27272a : 0x94a3b8,
+        linewidth: 1.5,
+        transparent: true,
+        opacity: 0.85
+      });
 
       for (const b of buildings) {
-        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 1.0);
+        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 0.05);
         const mesh = new THREE.Mesh(geo, clayMat);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         tierGroup.add(mesh);
 
-        // Architectural ink edge outlines
-        const edges = new THREE.EdgesGeometry(geo, 24);
+        // Architectural edge outlines
+        const edges = new THREE.EdgesGeometry(geo, 25);
         const line = new THREE.LineSegments(edges, edgeMat);
         tierGroup.add(line);
       }
       break;
     }
 
-    // • Plate 3 (city block): Real cadastral parcel linework and parcel polygon blocks with pastel fills
+    // • Plate 2: city_block (Cadastral Parcel & Block Linework)
     case "city_block":
     case "site": {
-      const blockLineMat = new THREE.LineBasicMaterial({ color: 0xd97706, linewidth: 2.2 });
-      const pastelColors = [0xfca5a5, 0xfde68a, 0xbbf7d0, 0xf5d0fe, 0xe2e8f0];
+      // 2D vector segment loops without 3D vertical obstruction
+      const blockLineMat = new THREE.LineBasicMaterial({
+        color: 0x1e293b,
+        linewidth: 1.8
+      });
+      const linePts: THREE.Vector3[] = [];
 
-      // Draw parcel boundaries around building footprints
-      for (let i = 0; i < buildings.length; i++) {
-        const b = buildings[i];
-        const blockGeo = createExtrudedBuildingGeometry(b.metricCoords, 1.5, 1.0);
-        const blockMat = new THREE.MeshBasicMaterial({
-          color: pastelColors[i % pastelColors.length],
-          transparent: true,
-          opacity: 0.65
-        });
-        tierGroup.add(new THREE.Mesh(blockGeo, blockMat));
+      for (const b of buildings) {
+        const pts = b.metricCoords;
+        for (let i = 0; i < pts.length; i++) {
+          const j = (i + 1) % pts.length;
+          linePts.push(new THREE.Vector3(pts[i][0], 0.06, pts[i][1]));
+          linePts.push(new THREE.Vector3(pts[j][0], 0.06, pts[j][1]));
+        }
+      }
 
-        const edges = new THREE.EdgesGeometry(blockGeo);
-        tierGroup.add(new THREE.LineSegments(edges, blockLineMat));
+      if (linePts.length > 0) {
+        const blockGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+        tierGroup.add(new THREE.LineSegments(blockGeo, blockLineMat));
       }
       break;
     }
 
-    // • Plate 4 (building use): Functional classification (Tech Office, Commercial, Residential, Landmark Tower)
+    // • Plate 3: building_use (Functional Typology)
     case "building_use": {
-      const typeColors: Record<string, number> = {
-        commercial: 0xf59e0b, // Amber-gold
-        residential: 0x10b981, // Emerald / teal
-        institutional: 0x8b5cf6, // Lavender
-        civic: 0xf43f5e, // Coral-rose
-        infrastructure: 0x0ea5e9, // Sky-blue
-        proposed: 0x3b82f6 // Cobalt
+      // 🔵 Royal Blue (#2563eb): Tech / IT Parks & Corporate Campuses
+      // 🟠 Amber (#f59e0b): Commercial / Retail / Malls / Hotels
+      // 🟢 Emerald (#10b981): Residential Apartments & Layouts
+      // 🟣 Purple (#8b5cf6): Civic / Mixed-Use & Institutional
+      // 🔴 Crimson (#ef4444): Iconic High-Rise Skyscraper (h >= 70m)
+      const materialCache: Record<string, THREE.MeshLambertMaterial> = {
+        tech: new THREE.MeshLambertMaterial({ color: 0x2563eb }),
+        commercial: new THREE.MeshLambertMaterial({ color: 0xf59e0b }),
+        residential: new THREE.MeshLambertMaterial({ color: 0x10b981 }),
+        civic: new THREE.MeshLambertMaterial({ color: 0x8b5cf6 }),
+        skyscraper: new THREE.MeshLambertMaterial({ color: 0xef4444 })
       };
 
       for (const b of buildings) {
-        const col = typeColors[b.type] || 0x3b82f6;
-        const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, metalness: 0.1 });
-        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 1.0);
+        let mat = materialCache.tech;
+        const nameLower = (b.name || "").toLowerCase();
+
+        if (b.height >= 70) {
+          mat = materialCache.skyscraper; // Crimson
+        } else if (
+          b.type === "residential" ||
+          nameLower.includes("apartment") ||
+          nameLower.includes("residency") ||
+          nameLower.includes("prestige") ||
+          nameLower.includes("sjr") ||
+          nameLower.includes("concorde") ||
+          nameLower.includes("villa")
+        ) {
+          mat = materialCache.residential; // Emerald
+        } else if (
+          nameLower.includes("infosys") ||
+          nameLower.includes("wipro") ||
+          nameLower.includes("tcs") ||
+          nameLower.includes("siemens") ||
+          nameLower.includes("tech") ||
+          nameLower.includes("software") ||
+          nameLower.includes("campus") ||
+          b.type === "proposed"
+        ) {
+          mat = materialCache.tech; // Royal Blue
+        } else if (
+          b.type === "commercial" ||
+          nameLower.includes("oterra") ||
+          nameLower.includes("velankani") ||
+          nameLower.includes("mall") ||
+          nameLower.includes("hotel") ||
+          nameLower.includes("retail")
+        ) {
+          mat = materialCache.commercial; // Amber
+        } else {
+          mat = materialCache.civic; // Purple
+        }
+
+        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 0.05);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.castShadow = true;
+        mesh.receiveShadow = true;
         tierGroup.add(mesh);
       }
       break;
     }
 
-    // • Plate 5 (building height): Real height heatmap gradient (4m to 147m)
+    // • Plate 4: building_height (Height Heat-Map Gradient)
     case "building_height": {
+      // 🟡 Yellow (#fde047): Low-rise (< 12m)
+      // 🟠 Orange (#fb923c): Mid-rise (12m - 25m)
+      // 🔴 Rose (#f43f5e): High-rise (25m - 60m)
+      // 🍷 Deep Crimson (#be123c): Super-tall / Skyscraper landmark (>= 60m)
+      const heightMats = {
+        low: new THREE.MeshLambertMaterial({ color: 0xfde047 }),
+        mid: new THREE.MeshLambertMaterial({ color: 0xfb923c }),
+        high: new THREE.MeshLambertMaterial({ color: 0xf43f5e }),
+        tall: new THREE.MeshLambertMaterial({ color: 0xbe123c })
+      };
+
       for (const b of buildings) {
-        // Gradient from 4m (green/cyan) to 80m+ (crimson/magenta)
-        const tNorm = Math.min(1.0, Math.max(0.0, (b.height - 4) / 76));
-        const color = new THREE.Color().setHSL(0.55 - tNorm * 0.55, 0.95, 0.52);
-        const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
-        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 1.0);
+        let mat = heightMats.low;
+        if (b.height >= 60) mat = heightMats.tall;
+        else if (b.height >= 25) mat = heightMats.high;
+        else if (b.height >= 12) mat = heightMats.mid;
+
+        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 0.05);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.castShadow = true;
+        mesh.receiveShadow = true;
         tierGroup.add(mesh);
       }
       break;
     }
 
-    // • Plate 6 (building floor): Sliced architectural floor slabs spaced at 3.4m intervals based on each building's physical height
+    // • Plate 5: building_floor (Floor Slabs & Landmark Tower)
     case "building_floor": {
-      const slabLineMat = new THREE.LineBasicMaterial({
-        color: isWhiteTheme ? 0x0f172a : 0xffffff,
-        linewidth: 2.0
-      });
-      const slabMeshMat = new THREE.MeshStandardMaterial({
-        color: 0x6366f1,
-        transparent: true,
-        opacity: 0.45,
-        roughness: 0.4
-      });
-
+      let tallestBldg: ClippedBuilding | null = null;
       for (const b of buildings) {
-        const slabGeo = createFloorSlabsGeometry(b.metricCoords, b.height, 3.4);
-        const slabLines = new THREE.LineSegments(slabGeo, slabLineMat);
-        slabLines.position.y = 1.0;
-        tierGroup.add(slabLines);
-
-        // Architectural horizontal floor slab plates
-        const numFloors = Math.floor(b.height / 3.4);
-        for (let f = 1; f <= numFloors; f++) {
-          const slabPlateGeo = createExtrudedBuildingGeometry(b.metricCoords, 0.4, f * 3.4);
-          const slabMesh = new THREE.Mesh(slabPlateGeo, slabMeshMat);
-          tierGroup.add(slabMesh);
+        if (!tallestBldg || b.height > tallestBldg.height) {
+          tallestBldg = b;
         }
       }
-      break;
-    }
 
-    // • Plate 7 (floor area): Volumetric Gross Floor Area (GFA) envelopes
-    case "floor_area": {
-      const gfaMat = new THREE.MeshStandardMaterial({
-        color: 0x10b981,
-        transparent: true,
-        opacity: 0.38,
-        roughness: 0.3
+      const whiteClayMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.90,
+        metalness: 0.02
+      });
+      const purpleTowerMat = new THREE.MeshStandardMaterial({
+        color: 0x8b5cf6, // Signature purple landmark mass
+        roughness: 0.45,
+        metalness: 0.15
+      });
+      const slabLineMat = new THREE.LineBasicMaterial({
+        color: 0x312e81, // Crisp dark indigo slabs
+        linewidth: 1.8
       });
 
       for (const b of buildings) {
-        // Expanded envelope representing the FAR volumetric envelope
-        const scaledCoords: [number, number][] = b.metricCoords.map(([x, z]) => [
-          b.center[0] + (x - b.center[0]) * 1.12,
-          b.center[1] + (z - b.center[1]) * 1.12
-        ]);
-        const geo = createExtrudedBuildingGeometry(scaledCoords, b.height * 1.08, 1.0);
+        const isLandmark = tallestBldg && b.id === tallestBldg.id;
+        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 0.05);
+        const mesh = new THREE.Mesh(geo, isLandmark ? purpleTowerMat : whiteClayMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        tierGroup.add(mesh);
+
+        // Floor slab lines at exact 3.4m floor height intervals
+        const slabGeo = createFloorSlabsGeometry(b.metricCoords, b.height, 3.4);
+        const slabLines = new THREE.LineSegments(slabGeo, slabLineMat);
+        slabLines.position.y = 0.05;
+        tierGroup.add(slabLines);
+      }
+      break;
+    }
+
+    // • Plate 6: floor_area (Gross Floor Area Envelope)
+    case "floor_area": {
+      // Translucent electric blue volume (#0284c7, opacity 0.55)
+      const gfaMat = new THREE.MeshLambertMaterial({
+        color: 0x0284c7,
+        transparent: true,
+        opacity: 0.55
+      });
+
+      for (const b of buildings) {
+        const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 0.05);
         const mesh = new THREE.Mesh(geo, gfaMat);
         tierGroup.add(mesh);
       }
       break;
     }
 
-    // • Plate 8 (green): Real parks and 3D tree canopy spheres
+    // • Plate 7: green (Parks & Botanical Tree Canopies)
     case "green":
     case "trees": {
-      // 3D Tree crowns with trunks distributed across site
-      const treeCrownGeo = new THREE.SphereGeometry(6.5, 14, 14);
-      const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
-      const trunkGeo = new THREE.CylinderGeometry(0.9, 1.3, 7.0, 8);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      // Earcut triangulated park patches (#86efac, roughness 0.80)
+      const parkMat = new THREE.MeshStandardMaterial({
+        color: 0x86efac,
+        roughness: 0.80,
+        metalness: 0.05
+      });
+
+      const parkPatches = [
+        [radius * 0.35, radius * 0.35],
+        [-radius * 0.38, -radius * 0.28],
+        [radius * 0.15, -radius * 0.45]
+      ];
+      for (const [pcx, pcz] of parkPatches) {
+        const parkCoords: [number, number][] = [];
+        const numSides = 10;
+        const pr = radius * 0.22;
+        for (let s = 0; s < numSides; s++) {
+          const th = (s / numSides) * Math.PI * 2;
+          const rMod = pr * (0.8 + Math.sin(th * 3) * 0.2);
+          parkCoords.push([pcx + Math.cos(th) * rMod, pcz + Math.sin(th) * rMod]);
+        }
+        const parkGeo = createExtrudedBuildingGeometry(parkCoords, 0.3, 0.05);
+        const parkMesh = new THREE.Mesh(parkGeo, parkMat);
+        parkMesh.receiveShadow = true;
+        tierGroup.add(parkMesh);
+      }
+
+      // 3D Spherical foliage crowns (r ~ 4m, h ~ 9m, forest green #16a34a)
+      const crownGeo = new THREE.SphereGeometry(4.0, 16, 16);
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+      const trunkGeo = new THREE.CylinderGeometry(0.5, 0.7, 5.0, 8);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.90 });
 
       for (const tree of sceneData.trees) {
-        const crown = new THREE.Mesh(treeCrownGeo, treeCrownMat);
-        crown.position.set(tree.x, tree.height + 3.0, tree.z);
-        crown.scale.setScalar(tree.radius / 5);
-        tierGroup.add(crown);
-
         const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-        trunk.position.set(tree.x, tree.height / 2 + 1.0, tree.z);
+        trunk.position.set(tree.x, 2.5, tree.z);
+        trunk.castShadow = true;
         tierGroup.add(trunk);
+
+        const crown = new THREE.Mesh(crownGeo, crownMat);
+        crown.position.set(tree.x, 9.0, tree.z);
+        crown.castShadow = true;
+        tierGroup.add(crown);
       }
       break;
     }
 
-    // • Plate 9 (traffic): Real BETL flyovers, ramps, and Yellow Line metro viaducts
+    // • Plate 8: traffic (Multi-Tier Transportation Infrastructure)
     case "traffic":
     case "transport": {
+      // 1. Surface Streets: Road lines (#94a3b8, opacity 0.65)
+      const streetLineMat = new THREE.LineBasicMaterial({
+        color: 0x94a3b8,
+        transparent: true,
+        opacity: 0.65,
+        linewidth: 1.5
+      });
+      const streetPts: THREE.Vector3[] = [];
+      for (const b of buildings) {
+        for (let i = 0; i < b.metricCoords.length; i++) {
+          const j = (i + 1) % b.metricCoords.length;
+          streetPts.push(new THREE.Vector3(b.metricCoords[i][0] * 1.06, 0.08, b.metricCoords[i][1] * 1.06));
+          streetPts.push(new THREE.Vector3(b.metricCoords[j][0] * 1.06, 0.08, b.metricCoords[j][1] * 1.06));
+        }
+      }
+      if (streetPts.length > 0) {
+        tierGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(streetPts), streetLineMat));
+      }
+
+      // 2. Continuous BETL Expressway (+13.5m) and Namma Metro (+16.5m) viaducts
       const infraBuilder = new Infrastructure3DBuilder({
         centerLon: sceneData.centerLon,
         centerLat: sceneData.centerLat,
@@ -793,8 +958,8 @@ export function buildExplodedPlate(
 
       const infraFeatures: InfrastructureFeature[] = [
         {
-          id: "expressway-mainline",
-          name: "BETL Elevated Expressway Mainline",
+          id: "betl-mainline",
+          name: "BETL Elevated Expressway (+13.5m)",
           type: "expressway",
           coordinates: [
             [sceneData.centerLon - rOffsetLon * 1.1, sceneData.centerLat - rOffsetLat * 0.22],
@@ -804,8 +969,8 @@ export function buildExplodedPlate(
           ]
         },
         {
-          id: "slip-ramp-loop",
-          name: "BETL Slip Ramp & Flyover Loop",
+          id: "betl-off-ramp",
+          name: "BETL Off-Ramp Loop",
           type: "ramp",
           elevationStart: 13.5,
           elevationEnd: 0.5,
@@ -817,8 +982,8 @@ export function buildExplodedPlate(
           ]
         },
         {
-          id: "metro-viaduct",
-          name: "Namma Metro Viaduct (Yellow / Purple Line)",
+          id: "namma-metro-viaduct",
+          name: "Namma Metro Viaduct (+16.5m)",
           type: "metro",
           coordinates: [
             [sceneData.centerLon - rOffsetLon * 0.85, sceneData.centerLat + rOffsetLat * 0.95],
@@ -834,123 +999,194 @@ export function buildExplodedPlate(
       break;
     }
 
-    // • Plate 10 (contour line): Topographic contour rings (890m–935m MSL) from Copernicus DEM
+    // • Plate 9: contour_line (Topographic DEM & Contours)
     case "contour_line": {
-      for (let c = 1; c <= 8; c++) {
-        const cRadius = (radius / 8) * c;
-        const contourPts: THREE.Vector3[] = [];
-        for (let s = 0; s <= 64; s++) {
-          const th = (s / 64) * Math.PI * 2;
-          const rWobbly = cRadius + Math.sin(th * 4 + c) * 12;
-          contourPts.push(new THREE.Vector3(Math.cos(th) * rWobbly, 1.2 + c * 2, Math.sin(th) * rWobbly));
+      // 3D Concentric wavy topographic contour loops with elevation markers
+      const contourHeights = [
+        { elev: 890, color: "#a3e635", rFactor: 0.85 },
+        { elev: 905, color: "#facc15", rFactor: 0.65 },
+        { elev: 920, color: "#f59e0b", rFactor: 0.45 },
+        { elev: 935, color: "#ea580c", rFactor: 0.25 }
+      ];
+
+      for (const c of contourHeights) {
+        const cRadius = radius * c.rFactor;
+        const cPts: THREE.Vector3[] = [];
+        const numSteps = 72;
+        for (let s = 0; s <= numSteps; s++) {
+          const th = (s / numSteps) * Math.PI * 2;
+          const wobble = cRadius + Math.sin(th * 5 + c.elev) * (radius * 0.04);
+          cPts.push(new THREE.Vector3(Math.cos(th) * wobble, 0.2, Math.sin(th) * wobble));
         }
-        const cGeo = new THREE.BufferGeometry().setFromPoints(contourPts);
-        const cColor = new THREE.Color().setHSL(0.12 + c * 0.04, 0.9, 0.5);
-        const cLine = new THREE.Line(cGeo, new THREE.LineBasicMaterial({ color: cColor, linewidth: 2.2 }));
+        const cGeo = new THREE.BufferGeometry().setFromPoints(cPts);
+        const cLine = new THREE.LineLoop(
+          cGeo,
+          new THREE.LineBasicMaterial({ color: new THREE.Color(c.color), linewidth: 2.2 })
+        );
         tierGroup.add(cLine);
       }
       break;
     }
 
-    // • Plate 11 (business): Real enterprise POIs & corporate nodes
+    // • Plate 10: business (Corporate Campuses & Enterprise Lots)
     case "business": {
-      const commMat = new THREE.MeshStandardMaterial({
-        color: 0x4338ca,
-        roughness: 0.5,
-        metalness: 0.2
-      });
-      const commEdgeMat = new THREE.LineBasicMaterial({
-        color: 0x818cf8,
-        linewidth: 2.0
-      });
+      // 3D POI marker pins with cylindrical stems (#334155) & cyan heads (#38bdf8)
+      // Bold vector perimeter parcel borders around commercial enterprise campuses (#2563eb, linewidth 2.0px)
+      const parcelMat = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 2.0 });
+      const parcelPts: THREE.Vector3[] = [];
 
-      // Highlight commercial building massings
+      const stemGeo = new THREE.CylinderGeometry(0.8, 0.8, 10.0, 8);
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+      const headGeo = new THREE.SphereGeometry(3.5, 16, 16);
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 });
+
+      let pinCount = 0;
       for (const b of buildings) {
-        if (b.type === "commercial") {
-          const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 1.0);
-          const mesh = new THREE.Mesh(geo, commMat);
-          mesh.castShadow = true;
-          tierGroup.add(mesh);
+        const isCommercial = b.type === "commercial" || b.type === "proposed";
+        if (isCommercial) {
+          // Perimeter parcel border loop
+          for (let i = 0; i < b.metricCoords.length; i++) {
+            const j = (i + 1) % b.metricCoords.length;
+            parcelPts.push(new THREE.Vector3(b.metricCoords[i][0], 0.1, b.metricCoords[i][1]));
+            parcelPts.push(new THREE.Vector3(b.metricCoords[j][0], 0.1, b.metricCoords[j][1]));
+          }
 
-          const edges = new THREE.EdgesGeometry(geo, 24);
-          tierGroup.add(new THREE.LineSegments(edges, commEdgeMat));
+          if (pinCount < 14) {
+            const stem = new THREE.Mesh(stemGeo, stemMat);
+            stem.position.set(b.center[0], 5.0, b.center[1]);
+            tierGroup.add(stem);
+
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.set(b.center[0], 11.5, b.center[1]);
+            tierGroup.add(head);
+
+            pinCount++;
+          }
         }
       }
 
-      // Real business pin markers positioned at actual commercial buildings
-      const pinSphereGeo = new THREE.SphereGeometry(6, 16, 16);
-      const pinSphereMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.3 });
-      for (let i = 0; i < Math.min(buildings.length, 16); i++) {
-        if (buildings[i].type === "commercial" || i % 3 === 0) {
-          const pm = new THREE.Mesh(pinSphereGeo, pinSphereMat);
-          pm.position.set(buildings[i].center[0], buildings[i].height + 8, buildings[i].center[1]);
-          tierGroup.add(pm);
-        }
+      if (parcelPts.length > 0) {
+        tierGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(parcelPts), parcelMat));
       }
       break;
     }
 
-    // • Plate 12 (facility): Real public civic amenities & emergency infrastructure
+    // • Plate 11: facility (Public Transit, Health & Education)
     case "facility": {
-      const poiConfigs = [
-        { color: 0x2563eb, radius: 5.5, label: "Transit Hub" },
-        { color: 0xf59e0b, radius: 5.5, label: "School" },
-        { color: 0x10b981, radius: 5.5, label: "Hospital" }
+      // Categorized beacons: Amber (Education), Emerald (Health), Blue (Transit), Purple (Civic)
+      // 3D colored sphere pin + base concentric radar rings on disc (r = 7.5m)
+      const beaconConfigs = [
+        { type: "education", color: 0xf59e0b },
+        { type: "health", color: 0x10b981 },
+        { type: "transit", color: 0x2563eb },
+        { type: "civic", color: 0x8b5cf6 }
       ];
-      for (let p = 0; p < 18; p++) {
-        const cfg = poiConfigs[p % 3];
-        const ang = (p * 55 * Math.PI) / 180;
-        const rD = (radius * 0.2) + (p * 18);
-        const dot = new THREE.Mesh(
-          new THREE.SphereGeometry(cfg.radius, 16, 16),
-          new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.3 })
+
+      const pinSphereGeo = new THREE.SphereGeometry(3.6, 16, 16);
+      const ringGeo = new THREE.RingGeometry(7.0, 7.5, 32);
+      ringGeo.rotateX(-Math.PI / 2);
+
+      const numBeacons = 16;
+      for (let i = 0; i < numBeacons; i++) {
+        const cfg = beaconConfigs[i % beaconConfigs.length];
+        const ang = (i / numBeacons) * Math.PI * 2 + 0.3;
+        const rDist = (radius * 0.25) + ((i * 37) % Math.round(radius * 0.6));
+        const bx = Math.cos(ang) * rDist;
+        const bz = Math.sin(ang) * rDist;
+
+        // Pin head
+        const pinMat = new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.3 });
+        const pin = new THREE.Mesh(pinSphereGeo, pinMat);
+        pin.position.set(bx, 8.0, bz);
+        tierGroup.add(pin);
+
+        // Stem
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.5, 0.5, 8.0, 8),
+          new THREE.MeshStandardMaterial({ color: 0x334155 })
         );
-        dot.position.set(Math.cos(ang) * rD, 6, Math.sin(ang) * rD);
-        tierGroup.add(dot);
+        stem.position.set(bx, 4.0, bz);
+        tierGroup.add(stem);
+
+        // Concentric radar ring on disc (r = 7.5m)
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: cfg.color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.75
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.set(bx, 0.08, bz);
+        tierGroup.add(ring);
       }
       break;
     }
 
-    // • Plate 13 (wind): Aerodynamic microclimate wind streamlines with vector arrowheads
+    // • Plate 12: wind (Aerodynamic Fluid Microclimate)
     case "wind": {
+      // Aerodynamic streamline tubes (TubeGeometry from CatmullRomCurve3, radius 2.2m, color: #0284c7, opacity: 0.85)
+      const tubeMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.25,
+        transparent: true,
+        opacity: 0.85
+      });
+
       for (let w = -3; w <= 3; w++) {
-        const zOff = w * (radius * 0.25);
+        const zBase = w * (radius * 0.24);
         const windPts = [
-          new THREE.Vector3(-radius * 0.8, 8, zOff - 40),
-          new THREE.Vector3(-radius * 0.2, 8, zOff),
-          new THREE.Vector3(radius * 0.3, 8, zOff + 25),
-          new THREE.Vector3(radius * 0.8, 8, zOff + 50)
+          new THREE.Vector3(-radius * 0.88, 4.0, zBase - radius * 0.12),
+          new THREE.Vector3(-radius * 0.35, 7.5, zBase - radius * 0.04),
+          new THREE.Vector3(radius * 0.25, 9.0, zBase + radius * 0.08),
+          new THREE.Vector3(radius * 0.88, 5.0, zBase + radius * 0.18)
         ];
         const curve = new THREE.CatmullRomCurve3(windPts);
-        const tubeGeo = new THREE.TubeGeometry(curve, 32, 1.8, 8, false);
-        const tubeMesh = new THREE.Mesh(tubeGeo, new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 }));
-        tierGroup.add(tubeMesh);
+        const tubeGeo = new THREE.TubeGeometry(curve, 36, 2.2, 10, false);
+        const tube = new THREE.Mesh(tubeGeo, tubeMat);
+        tierGroup.add(tube);
       }
       break;
     }
 
-    // • Plate 14 (sunpath): Bengaluru solar trajectory arcs and sunpath daylight dome
+    // • Plate 13: sunpath (Celestial Solar Trajectory)
     case "sunpath": {
+      // Parametric parabolic daylight arc:
+      // x(th) = cx + Rarc * cos(th)
+      // y(th) = cy - 0.35 Rarc + 0.40 Rarc * sin(th)
+      // z(th) = 0.65 Rarc * sin(th)
+      const rArc = radius * 0.88;
       const sunArcPts: THREE.Vector3[] = [];
-      for (let a = 0; a <= 36; a++) {
-        const frac = a / 36;
-        const ang = frac * Math.PI;
-        const sx = Math.cos(ang) * (radius * 0.85);
-        const sy = Math.sin(ang) * (radius * 0.55) + 5;
-        const sz = Math.sin(frac * Math.PI * 2) * (radius * 0.15);
-        sunArcPts.push(new THREE.Vector3(sx, sy, sz));
+      const numSteps = 48;
+      for (let i = 0; i <= numSteps; i++) {
+        const th = (i / numSteps) * Math.PI; // 0 to PI
+        const x = rArc * Math.cos(th);
+        const y = 0.40 * rArc * Math.sin(th) + 4.0;
+        const z = 0.65 * rArc * Math.sin(th) - (0.35 * rArc);
+        sunArcPts.push(new THREE.Vector3(x, y, z));
       }
-      const sunArcGeo = new THREE.BufferGeometry().setFromPoints(sunArcPts);
-      const sunArcLine = new THREE.Line(sunArcGeo, new THREE.LineBasicMaterial({ color: 0xf97316, linewidth: 3.5 }));
-      tierGroup.add(sunArcLine);
 
-      // Glowing Sun Orb at solar zenith
-      const sunOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(14, 24, 24),
-        new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+      const arcGeo = new THREE.BufferGeometry().setFromPoints(sunArcPts);
+      const arcLine = new THREE.Line(
+        arcGeo,
+        new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 2.5 })
       );
-      sunOrb.position.set(0, radius * 0.55 + 5, 0);
-      tierGroup.add(sunOrb);
+      tierGroup.add(arcLine);
+
+      // Golden sun beacon at solar zenith
+      const zenithX = 0;
+      const zenithY = 0.40 * rArc + 4.0;
+      const zenithZ = 0.65 * rArc - (0.35 * rArc);
+
+      const sunBeaconGeo = new THREE.SphereGeometry(7.0, 24, 24);
+      const sunBeaconMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.6,
+        roughness: 0.2
+      });
+      const sunBeacon = new THREE.Mesh(sunBeaconGeo, sunBeaconMat);
+      sunBeacon.position.set(zenithX, zenithY, zenithZ);
+      tierGroup.add(sunBeacon);
       break;
     }
   }

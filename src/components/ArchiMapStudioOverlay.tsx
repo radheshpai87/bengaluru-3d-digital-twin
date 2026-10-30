@@ -116,20 +116,20 @@ export const ARCHIMAP_TOOLS: { id: ArchiTool; label: string; desc: string }[] = 
 ];
 
 export const EXPLODED_14_PLATES = [
-  { id: "basic", label: "basic", desc: "Real stitched map tile texture" },
-  { id: "building", label: "building", desc: "Real 3D building massing extruded to exact heights" },
-  { id: "city_block", label: "city block", desc: "Cadastral parcel & block linework" },
-  { id: "building_use", label: "building use", desc: "Functional classification (Commercial, Residential, Landmark)" },
-  { id: "building_height", label: "building height", desc: "Real height heatmap gradient (4m to 147m)" },
-  { id: "building_floor", label: "building floor", desc: "Sliced architectural floor slabs at 3.4m" },
-  { id: "floor_area", label: "floor area", desc: "Volumetric Gross Floor Area (GFA) envelopes" },
-  { id: "green", label: "green", desc: "Real parks & 3D tree canopy spheres" },
-  { id: "traffic", label: "traffic", desc: "BETL flyovers, ramps & metro viaducts" },
-  { id: "contour_line", label: "contour line", desc: "Topographic contour rings (890m–935m MSL)" },
-  { id: "business", label: "business", desc: "Commercial & enterprise POIs" },
-  { id: "facility", label: "facility", desc: "Public civic amenities & healthcare" },
-  { id: "wind", label: "wind", desc: "Aerodynamic wind velocity vectors" },
-  { id: "sunpath", label: "sunpath", desc: "Bengaluru solar trajectory arcs" }
+  { id: "basic", label: "basic", desc: "streetmap & site footprint" },
+  { id: "building", label: "building", desc: "monolithic massing" },
+  { id: "city_block", label: "city block", desc: "cadastral parcel & block boundaries" },
+  { id: "building_use", label: "building use", desc: "tech office • commercial • residential" },
+  { id: "building_height", label: "building height", desc: "height gradient 4m – N m" },
+  { id: "building_floor", label: "building floor", desc: "3.4m architectural floor slabs & landmark tower" },
+  { id: "floor_area", label: "floor area", desc: "gross floor area envelope (GFA)" },
+  { id: "green", label: "green", desc: "parks & localized tree canopy" },
+  { id: "traffic", label: "traffic", desc: "BETL expressway (+13.5m) • Metro (+16.5m)" },
+  { id: "contour_line", label: "contour line", desc: "Copernicus DEM 890m – 935m MSL hypsometric tint" },
+  { id: "business", label: "business", desc: "corporate enterprise & tech parks" },
+  { id: "facility", label: "facility", desc: "public transit, healthcare & schools" },
+  { id: "wind", label: "wind", desc: "Open-Meteo live aerodynamic flow" },
+  { id: "sunpath", label: "sunpath", desc: "solar daylight trajectory (12.8°N)" }
 ];
 
 export default function ArchiMapStudioOverlay({
@@ -306,9 +306,9 @@ export default function ArchiMapStudioOverlay({
     };
   }, [hasSelectedArea, currentLat, currentLon]);
 
-  // Load parcel evaluation & road frontage when land is selected and plotted
+  // Load parcel evaluation & road frontage when land/area is selected
   useEffect(() => {
-    if (!hasSelectedArea || !activePlot) {
+    if (!hasSelectedArea) {
       setSiteEvalData(null);
       setRoadFrontage(null);
       return;
@@ -338,7 +338,7 @@ export default function ArchiMapStudioOverlay({
 
   // Load Climate data dynamically when analysis tab is active
   useEffect(() => {
-    if (!hasSelectedArea || !activePlot || activeTool !== "analysis") {
+    if (!hasSelectedArea || activeTool !== "analysis") {
       return;
     }
     let active = true;
@@ -358,14 +358,21 @@ export default function ArchiMapStudioOverlay({
     return () => {
       active = false;
     };
-  }, [hasSelectedArea, activePlot, activeTool, currentLat, currentLon]);
+  }, [hasSelectedArea, activeTool, currentLat, currentLon]);
 
-  // Auto-open Right Sidebar once land is selected AND plotted
+  // Auto-open Right Sidebar once land is selected
   useEffect(() => {
-    if (hasSelectedArea && activePlot) {
+    if (hasSelectedArea) {
       setRightOpen(true);
     }
-  }, [hasSelectedArea, activePlot]);
+  }, [hasSelectedArea]);
+
+  useEffect(() => {
+    if (isExploded) {
+      setActiveTool("explode");
+      setRightOpen(true);
+    }
+  }, [isExploded]);
 
   // Derived Building Massing & Compliance calculations
   const effectivePlotSqFt = activePlot?.areaSqFt || 2400;
@@ -1216,7 +1223,7 @@ export default function ArchiMapStudioOverlay({
                 </div>
               )}
 
-              {!Boolean(hasSelectedArea && activePlot) ? (
+              {!hasSelectedArea ? (
                 /* Empty Guidance State */
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3 my-auto">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center text-xl shadow-inner">
@@ -1224,60 +1231,58 @@ export default function ArchiMapStudioOverlay({
                   </div>
                   <div className="space-y-1">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
-                      {selectedBuilding ? "Building Selected" : "Land Not Yet Plotted"}
+                      {selectedBuilding ? "Building Selected" : "Select Location"}
                     </h3>
                     <p className="text-[11px] text-zinc-400 max-w-[240px] leading-relaxed">
                       {selectedBuilding
                         ? "Click 'Adopt as Active Plot' above to analyze this building's footprint, or select a custom plot in the left panel."
-                        : !hasSelectedArea
-                        ? "Click any 3D building on the map to inspect its data, or choose a circular area to begin."
-                        : "Circular area selected! Click any building inside the area to inspect it, or outline a plot boundary."}
+                        : "Click any 3D building on the map to inspect its data, or choose a circular area to begin."}
                     </p>
                   </div>
 
                   {!selectedBuilding && (
                     <div className="p-3 rounded-lg bg-zinc-900 border border-zinc-800/80 text-[10px] text-zinc-400 text-left space-y-2 w-full max-w-[250px]">
                       <div className="flex items-center gap-2">
-                        <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
-                          hasSelectedArea ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
-                        }`}>
-                          {hasSelectedArea ? "✓" : "1"}
+                        <span className="w-4 h-4 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center font-bold text-[9px]">
+                          1
                         </span>
-                        <span className={hasSelectedArea ? "text-zinc-200 font-medium" : "text-zinc-400"}>
-                          Circular area on 3D map
+                        <span className="text-zinc-400">
+                          Select location on 3D map
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
-                          activePlot ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
-                        }`}>
-                          {activePlot ? "✓" : "2"}
+                        <span className="w-4 h-4 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center font-bold text-[9px]">
+                          2
                         </span>
-                        <span className={activePlot ? "text-zinc-200 font-medium" : "text-zinc-400"}>
-                          Plot selection or building click
+                        <span className="text-zinc-400">
+                          Inspect tools &amp; Exploded View
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="w-4 h-4 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center font-bold text-[9px]">
                           3
                         </span>
-                        <span>BBMP Approvals &amp; Due Diligence</span>
+                        <span>Plot 4 boundary points (optional)</span>
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                /* LAND IS SELECTED & PLOTTED: SHOW 8 ARCHIMAP TOOLS + EXACT DATA */
+                /* AREA IS SELECTED: SHOW 8 ARCHIMAP TOOLS + EXACT DATA EVEN BEFORE PLOTTING 4 POINTS */
                 <div className="space-y-3">
-                  {/* Top Header: Plotted Land Badge */}
+                  {/* Top Header: Plotted Land / Circular Focus Badge */}
                   <div className="flex items-center justify-between pb-1 border-b border-zinc-800">
                     <div className="flex items-center gap-1.5 truncate">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                      <span className="text-[11px] font-bold text-zinc-200 truncate">{activePlot?.name || "Plotted Land"}</span>
+                      <span className="text-[11px] font-bold text-zinc-200 truncate">
+                        {activePlot?.name || selectedBuilding?.name || "Selected Area"}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-semibold">
-                        PLOTTED
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold ${
+                        activePlot ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
+                      }`}>
+                        {activePlot ? "PLOTTED" : "CIRCULAR FOCUS"}
                       </span>
                     </div>
                   </div>
@@ -1407,7 +1412,7 @@ export default function ArchiMapStudioOverlay({
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-zinc-400 text-[10px]">Master Plan Zone:</span>
-                          <span className="font-semibold text-zinc-200">{siteEvalData?.zoning.zoneName || "Residential (Main / Mixed-Use)"}</span>
+                          <span className="font-semibold text-zinc-200">{siteEvalData?.zoning?.zoneName || "Residential (Main / Mixed-Use)"}</span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-zinc-400 text-[10px]">Cadastral Status:</span>
@@ -1791,14 +1796,14 @@ export default function ArchiMapStudioOverlay({
                       </div>
 
                       {/* Land Tenure Card */}
-                      {siteEvalData?.ownership.isGovernmentLand ? (
+                      {siteEvalData?.ownership?.isGovernmentLand ? (
                         <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-500/40 space-y-1 text-red-200">
                           <div className="flex items-center gap-1.5 font-bold text-xs text-red-300">
                             <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                            <span>{siteEvalData.ownership.ownershipTitle}</span>
+                            <span>{siteEvalData?.ownership?.ownershipTitle || "Government Property"}</span>
                           </div>
                           <p className="text-[10px] text-red-300/90 leading-tight">
-                            {siteEvalData.ownership.purchaseEligibility}
+                            {siteEvalData?.ownership?.purchaseEligibility || "Prohibited from private development"}
                           </p>
                         </div>
                       ) : (

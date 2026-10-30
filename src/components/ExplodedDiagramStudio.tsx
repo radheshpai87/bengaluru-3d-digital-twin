@@ -46,19 +46,19 @@ export const ARCHITECTURAL_7_TIERS: TierDefinition[] = [
 // 14 Functional Plates matching user reference image exactly from basic (0) to sunpath (13)
 export const CORE_14_TIERS: TierDefinition[] = [
   { index: 0, id: "basic", title: "basic", subtitle: "streetmap & site footprint", color: "#38bdf8", discTint: "#f8fafc", visible: true },
-  { index: 1, id: "building", title: "building", subtitle: "monolithic massing (579 bldgs)", color: "#94a3b8", discTint: "#f1f5f9", visible: true },
-  { index: 2, id: "city_block", title: "city block", subtitle: "cadastral parcel & block boundaries", color: "#f59e0b", discTint: "#f8fafc", visible: true },
-  { index: 3, id: "building_use", title: "building use", subtitle: "tech office · commercial · residential", color: "#3b82f6", discTint: "#f1f5f9", visible: true },
-  { index: 4, id: "building_height", title: "building height", subtitle: "height gradient 4m – 147m", color: "#ec4899", discTint: "#f8fafc", visible: true },
-  { index: 5, id: "building_floor", title: "building floor", subtitle: "3.4m architectural floor slabs & landmark tower", color: "#8b5cf6", discTint: "#f1f5f9", visible: true },
-  { index: 6, id: "floor_area", title: "floor area", subtitle: "gross floor area envelopes (55%)", color: "#10b981", discTint: "#f8fafc", visible: true },
-  { index: 7, id: "green", title: "green", subtitle: "parks & boulevard tree canopy", color: "#22c55e", discTint: "#f0fdf4", visible: true },
-  { index: 8, id: "traffic", title: "traffic", subtitle: "BETL expressway (+13.5m) · Metro (+16.5m)", color: "#eab308", discTint: "#f8fafc", visible: true },
-  { index: 9, id: "contour_line", title: "contour line", subtitle: "topographic contour rings (890m–935m MSL)", color: "#d97706", discTint: "#f8fafc", visible: true },
-  { index: 10, id: "business", title: "business", subtitle: "enterprise POIs & corporate nodes", color: "#6366f1", discTint: "#f8fafc", visible: true },
-  { index: 11, id: "facility", title: "facility", subtitle: "public civic amenities & emergency infrastructure", color: "#06b6d4", discTint: "#f8fafc", visible: true },
-  { index: 12, id: "wind", title: "wind", subtitle: "aerodynamic wind flow & vector streamlines", color: "#0ea5e9", discTint: "#f0f9ff", visible: true },
-  { index: 13, id: "sunpath", title: "sunpath", subtitle: "Bengaluru solar trajectory arc & daylight angles", color: "#f97316", discTint: "#fff7ed", visible: true }
+  { index: 1, id: "building", title: "building", subtitle: "monolithic massing", color: "#94a3b8", discTint: "#f1f5f9", visible: true },
+  { index: 2, id: "city_block", title: "city block", subtitle: "cadastral parcel & block boundaries", color: "#1e293b", discTint: "#f8fafc", visible: true },
+  { index: 3, id: "building_use", title: "building use", subtitle: "tech office • commercial • residential", color: "#2563eb", discTint: "#eff6ff", visible: true },
+  { index: 4, id: "building_height", title: "building height", subtitle: "height gradient 4m – N m", color: "#f43f5e", discTint: "#fff1f2", visible: true },
+  { index: 5, id: "building_floor", title: "building floor", subtitle: "3.4m architectural floor slabs & landmark tower", color: "#8b5cf6", discTint: "#f5f3ff", visible: true },
+  { index: 6, id: "floor_area", title: "floor area", subtitle: "gross floor area envelope (GFA)", color: "#0284c7", discTint: "#f0f9ff", visible: true },
+  { index: 7, id: "green", title: "green", subtitle: "parks & localized tree canopy", color: "#16a34a", discTint: "#eefdf5", visible: true },
+  { index: 8, id: "traffic", title: "traffic", subtitle: "BETL expressway (+13.5m) • Metro (+16.5m)", color: "#eab308", discTint: "#f8fafc", visible: true },
+  { index: 9, id: "contour_line", title: "contour line", subtitle: "Copernicus DEM 890m – 935m MSL hypsometric tint", color: "#ea580c", discTint: "#fff7ed", visible: true },
+  { index: 10, id: "business", title: "business", subtitle: "corporate enterprise & tech parks", color: "#2563eb", discTint: "#eff6ff", visible: true },
+  { index: 11, id: "facility", title: "facility", subtitle: "public transit, healthcare & schools", color: "#06b6d4", discTint: "#f0fdf4", visible: true },
+  { index: 12, id: "wind", title: "wind", subtitle: "Open-Meteo live aerodynamic flow", color: "#0284c7", discTint: "#f0f9ff", visible: true },
+  { index: 13, id: "sunpath", title: "sunpath", subtitle: "solar daylight trajectory (12.8°N)", color: "#f59e0b", discTint: "#fffbeb", visible: true }
 ];
 
 export const ALL_27_TIERS: TierDefinition[] = [

@@ -959,63 +959,27 @@ export default function CesiumMapViewer() {
     const step = Math.max(90, Math.round(r * 0.22));
 
     // Dynamic Layer Discovery: ONLY include layers that have real data in this circular area
+    // Strictly aligned with the 14-plate architectural order and nomenclature
     interface AvailableStrataLayer {
       id: string;
       title: string;
       subtitle: string;
       color: string;
-      type: "base" | "water" | "green" | "transport" | "building" | "site";
+      type: "base" | "building" | "site" | "green" | "transport";
     }
 
     const availableLayers: AvailableStrataLayer[] = [];
 
-    // 1. Base Ground & Terrain (always present)
+    // Plate 0: basic - streetmap & site footprint (always present)
     availableLayers.push({
-      id: "base",
-      title: "base",
-      subtitle: "ground datum & topography",
-      color: "#64748b",
+      id: "basic",
+      title: "basic",
+      subtitle: "streetmap & site footprint",
+      color: "#38bdf8",
       type: "base"
     });
 
-    // 2. Water / Lake Layer (ONLY if water data exists within or near the circular boundary)
-    const hasWaterData = (siteEvaluation?.nearestLakeDistanceM != null && siteEvaluation.nearestLakeDistanceM <= r * 1.15) ||
-      Boolean(lakesDataSourceRef.current?.entities?.values?.length);
-    if (hasWaterData) {
-      availableLayers.push({
-        id: "water",
-        title: "water",
-        subtitle: siteEvaluation?.nearestLakeName ? `${siteEvaluation.nearestLakeName} basin` : "lake & storm drainage network",
-        color: "#0284c7",
-        type: "water"
-      });
-    }
-
-    // 3. Greenery / Parks / Tree Canopy (ONLY if green / park data exists)
-    const hasGreenData = Boolean(parksDataSourceRef.current?.entities?.values?.length) || layersRef.current.parks || layersRef.current.trees;
-    if (hasGreenData) {
-      availableLayers.push({
-        id: "green",
-        title: "green",
-        subtitle: "parks, gardens & urban canopy",
-        color: "#16a34a",
-        type: "green"
-      });
-    }
-
-    // 4. Transport & Mobility (Roads, Metro & Flyovers)
-    const hasTransportData = Boolean(roadsDataSourceRef.current?.entities?.values?.length) || layersRef.current.roads || layersRef.current.metro;
-    if (hasTransportData) {
-      availableLayers.push({
-        id: "transport",
-        title: "transport",
-        subtitle: "arterial corridors & transit lines",
-        color: "#f59e0b",
-        type: "transport"
-      });
-    }
-
-    // 5. 3D Buildings & Built Massing (ONLY if 3D buildings exist in the precinct)
+    // Plate 1: building - monolithic massing (ONLY if 3D buildings exist in the precinct)
     const hasBuildingsData = Boolean(osmBuildingsRef.current) && layersRef.current.buildings;
     let buildingLayerIndex = -1;
     if (hasBuildingsData) {
@@ -1023,20 +987,44 @@ export default function CesiumMapViewer() {
       availableLayers.push({
         id: "building",
         title: "building",
-        subtitle: "extruded 3D architectural massing",
+        subtitle: "monolithic massing",
         color: "#94a3b8",
         type: "building"
       });
     }
 
-    // 6. Cadastral Site Plot (ONLY if user has plotted or selected a site/building)
+    // Plate 2: city_block - cadastral parcel & block boundaries (ONLY if user has plotted or selected a site/building)
     if (activePlot) {
       availableLayers.push({
-        id: "site",
-        title: "site",
-        subtitle: `${activePlot.name} (${activePlot.areaSqFt.toLocaleString()} sq ft)`,
-        color: "#eab308",
+        id: "city_block",
+        title: "city block",
+        subtitle: activePlot.name ? `${activePlot.name} cadastral parcel` : "cadastral parcel & block boundaries",
+        color: "#1e293b",
         type: "site"
+      });
+    }
+
+    // Plate 7: green - parks & localized tree canopy (ONLY if green / park data exists)
+    const hasGreenData = Boolean(parksDataSourceRef.current?.entities?.values?.length) || layersRef.current.parks || layersRef.current.trees;
+    if (hasGreenData) {
+      availableLayers.push({
+        id: "green",
+        title: "green",
+        subtitle: "parks & localized tree canopy",
+        color: "#16a34a",
+        type: "green"
+      });
+    }
+
+    // Plate 8: traffic - multi-tier transportation infrastructure (Roads, Metro & Flyovers)
+    const hasTransportData = Boolean(roadsDataSourceRef.current?.entities?.values?.length) || layersRef.current.roads || layersRef.current.metro;
+    if (hasTransportData) {
+      availableLayers.push({
+        id: "traffic",
+        title: "traffic",
+        subtitle: "BETL expressway (+13.5m) • Metro (+16.5m)",
+        color: "#eab308",
+        type: "transport"
       });
     }
 
