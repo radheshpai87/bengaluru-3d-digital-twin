@@ -101,3 +101,14 @@ conflicts and recalculated alternatives. Use `npm test`, TypeScript validation,
 the isolated production build and `npm run smoke:ai` for repeatable checks.
 Live-provider checks may be limited by Groq quota; failures are reported, not
 replaced with fabricated answers.
+
+Verification on 2026-10-31: all 86 automated tests and TypeScript validation
+passed. The isolated production build passed with existing hook-dependency
+warnings. Live checks passed normal arithmetic, FAR explanation and the
+streamlined G+3 update/evaluation workflow. Earlier multi-call smoke attempts
+hit provider rate limits; automatic post-update evaluation removed that extra
+model planning call. Browser verification on a selected 40×60 ft plot produced
+a conflict-first answer identifying FAR 2.69 versus provisional 2.00, coverage
+67.25% versus provisional 65%, and unresolved restrictions. Retrieval endpoints
+returned correctly scoped passages; the source PDF returned HTTP 200 and an
+unknown source ID returned 404.
