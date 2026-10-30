@@ -106,11 +106,9 @@ export default function ExpandableAIAgent({
   onClose,
   currentLat,
   currentLon,
-  currentElevation = 920,
-  plotCorners = [],
   evaluation,
-  wardName = "Shivajinagar / Sampangiram Nagar",
-  wardNo = "Ward 77",
+  wardName,
+  wardNo,
   onFlyToLocation,
   onToggleViewMode,
   onSwitchBaseMap,
@@ -142,12 +140,13 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
 **How you can use me:**
 - **Casual & General Talk:** Chat normally about any topic, question, or technical query.
 - **Urban Planning & Regulations:** Ask about BBMP Building Bye-Laws, Floor Area Ratio (FAR), setbacks, or land records.
-- **3D Map Pilot:** Say *"Go to Whitefield"*, *"Switch to 3D"*, *"Compare G+2 and G+4"*, or *"Show metro corridors"*.
-- **Site & Area Guidance:** Ask *"Where can I buy land in Bangalore?"*, *"Where can I go near my area?"*, or mark a plot to ask *"Can I build here?"*.`,
+- **Map Inspection:** Say *"Go to Whitefield"*, *"Switch to 3D"*, or *"Inspect the visible buildings"*.
+- **Conceptual Buildings:** Supply plot dimensions or select a plot, then ask *"Create a G+3 residential block"*. You can change the block and undo AI design edits.
+- **Site Screening:** Ask *"Evaluate my selected plot"*. Results are preliminary estimates; property title, planning rules and construction permission need verification.`,
       engine: "Naksha Conversational AI",
       timestamp: "Just now",
       suggestions: [
-        "Ask 'Where can I buy area in Bangalore and where should I go?'",
+        "Evaluate my selected plot and explain what needs verification",
         "Say 'Take me to Whitefield' or 'Fly to Devanahalli' to steer the 3D map",
         "Ask a general question, programming problem, or greeting"
       ],
@@ -380,7 +379,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         <div className="flex items-center gap-2 shrink-0">
           <MapPin className="w-3.5 h-3.5 text-emerald-400" />
           <span className="text-zinc-200 font-medium">
-            {wardName} ({wardNo})
+            {evaluation?.wardName || wardName || "Selected site"}{evaluation?.wardNo || wardNo ? ` (${evaluation?.wardNo || wardNo})` : ""}
           </span>
           <span className="text-zinc-500">·</span>
           <span className="font-mono text-zinc-400">
@@ -389,10 +388,10 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         </div>
         <div className="flex items-center gap-3 shrink-0 ml-4 font-mono text-[10px]">
           <span className="text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-500/30">
-            FAR: {evaluation?.permissibleFar || 2.25}
+            Screening FAR: {evaluation?.permissibleFar ?? "Not evaluated"}
           </span>
           <span className="text-sky-400 bg-sky-950/40 px-2 py-0.5 rounded border border-sky-500/30">
-            NGT 75m: Safe
+            Lake screening: {evaluation?.lakeBufferStatus ?? "Not evaluated"}
           </span>
         </div>
       </div>

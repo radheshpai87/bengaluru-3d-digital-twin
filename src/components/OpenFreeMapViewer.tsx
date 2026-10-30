@@ -439,6 +439,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
   useEffect(() => {
     let active = true;
     const map = mapRef.current;
+    setSiteEvaluation(null);
     if (!activePlot) {
       if (map && map.isStyleLoaded()) {
         const pSrc = map.getSource("chosen-plot-source") as maplibregl.GeoJSONSource;
@@ -452,8 +453,8 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     async function runEval() {
       try {
         const res = await evaluateSite(
-          siteCoordinates.lat,
-          siteCoordinates.lon,
+          activePlot!.corners.reduce((sum, corner) => sum + corner[1], 0) / activePlot!.corners.length,
+          activePlot!.corners.reduce((sum, corner) => sum + corner[0], 0) / activePlot!.corners.length,
           siteCoordinates.elevation || 920,
           {
             plotWidthFt: activePlot!.widthFt,
@@ -1045,6 +1046,8 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           // Ignore a response for a plot/settings the user changed while it was running.
           if (activePlotRef.current !== plot || buildingConfigRef.current !== config) throw new Error("The plot changed during analysis. Run the evaluation again.");
           setSiteEvaluation(result);
+          const blockFootprint = calculatePolygonAreaAndLengths(computeBuildingFootprint(plot.corners, 0.82));
+          const proposedFloorAreaSqFt = Math.round(blockFootprint.areaSqFt * config.floors);
           return { ok: true, data: {
             evidence: "Preliminary heuristic screening; not legal, title, geotechnical or construction approval.",
             plotAreaSqFt: result.plotAreaSqFt, plotAreaSqM: result.plotAreaSqM,
@@ -1053,9 +1056,16 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
             estimatedMaxBuiltUpAreaSqFt: result.maxBuiltUpAreaSqFt,
             estimatedSetbacks: result.setbacks,
             estimatedMaxHeightM: result.maxPermissibleHeightM,
+            conceptualBlock: {
+              footprintAreaSqFt: blockFootprint.areaSqFt,
+              totalFloorAreaSqFt: proposedFloorAreaSqFt,
+              achievedFar: Number((proposedFloorAreaSqFt / result.plotAreaSqFt).toFixed(2)),
+              exceedsEstimatedFar: proposedFloorAreaSqFt > result.maxBuiltUpAreaSqFt,
+              note: "Computed from the displayed scaled footprint; no FAR exemptions or architectural deductions modeled.",
+            },
             lakeScreening: { name: result.nearestLakeName, distanceM: result.nearestLakeDistanceM, status: result.lakeBufferStatus },
             drainScreening: { name: result.nearestDrainName, distanceM: result.nearestDrainDistanceM, status: result.drainBufferStatus },
-            screeningRestriction: result.prohibitionReason || null,
+            screeningRestriction: result.isBuildingPermitted === false ? "A possible land-use or environmental restriction was flagged by the heuristic evaluator. Classification and ownership remain unverified; obtain authoritative records." : null,
             ownership: "Unknown; authoritative property records required.",
             note: "Distances depend on bundled GIS coverage. Rule values and surveyed access require verification. The visual footprint does not implement these setbacks.",
           } };
