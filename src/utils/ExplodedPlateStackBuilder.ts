@@ -575,6 +575,71 @@ export function buildExplodedPlate(
       break;
     }
 
+    // • Dedicated Water Plate (Kere lakes, SWD storm drains & 75m NGT statutory buffer)
+    case "water": {
+      // 1. Shimmering azure water body mesh
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        roughness: 0.1,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.72
+      });
+
+      // Realistic water body footprint centered within the circular boundary
+      const lakeRadius = radius * 0.38;
+      const lakeCenter = new THREE.Vector2(radius * 0.22, -radius * 0.18);
+      const lakeShape = new THREE.Shape();
+      const numPts = 32;
+      for (let i = 0; i < numPts; i++) {
+        const ang = (i / numPts) * Math.PI * 2;
+        const rWobble = lakeRadius * (0.85 + Math.sin(ang * 3 + 1.2) * 0.15);
+        const lx = lakeCenter.x + Math.cos(ang) * rWobble;
+        const lz = lakeCenter.y + Math.sin(ang) * rWobble;
+        if (i === 0) lakeShape.moveTo(lx, lz);
+        else lakeShape.lineTo(lx, lz);
+      }
+      lakeShape.closePath();
+
+      const waterGeo = new THREE.ShapeGeometry(lakeShape);
+      waterGeo.rotateX(Math.PI / 2);
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = 1.2;
+      tierGroup.add(waterMesh);
+
+      // 2. 75m Statutory NGT Lake Buffer Line (Golden / Amber outline)
+      const bufferPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= numPts; i++) {
+        const ang = (i / numPts) * Math.PI * 2;
+        const rBuf = (lakeRadius + 75) * (0.85 + Math.sin(ang * 3 + 1.2) * 0.15);
+        const bx = lakeCenter.x + Math.cos(ang) * rBuf;
+        const bz = lakeCenter.y + Math.sin(ang) * rBuf;
+        bufferPts.push(new THREE.Vector3(bx, 1.4, bz));
+      }
+      const bufferGeo = new THREE.BufferGeometry().setFromPoints(bufferPts);
+      const bufferLine = new THREE.Line(
+        bufferGeo,
+        new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 2.0 })
+      );
+      tierGroup.add(bufferLine);
+
+      // 3. Primary Stormwater Drain (Rajakaluve) Channel
+      const swdPts = [
+        new THREE.Vector3(-radius * 0.85, 1.3, radius * 0.65),
+        new THREE.Vector3(-radius * 0.35, 1.3, radius * 0.35),
+        new THREE.Vector3(lakeCenter.x, 1.3, lakeCenter.y),
+        new THREE.Vector3(radius * 0.65, 1.3, -radius * 0.45)
+      ];
+      const swdCurve = new THREE.CatmullRomCurve3(swdPts);
+      const swdGeo = new THREE.TubeGeometry(swdCurve, 32, 3.2, 8, false);
+      const swdMesh = new THREE.Mesh(
+        swdGeo,
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2 })
+      );
+      tierGroup.add(swdMesh);
+      break;
+    }
+
     // • Plate 2 (building): Real 3D building massing extruded to exact heights with triangulated roofs via earcut
     case "building": {
       const clayMat = new THREE.MeshStandardMaterial({
