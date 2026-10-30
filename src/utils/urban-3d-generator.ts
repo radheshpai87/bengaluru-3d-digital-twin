@@ -234,132 +234,226 @@ export function generateFallbackPrecinctMeshes(bounds: {
 }
 
 /**
- * Creates true 3D low-poly faceted polygon trees (biconical diamond canopies with flat-shaded facets)
- * matching architectural clay diorama standards.
- * Batches tree geometries into 1 single GPU draw call with PerInstanceColorAppearance (flat: true).
+ * Generates realistic SVG silhouettes for architectural cutout trees
+ * matching Overture Explore / Archimaps diorama standards.
+ */
+function getArchitecturalTreeSvgTemplates(): string[] {
+  const PALETTES = [
+    // 1. Broadleaf Oak / Maple (Rich sage green)
+    {
+      top: "#8DA878",
+      bottom: "#648452",
+      trunk: "#44392E",
+      canopy: `
+        <circle cx="60" cy="54" r="33"/>
+        <circle cx="40" cy="68" r="25"/>
+        <circle cx="80" cy="68" r="25"/>
+        <circle cx="46" cy="36" r="23"/>
+        <circle cx="74" cy="36" r="23"/>
+        <circle cx="60" cy="24" r="19"/>
+        <circle cx="30" cy="82" r="17"/>
+        <circle cx="90" cy="82" r="17"/>
+        <circle cx="60" cy="84" r="22"/>
+      `,
+      trunkPath: "M58 160 L58 88 Q58 72 48 58 M62 160 L62 88 Q62 72 72 58 M60 102 Q52 86 38 76 M60 94 Q68 80 82 70"
+    },
+    // 2. Columnar Poplar / Birch (Soft olive)
+    {
+      top: "#7C9C6A",
+      bottom: "#547344",
+      trunk: "#4A3F33",
+      canopy: `
+        <ellipse cx="60" cy="56" rx="22" ry="46"/>
+        <circle cx="52" cy="72" r="18"/>
+        <circle cx="68" cy="72" r="18"/>
+        <circle cx="50" cy="46" r="18"/>
+        <circle cx="70" cy="46" r="18"/>
+        <circle cx="60" cy="24" r="14"/>
+        <circle cx="54" cy="94" r="15"/>
+        <circle cx="66" cy="94" r="15"/>
+      `,
+      trunkPath: "M59 160 L59 104 Q59 85 52 70 M61 160 L61 104 Q61 85 68 70"
+    },
+    // 3. Spreading Acacia / Rain Tree (Deep leaf green)
+    {
+      top: "#6D8E5B",
+      bottom: "#4E6D3D",
+      trunk: "#3C3227",
+      canopy: `
+        <ellipse cx="60" cy="48" rx="46" ry="24"/>
+        <ellipse cx="40" cy="54" rx="28" ry="18"/>
+        <ellipse cx="80" cy="54" rx="28" ry="18"/>
+        <circle cx="60" cy="32" r="20"/>
+        <circle cx="28" cy="52" r="15"/>
+        <circle cx="92" cy="52" r="15"/>
+      `,
+      trunkPath: "M58 160 L58 82 Q56 68 36 56 M62 160 L62 82 Q64 68 84 56 M60 88 L60 48"
+    },
+    // 4. Round Park Tree (Spring foliage)
+    {
+      top: "#9BBA89",
+      bottom: "#6E905C",
+      trunk: "#40362B",
+      canopy: `
+        <circle cx="60" cy="58" r="32"/>
+        <circle cx="44" cy="50" r="24"/>
+        <circle cx="76" cy="50" r="24"/>
+        <circle cx="42" cy="72" r="22"/>
+        <circle cx="78" cy="72" r="22"/>
+        <circle cx="60" cy="36" r="22"/>
+      `,
+      trunkPath: "M58 160 L58 92 Q58 76 50 64 M62 160 L62 92 Q62 76 70 64 M60 100 Q66 84 76 74"
+    },
+    // 5. Delicate Garden Tree (Pale celadon sage)
+    {
+      top: "#A4C294",
+      bottom: "#7A9C68",
+      trunk: "#463B30",
+      canopy: `
+        <circle cx="60" cy="52" r="28"/>
+        <circle cx="46" cy="64" r="20"/>
+        <circle cx="74" cy="64" r="20"/>
+        <circle cx="50" cy="38" r="18"/>
+        <circle cx="70" cy="38" r="18"/>
+        <circle cx="60" cy="26" r="14"/>
+      `,
+      trunkPath: "M59 160 L59 90 Q59 74 52 60 M61 160 L61 90 Q61 74 68 60"
+    },
+    // 6. Street Verge Tree (Muted olive green)
+    {
+      top: "#85A371",
+      bottom: "#5C7D4A",
+      trunk: "#42372D",
+      canopy: `
+        <ellipse cx="60" cy="60" rx="26" ry="36"/>
+        <circle cx="46" cy="68" r="20"/>
+        <circle cx="74" cy="68" r="20"/>
+        <circle cx="50" cy="44" r="18"/>
+        <circle cx="70" cy="44" r="18"/>
+        <circle cx="60" cy="30" r="16"/>
+      `,
+      trunkPath: "M58 160 L58 98 Q58 82 52 70 M62 160 L62 98 Q62 82 68 70"
+    }
+  ];
+
+  return PALETTES.map((p, idx) => {
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160" width="120" height="160">
+        <defs>
+          <linearGradient id="tGrad${idx}" x1="20%" y1="0%" x2="80%" y2="100%">
+            <stop offset="0%" stop-color="${p.top}"/>
+            <stop offset="100%" stop-color="${p.bottom}"/>
+          </linearGradient>
+        </defs>
+        <path d="${p.trunkPath}" stroke="${p.trunk}" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+        <g fill="url(#tGrad${idx})">
+          ${p.canopy}
+        </g>
+      </svg>
+    `.trim());
+  });
+}
+
+/**
+ * Creates organic architectural cutout billboard trees with paired soft ground shadow ellipses
+ * matching Overture Explore / Archimaps standard.
+ * - Trees are clamped to ground terrain with true physical height (sizeInMeters: true).
+ * - Soft ground shadow ellipses are batched into a single GroundPrimitive draped on terrain.
  */
 export function create3DTreePrimitives(
   Cesium: any,
-  trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number }>
+  trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number; elevation?: number }>
 ) {
   try {
-    const instances: any[] = [];
+    const compositeCollection = new Cesium.PrimitiveCollection();
+    const treeTemplates = getArchitecturalTreeSvgTemplates();
+    const count = Math.min(trees.length, 900);
 
-    // Natural architectural sage foliage matching Archimaps diorama standard:
-    // Soft sage, muted olive, architectural green, light spring sage
-    const CANOPY_PALETTES = [
-      { top: "#7da379", bottom: "#5a8256", trunk: "#4a3c31" }, // Pale Sage
-      { top: "#88ab84", bottom: "#648a60", trunk: "#4a3c31" }, // Soft Olive
-      { top: "#6e936b", bottom: "#4e734c", trunk: "#3d3229" }, // Deep Leaf
-      { top: "#94b890", bottom: "#70946c", trunk: "#4a3c31" }  // Spring Foliage
-    ];
-
-    // Optimize count to ~850 trees across Bengaluru parks for instant 60 FPS performance
-    const count = Math.min(trees.length, 850);
+    // 1. Batched Ground Shadow Ellipses (GroundPrimitive - completely flat on terrain)
+    const shadowInstances: any[] = [];
+    const sunOffsetM = 3.2; // Sun from northwest casts shadow towards southeast
 
     for (let i = 0; i < count; i++) {
       const tree = trees[i];
-      const palette = CANOPY_PALETTES[i % CANOPY_PALETTES.length];
-      const r = tree.canopyRadius || 3.8;
-      const totalH = tree.height || 9.5;
-      const trunkH = totalH * 0.44;
-      const canopyH = totalH * 0.56;
-      // Bengaluru ground elevation is ~920-925 meters above sea level
-      const groundH = (tree as any).elevation !== undefined ? (tree as any).elevation : 922;
+      const r = tree.canopyRadius || 4.2;
+      const h = tree.height || 10.5;
 
-      // 1. Trunk: Slim vertical 6-sided polygonal column (anchored firmly into ground)
-      const trunkGeom = new Cesium.CylinderGeometry({
-        length: trunkH + 0.8,
-        topRadius: Math.max(0.40, r * 0.14),
-        bottomRadius: Math.max(0.55, r * 0.20),
-        slices: 6
+      const cosLat = Math.cos((tree.lat * Math.PI) / 180);
+      const dLon = (sunOffsetM * 0.7) / (111320 * cosLat);
+      const dLat = -(sunOffsetM * 0.7) / 111320;
+
+      const shadowCenter = Cesium.Cartesian3.fromDegrees(tree.lon + dLon, tree.lat + dLat);
+
+      const shadowGeom = new Cesium.EllipseGeometry({
+        center: shadowCenter,
+        semiMajorAxis: Math.max(r * 1.35, h * 0.40),
+        semiMinorAxis: r * 0.75,
+        rotation: Cesium.Math.toRadians(45.0)
       });
-      const trunkPos = Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, groundH + trunkH / 2);
-      const trunkMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(trunkPos);
-      instances.push(
+
+      shadowInstances.push(
         new Cesium.GeometryInstance({
-          geometry: trunkGeom,
-          modelMatrix: trunkMatrix,
+          geometry: shadowGeom,
           attributes: {
             color: Cesium.ColorGeometryInstanceAttribute.fromColor(
-              Cesium.Color.fromCssColorString(palette.trunk)
-            )
-          }
-        })
-      );
-
-      // 2. Canopy Top Cone: Faceted 8-sided pyramid pointing up (octahedral diamond shape)
-      const topGeom = new Cesium.CylinderGeometry({
-        length: canopyH * 0.65,
-        topRadius: 0.0,
-        bottomRadius: r,
-        slices: 8
-      });
-      const topPos = Cesium.Cartesian3.fromDegrees(
-        tree.lon,
-        tree.lat,
-        groundH + trunkH + canopyH * 0.35 + (canopyH * 0.65) / 2
-      );
-      const topMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(topPos);
-      instances.push(
-        new Cesium.GeometryInstance({
-          geometry: topGeom,
-          modelMatrix: topMatrix,
-          attributes: {
-            color: Cesium.ColorGeometryInstanceAttribute.fromColor(
-              Cesium.Color.fromCssColorString(palette.top)
-            )
-          }
-        })
-      );
-
-      // 3. Canopy Bottom Cone: Faceted 8-sided cone tapering down to trunk waist
-      const botGeom = new Cesium.CylinderGeometry({
-        length: canopyH * 0.35,
-        topRadius: r,
-        bottomRadius: Math.max(0.45, r * 0.18),
-        slices: 8
-      });
-      const botPos = Cesium.Cartesian3.fromDegrees(
-        tree.lon,
-        tree.lat,
-        groundH + trunkH + (canopyH * 0.35) / 2
-      );
-      const botMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(botPos);
-      instances.push(
-        new Cesium.GeometryInstance({
-          geometry: botGeom,
-          modelMatrix: botMatrix,
-          attributes: {
-            color: Cesium.ColorGeometryInstanceAttribute.fromColor(
-              Cesium.Color.fromCssColorString(palette.bottom)
+              Cesium.Color.fromCssColorString("#475263").withAlpha(0.24)
             )
           }
         })
       );
     }
 
-    // Combine all 3D polygon tree instances into one single GPU primitive with flat shading
-    return new Cesium.Primitive({
-      geometryInstances: instances,
-      appearance: new Cesium.PerInstanceColorAppearance({
-        flat: true,
-        translucent: false
-      }),
-      asynchronous: true
-    });
-  } catch {
-    // Graceful fallback to PointPrimitiveCollection if needed
+    if (shadowInstances.length > 0) {
+      try {
+        const shadowPrimitive = new Cesium.GroundPrimitive({
+          geometryInstances: shadowInstances,
+          appearance: new Cesium.PerInstanceColorAppearance({
+            flat: true,
+            translucent: true
+          }),
+          asynchronous: true
+        });
+        compositeCollection.add(shadowPrimitive);
+      } catch (e) {
+        console.warn("Tree ground shadow primitive note:", e);
+      }
+    }
+
+    // 2. Batched Billboard Trees (Camera-facing organic architectural cutouts)
+    const billboards = new Cesium.BillboardCollection();
+
+    for (let i = 0; i < count; i++) {
+      const tree = trees[i];
+      const r = tree.canopyRadius || 4.2;
+      const h = tree.height || 10.5;
+      const templateIdx = i % treeTemplates.length;
+
+      billboards.add({
+        position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.elevation || 920),
+        image: treeTemplates[templateIdx],
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        sizeInMeters: true,
+        width: r * 2.3,
+        height: h
+      });
+    }
+
+    compositeCollection.add(billboards);
+    return compositeCollection;
+  } catch (err) {
+    console.warn("Cutout tree primitive generation fallback:", err);
+    // Point fallback if needed
     const collection = new Cesium.PointPrimitiveCollection();
     for (let i = 0; i < Math.min(trees.length, 500); i++) {
       const tree = trees[i];
       collection.add({
-        position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.height || 7.0),
-        color: Cesium.Color.fromCssColorString("#4CAF50"),
-        pixelSize: 14,
-        outlineColor: Cesium.Color.fromCssColorString("#1B5E20"),
+        position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.elevation || 920),
+        color: Cesium.Color.fromCssColorString("#7da379"),
+        pixelSize: 16,
+        outlineColor: Cesium.Color.fromCssColorString("#3d3229"),
         outlineWidth: 2.0,
-        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
       });
     }
     return collection;
@@ -450,10 +544,11 @@ export function generateBengaluruUrbanTrees(
   lat: number;
   height?: number;
   canopyRadius?: number;
+  elevation?: number;
 }> {
   // If specific precinct circle is provided, isolate trees strictly to within the circle!
   if (centerLat !== undefined && centerLon !== undefined && radiusM !== undefined) {
-    const trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number }> = [];
+    const trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number; elevation?: number }> = [];
     const r = radiusM;
     const cosLat = Math.cos((centerLat * Math.PI) / 180);
 
@@ -466,28 +561,57 @@ export function generateBengaluruUrbanTrees(
       }
     }
 
-    // 2. Generate lush precinct green groves & street verge trees within this circle
-    // Number of trees scales with area: ~160 to 450 trees
-    const targetTreeCount = Math.min(450, Math.max(140, Math.round((r / 1000) * 280)));
-    const needed = Math.max(80, targetTreeCount - trees.length);
+    // 2. Generate lush street-verge avenues and courtyard garden groves
+    // Total count scaled to area: ~220 to 520 trees
+    const targetTreeCount = Math.min(520, Math.max(180, Math.round((r / 1000) * 320)));
 
-    // Generate cluster centers (parks, boulevards, courtyard greens inside the circle)
-    const clusterCount = Math.max(4, Math.round(needed / 24));
+    // A. Street Verge Avenues (Linear trees along main avenues spaced ~22m apart)
+    const avenueAngles = [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI, (5 * Math.PI) / 4, (3 * Math.PI) / 2, (7 * Math.PI) / 4];
+    for (const ang of avenueAngles) {
+      const stepM = 22;
+      const steps = Math.floor((r * 0.90) / stepM);
+      for (let s = 2; s < steps; s++) {
+        const dist = s * stepM;
+        // Offset slightly to road sidewalk verge (+- 7m)
+        const perpAng = ang + Math.PI / 2;
+        const sideOffset = ((s % 2 === 0 ? 1 : -1) * 8.5) + ((s * 7) % 3 - 1.0);
+        const tX = Math.cos(ang) * dist + Math.cos(perpAng) * sideOffset;
+        const tY = Math.sin(ang) * dist + Math.sin(perpAng) * sideOffset;
+
+        if (Math.hypot(tX, tY) <= r * 0.94) {
+          const dLat = tY / 111320;
+          const dLon = tX / (111320 * cosLat);
+          const h = 8.5 + ((s * 3) % 4) * 1.1;
+          trees.push({
+            lon: centerLon + dLon,
+            lat: centerLat + dLat,
+            height: h,
+            canopyRadius: Math.max(3.4, h * 0.38),
+            elevation: 920
+          });
+        }
+      }
+    }
+
+    // B. Courtyard & Park Garden Clusters (Organic groupings of 3 to 6 trees)
+    const remaining = Math.max(60, targetTreeCount - trees.length);
+    const clusterCount = Math.max(8, Math.round(remaining / 18));
     const clusters: Array<{ dX: number; dY: number; spread: number }> = [];
+
     for (let c = 0; c < clusterCount; c++) {
-      const angle = (c / clusterCount) * Math.PI * 2 + (c * 0.7);
-      const dist = (0.15 + (c % 4) * 0.22) * r * 0.85;
+      const angle = (c / clusterCount) * Math.PI * 2 + (c * 0.55);
+      const dist = (0.20 + (c % 5) * 0.16) * r * 0.85;
       clusters.push({
         dX: Math.cos(angle) * dist,
         dY: Math.sin(angle) * dist,
-        spread: 40 + (c % 3) * 30
+        spread: 32 + (c % 4) * 22
       });
     }
 
-    for (let i = 0; i < needed; i++) {
+    for (let i = 0; i < remaining; i++) {
       const cluster = clusters[i % clusterCount];
       const theta = (i * 2.39996) + (cluster.dX * 0.01);
-      const radDist = Math.sqrt((i + 1) / needed) * cluster.spread;
+      const radDist = Math.sqrt((i + 1) / remaining) * cluster.spread;
       const tX = cluster.dX + Math.cos(theta) * radDist;
       const tY = cluster.dY + Math.sin(theta) * radDist;
 
@@ -495,11 +619,13 @@ export function generateBengaluruUrbanTrees(
       if (Math.hypot(tX, tY) <= r * 0.94) {
         const dLat = tY / 111320;
         const dLon = tX / (111320 * cosLat);
+        const h = 9.5 + (i % 6) * 1.3;
         trees.push({
           lon: centerLon + dLon,
           lat: centerLat + dLat,
-          height: 9.2 + (i % 5) * 1.2,
-          canopyRadius: 4.2 + (i % 4) * 0.7
+          height: h,
+          canopyRadius: Math.max(3.8, h * 0.40),
+          elevation: 920
         });
       }
     }

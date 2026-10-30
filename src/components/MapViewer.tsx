@@ -79,7 +79,7 @@ function createArchitecturalShader(
 ) {
   const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
   return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
     uniforms: {
       u_inkEnabled: {
@@ -116,44 +116,37 @@ function createArchitecturalShader(
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
         vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
-        float isRoof = smoothstep(0.48, 0.78, dotUp);
+        float isRoof = smoothstep(0.40, 0.72, dotUp);
 
-        // Geometric corner & roof parapet derivative edge detection
+        // Directional isometric sun lighting matching Overture Explore / Archimaps standard
+        // Sun from top-left casting clean illumination on top & left facades, gentle shade on right facades
+        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
+        float nDotL = max(0.0, dot(normalEC, sunDir));
+        float sunLight = 0.70 + 0.30 * nDotL;
+
+        // Subtle geometric corner edge detection (pencil-fine architectural outline)
         vec3 dNdx = dFdx(normalEC);
         vec3 dNdy = dFdy(normalEC);
         float edgeGrad = length(dNdx) + length(dNdy);
-        float isEdge = smoothstep(0.10, 0.35, edgeGrad);
+        float isEdge = smoothstep(0.12, 0.36, edgeGrad);
 
-        // Silhouette grazing edge detection
-        vec3 viewDir = vec3(0.0, 0.0, 1.0);
-        float nDotV = abs(dot(normalEC, viewDir));
-        float isRim = 1.0 - smoothstep(0.10, 0.26, nDotV);
-        float inkFactor = clamp(max(isEdge, isRim), 0.0, 1.0);
-
-        // Directional isometric sun lighting for architectural diorama depth
-        vec3 sunDir = normalize(vec3(0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.68 + 0.32 * nDotL;
-
-        // Floor plate micro-groove lines every 3.2 meters
-        float heightMeters = length(fsInput.attributes.positionWC);
-        float floorMod = fract(heightMeters / 3.2);
-        float floorLine = smoothstep(0.0, 0.06, floorMod) * smoothstep(1.0, 0.94, floorMod);
-
-        // UrbanExport Architectural Clay: Crisp chalk-white roof + Soft plaster facades
-        vec3 roofColor = vec3(0.97, 0.97, 0.98);
-        vec3 facadeBase = vec3(0.93, 0.93, 0.95);
-        vec3 facadeShade = vec3(0.80, 0.82, 0.86);
-        vec3 facadeColor = mix(facadeShade, facadeBase, sunLight) * (0.94 + 0.06 * floorLine);
+        // Overture Explore / Archimaps Architectural Matte Palette:
+        // Roof: Pure warm off-white / chalk
+        vec3 roofColor = vec3(0.95, 0.95, 0.96);
+        // Sunlit facade: Clean light matte plaster
+        vec3 facadeLit = vec3(0.88, 0.90, 0.93);
+        // Shaded facade: Subtle architect's slate gray
+        vec3 facadeShade = vec3(0.66, 0.69, 0.74);
+        vec3 facadeColor = mix(facadeShade, facadeLit, sunLight);
         vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
 
-        // High-contrast dark slate architectural ink outlines
-        vec3 inkColor = vec3(0.10, 0.10, 0.14);
-        vec3 finalColor = mix(surfaceColor, inkColor, inkFactor * u_inkEnabled);
+        // Fine architectural contour tone
+        vec3 edgeTone = vec3(0.46, 0.49, 0.54);
+        vec3 finalColor = mix(surfaceColor, edgeTone, isEdge * 0.38 * u_inkEnabled);
 
         material.diffuse = finalColor;
-        material.roughness = 0.85;
-        material.specular = vec3(0.04);
+        material.roughness = 0.90;
+        material.specular = vec3(0.02);
       }
     `
   });
@@ -628,6 +621,7 @@ export default function MapViewer() {
     );
 
     if (style === "architectural" || style === "urban-clay") {
+      osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
       osmBuildings.customShader = createArchitecturalShader(
         Cesium,
         showInkOutlines,
@@ -975,6 +969,7 @@ export default function MapViewer() {
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
         const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
+        osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
         osmBuildings.customShader = createArchitecturalShader(Cesium, true, true, initCenter, 1000);
 
         // High-Fidelity 3D OSM Buildings streaming
