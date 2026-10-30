@@ -278,6 +278,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
       const result = await runAgentTurn({
         history: conversationRef.current, query: q, onProgress: setProgress,
         readProjectBeforePlanning: Boolean(onExecuteTool),
+        evaluateAfterDesignChange: Boolean(onExecuteTool),
         execute: async call => {
           if (!onExecuteTool) return { ok: false, error: "AI map tools are available in the default OpenFreeMap viewer. Switch back to use them." };
           if (Date.now() >= deadline) return { ok: false, error: "Request time limit reached." };

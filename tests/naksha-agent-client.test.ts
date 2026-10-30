@@ -24,6 +24,17 @@ describe("Naksha execution loop", () => {
     });
     assert.deepEqual(names, ["read_project"]);
   });
+  it("evaluates a successful block update without another model planning call", async () => {
+    const names: string[] = [];
+    let rounds = 0;
+    const result = await runAgentTurn({ history: [], query: "Make it G+3", evaluateAfterDesignChange: true,
+      execute: async tool => { names.push(tool.function.name); return { ok: true }; },
+      request: async () => ++rounds === 1 ? { reply: "", engine: "test", toolCalls: [call("update_building", { floors: 4 })] } : { reply: "Evaluated.", engine: "test", toolCalls: [] },
+    });
+    assert.deepEqual(names, ["update_building", "evaluate_plot"]);
+    assert.equal(rounds, 2);
+    assert.equal(result.operations.length, 2);
+  });
   it("runs dependent tools in order and returns their evidence to the model", async () => {
     const executed: string[] = [];
     let rounds = 0;

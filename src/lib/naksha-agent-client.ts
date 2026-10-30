@@ -33,6 +33,7 @@ export async function runAgentTurn(options: {
   execute: (call: AgentToolCall) => Promise<ToolResult>;
   onProgress?: (message: string) => void;
   readProjectBeforePlanning?: boolean;
+  evaluateAfterDesignChange?: boolean;
 }): Promise<AgentTurnResult> {
   const messages: AgentMessage[] = [...boundedHistory(options.history), { role: "user", content: options.query }];
   const operations: AgentTurnResult["operations"] = [];
@@ -62,6 +63,8 @@ export async function runAgentTurn(options: {
       }
       if (count >= 8 || calls.length > 6) throw new Error("Operation limit reached. Please continue with a smaller request.");
       messages.push({ role: "assistant", content: response.reply || null, tool_calls: calls });
+      let designChanged = false;
+      let evaluatedAfterChange = false;
       for (const call of calls) {
         let result: ToolResult;
         try {
@@ -73,6 +76,22 @@ export async function runAgentTurn(options: {
         } catch (error) {
           result = { ok: false, error: error instanceof Error ? error.message : "Operation failed." };
         }
+        operations.push({ name: call.function.name, ok: result.ok, error: result.error });
+        messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+        if (call.function.name === "update_building" && result.ok) { designChanged = true; evaluatedAfterChange = false; }
+        if (call.function.name === "evaluate_plot" && result.ok) evaluatedAfterChange = true;
+      }
+      // A successful block update already supplies all inputs needed for the
+      // deterministic evaluation. Avoid another model round-trip to request it.
+      if (options.evaluateAfterDesignChange && designChanged && !evaluatedAfterChange && count < 8
+        && !/(?:do not|don't|without)\s+(?:evaluat|analy)/i.test(options.query)) {
+        const call: AgentToolCall = { id: `evaluate-${Date.now()}-${count}`, type: "function", function: { name: "evaluate_plot", arguments: "{}" } };
+        messages.push({ role: "assistant", content: null, tool_calls: [call] });
+        options.onProgress?.("Checking the updated block…");
+        let result: ToolResult;
+        try { result = boundedToolResult(await options.execute(call)); }
+        catch { result = { ok: false, error: "The updated block could not be evaluated." }; }
+        count++;
         operations.push({ name: call.function.name, ok: result.ok, error: result.error });
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       }

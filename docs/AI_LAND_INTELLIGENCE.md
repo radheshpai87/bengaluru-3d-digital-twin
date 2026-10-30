@@ -10,6 +10,8 @@ the model path; site-specific planning questions activate evidence checks.
    building settings receive a SHA-256 fingerprint.
 2. Existing tools update the conceptual block and evaluate the selected plot.
    Evaluation returns the same fingerprint and GIS availability flags.
+   A successful AI block update is followed by deterministic evaluation without
+   asking the model to request that extra step, unless the user excludes analysis.
 3. The server accepts only a successful, schema-valid evaluation matching the
    latest project/design fingerprint in the current turn. Older turns cannot
    supply current approval evidence. Design changes invalidate earlier results.

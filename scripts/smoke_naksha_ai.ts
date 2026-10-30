@@ -22,6 +22,7 @@ async function main() {
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
     return data;
   };
+  if (!process.argv.includes("--land-only")) {
   const general = await runAgentTurn({ history: [], query: "What is 17 times 23? Explain briefly.", request,
     execute: async () => { throw Error("General arithmetic must not operate the map"); },
   });
@@ -35,8 +36,9 @@ async function main() {
   assert.equal(concept.operations.length, 0);
   assert.match(concept.reply.toLowerCase(), /floor area ratio/);
   console.log("PASS: architecture explanation without map side effects");
+  }
 
-  const design = await runAgentTurn({ history: [], query: "Use my selected plot. Change the block to G+3 residential, then evaluate it.", request,
+  const design = await runAgentTurn({ history: [], query: "Use my selected plot. Change the block to G+3 residential, then evaluate it.", request, readProjectBeforePlanning: true, evaluateAfterDesignChange: true,
     execute: async call => {
       if (call.function.name === "read_project") return { ok: true, data: {
         site: { lat: 12.9854, lon: 77.7289 },
