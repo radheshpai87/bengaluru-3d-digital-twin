@@ -491,11 +491,20 @@ export default function MapViewer() {
     try {
       viewer.imageryLayers.removeAll();
 
-      if (style === "google-streets" || style === "osm" || style === "dark") {
-        // Normal Map (OpenStreetMap) - 100% Free, No API key required
+      if (style === "google-streets" || style === "osm") {
+        // Architectural Positron Map (Exact Match with ArchiMap Screenshot 2)
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          subdomains: ["a", "b", "c"],
+          url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+          subdomains: ["a", "b", "c", "d"],
+          maximumLevel: 19,
+          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+        });
+        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
+      } else if (style === "dark") {
+        // Dark Architectural Base
+        const provider = new Cesium.UrlTemplateImageryProvider({
+          url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+          subdomains: ["a", "b", "c", "d"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
         });
@@ -802,10 +811,10 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: OpenStreetMap standard tiles (100% Free, No API key required)
+      // Base imagery provider: Architectural Positron (Exact Match with ArchiMap Screenshot 2)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        subdomains: ["a", "b", "c"],
+        url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+        subdomains: ["a", "b", "c", "d"],
         maximumLevel: 19,
         credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
       });
