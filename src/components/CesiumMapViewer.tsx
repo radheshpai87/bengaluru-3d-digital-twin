@@ -20,7 +20,8 @@ import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
-import { PenTool, RotateCcw, Layers, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { PenTool, RotateCcw, Layers, Sparkles, Home } from "lucide-react";
 import {
   createRectangularCorners,
   calculatePolygonAreaAndLengths,
@@ -3284,6 +3285,18 @@ export default function CesiumMapViewer() {
 
             {/* Naksha Status Ribbon */}
             <div className="hidden lg:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-[#18181b]/90 backdrop-blur border border-[#2d2d33] text-zinc-300 text-xs shadow-xl pointer-events-auto">
+              {/* Home / Landing Page Link */}
+              <Link
+                href="/"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-300 hover:text-white font-semibold text-xs transition border border-white/10 shadow cursor-pointer"
+                title="Return to Landing Page"
+              >
+                <Home className="w-3.5 h-3.5 text-amber-400" />
+                <span>Home</span>
+              </Link>
+
+              <div className="h-3.5 w-px bg-zinc-700" />
+
               {/* Naksha Studio Switcher */}
               <button
                 onClick={() => setStudioMode(true)}

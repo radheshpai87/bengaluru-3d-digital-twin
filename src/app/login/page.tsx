@@ -55,14 +55,14 @@ export default function LoginPage() {
         if (!res.success) {
           setError(res.error || "Login failed");
         } else {
-          router.push("/");
+          router.push("/map");
         }
       } else {
         const res = await signup(name, email, password, role, organization);
         if (!res.success) {
           setError(res.error || "Signup failed");
         } else {
-          router.push("/");
+          router.push("/map");
         }
       }
     } catch {
@@ -110,11 +110,11 @@ export default function LoginPage() {
         </Link>
 
         <Link
-          href="/"
+          href="/map"
           className="text-xs text-zinc-400 hover:text-white flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-zinc-800 transition"
         >
           <Compass className="w-3.5 h-3.5 text-amber-400" />
-          <span>Go to 3D Map</span>
+          <span>Launch 3D Map</span>
         </Link>
       </header>
 
@@ -194,7 +194,7 @@ export default function LoginPage() {
               {/* Action Buttons */}
               <div className="flex items-center gap-2 pt-2">
                 <Link
-                  href="/"
+                  href="/map"
                   className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/20 transition cursor-pointer"
                 >
                   <span>Launch Cesium 3D Twin</span>
