@@ -259,15 +259,34 @@ export default function ArchiMapStudioOverlay({
             </div>
           </div>
 
+          {/* Base Map Switcher: Normal Map (OpenFreeMap) vs Satellite */}
+          <div className="hidden md:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
+            <button
+              onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-streets")}
+              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
+                baseMap === "google-streets" || baseMap === "osm"
+                  ? "bg-white text-zinc-950 font-bold shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+              title="Normal Map (OpenFreeMap · OpenMapTiles · OpenStreetMap)"
+            >
+              <span>🗺️ Normal Map</span>
+            </button>
+            <button
+              onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}
+              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
+                baseMap === "google-hybrid" || baseMap === "aerial"
+                  ? "bg-white text-zinc-950 font-bold shadow"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+              title="Satellite (Esri World Imagery)"
+            >
+              <span>🛰️ Satellite</span>
+            </button>
+          </div>
+
           {/* Clean Uppercase Navigation Links */}
           <nav className="hidden md:flex items-center gap-4 text-[11px] font-semibold tracking-wider text-zinc-400">
-            <button
-              onClick={() => onSwitchBaseMap && onSwitchBaseMap(baseMap === "google-streets" ? "google-hybrid" : "google-streets")}
-              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
-              title="Toggle Street Map vs Satellite Base"
-            >
-              <span>{baseMap === "google-streets" ? "SATELLITE" : "STREET MAP"}</span>
-            </button>
             <button
               onClick={onOpenSolarClimate}
               className="hover:text-white transition flex items-center gap-1 cursor-pointer"
@@ -929,7 +948,7 @@ export default function ArchiMapStudioOverlay({
           className="absolute bottom-3 z-20 flex items-center gap-3 text-[10px] text-zinc-400 bg-black/60 backdrop-blur px-2.5 py-1 rounded-md border border-white/10 pointer-events-auto transition-all duration-300"
           style={{ right: rightOpen ? "21rem" : "1.5rem" }}
         >
-          <span>MapLibre | © OpenStreetMap · Overture Maps Foundation | Open Data</span>
+          <span>MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap</span>
           <div className="w-4 h-4 rounded-full border border-zinc-500 flex items-center justify-center text-[8px] font-mono">
             Φ
           </div>

@@ -435,15 +435,77 @@ export const BENGALURU_SIGNATURE_TREES = [
 ];
 
 /**
- * Generates an expanded set of ~1,650 procedural trees across Bengaluru green spaces
- * Matching the exact tree count and density shown in UrbanExport
+ * Generates procedural 3D faceted trees across Bengaluru green spaces.
+ * When centerLat, centerLon, and radiusM are provided (Precinct Focus Mode),
+ * it generates and concentrates lush 3D diamond trees strictly within the chosen circular area!
  */
-export function generateBengaluruUrbanTrees(): Array<{
+export function generateBengaluruUrbanTrees(
+  centerLat?: number,
+  centerLon?: number,
+  radiusM?: number
+): Array<{
   lon: number;
   lat: number;
   height?: number;
   canopyRadius?: number;
 }> {
+  // If specific precinct circle is provided, isolate trees strictly to within the circle!
+  if (centerLat !== undefined && centerLon !== undefined && radiusM !== undefined) {
+    const trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number }> = [];
+    const r = radiusM;
+    const cosLat = Math.cos((centerLat * Math.PI) / 180);
+
+    // 1. Include any signature trees that fall within this circle
+    for (const st of BENGALURU_SIGNATURE_TREES) {
+      const dY = (st.lat - centerLat) * 111320;
+      const dX = (st.lon - centerLon) * (111320 * cosLat);
+      if (Math.hypot(dX, dY) <= r * 0.96) {
+        trees.push(st);
+      }
+    }
+
+    // 2. Generate lush precinct green groves & street verge trees within this circle
+    // Number of trees scales with area: ~120 to 350 trees
+    const targetTreeCount = Math.min(380, Math.max(90, Math.round((r / 1000) * 180)));
+    const needed = Math.max(60, targetTreeCount - trees.length);
+
+    // Generate cluster centers (parks, boulevards inside the circle)
+    const clusterCount = Math.max(3, Math.round(needed / 28));
+    const clusters: Array<{ dX: number; dY: number; spread: number }> = [];
+    for (let c = 0; c < clusterCount; c++) {
+      const angle = (c / clusterCount) * Math.PI * 2 + (c * 0.7);
+      const dist = (0.2 + (c % 3) * 0.28) * r * 0.82;
+      clusters.push({
+        dX: Math.cos(angle) * dist,
+        dY: Math.sin(angle) * dist,
+        spread: 35 + (c % 3) * 25
+      });
+    }
+
+    for (let i = 0; i < needed; i++) {
+      const cluster = clusters[i % clusterCount];
+      const theta = (i * 2.39996) + (cluster.dX * 0.01);
+      const radDist = Math.sqrt((i + 1) / needed) * cluster.spread;
+      const tX = cluster.dX + Math.cos(theta) * radDist;
+      const tY = cluster.dY + Math.sin(theta) * radDist;
+
+      // Keep strictly within circle radius
+      if (Math.hypot(tX, tY) <= r * 0.94) {
+        const dLat = tY / 111320;
+        const dLon = tX / (111320 * cosLat);
+        trees.push({
+          lon: centerLon + dLon,
+          lat: centerLat + dLat,
+          height: 6.2 + (i % 4) * 0.8,
+          canopyRadius: 2.5 + (i % 3) * 0.4
+        });
+      }
+    }
+
+    return trees;
+  }
+
+  // Otherwise, return full city-wide green lungs
   const trees = [...BENGALURU_SIGNATURE_TREES];
 
   // 1. Cubbon Park dense groves (77.588 - 77.596, 12.972 - 12.980)

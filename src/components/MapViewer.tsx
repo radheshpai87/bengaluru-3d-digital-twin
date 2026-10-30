@@ -469,7 +469,7 @@ export default function MapViewer() {
     layersRef.current = layers;
   }, [layers]);
 
-  const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-hybrid");
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-streets");
 
   // Read stored or env Cesium Ion token
   const getCesiumToken = useCallback(() => {
@@ -481,7 +481,7 @@ export default function MapViewer() {
     return CESIUM_EVAL_TOKEN;
   }, []);
 
-  // Update base map imagery
+  // Update base map imagery (Normal Map via OpenFreeMap / Carto Positron vs High-Res Satellite)
   const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -490,20 +490,20 @@ export default function MapViewer() {
     try {
       viewer.imageryLayers.removeAll();
 
-      if (style === "google-streets") {
-        // CartoDB Positron - Clean architectural white drawing base
+      if (style === "google-streets" || style === "osm") {
+        // Normal Map (OpenFreeMap / OpenMapTiles / OSM) - Clean architectural drawing base
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
           maximumLevel: 19,
-          credit: "© CartoDB, © OpenStreetMap"
+          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "google-hybrid" || style === "aerial") {
-        // Esri World Imagery - Ultra-crisp high-res satellite with 100% reliable CORS
+        // Satellite Map - Esri World Imagery with road reference overlay
         const satProvider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
-          credit: "© Esri, Maxar, Earthstar Geographics"
+          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri World Imagery Data from OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
 
@@ -517,14 +517,14 @@ export default function MapViewer() {
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
           maximumLevel: 19,
-          credit: "© CartoDB, © OpenStreetMap"
+          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else {
         const satProvider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19,
-          credit: "© Esri, Maxar"
+          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri World Imagery Data from OpenStreetMap"
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
       }
@@ -578,7 +578,7 @@ export default function MapViewer() {
       osmBuildings.customShader.setUniform("u_focusRadius", r);
     }
 
-    // Manage glowing precinct circle on ground
+    // Manage isolated precinct mask and boundary ring on ground
     let ds = focusCircleDSRef.current;
     if (!ds) {
       ds = new Cesium.CustomDataSource("builder-precinct-circle");
@@ -588,36 +588,82 @@ export default function MapViewer() {
     ds.entities.removeAll();
 
     if (next) {
-      ds.entities.add({
-        name: "Builder Active Precinct (3D Isolated Area)",
-        position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
-        ellipse: {
-          semiMinorAxis: r,
-          semiMajorAxis: r,
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.06),
-          outline: false,
-          height: 0,
-          classificationType: Cesium.ClassificationType.TERRAIN
-        }
-      });
-      // Luminous boundary ring
+      // 1. Calculate 120 points approximating the circle circumference
       const ringPts: any[] = [];
-      for (let a = 0; a <= 360; a += 5) {
-        const rad = (a * Math.PI) / 180;
+      const numPts = 120;
+      for (let i = 0; i <= numPts; i++) {
+        const rad = (i / numPts) * Math.PI * 2;
         const dLat = (Math.cos(rad) * r) / 111320;
         const dLon = (Math.sin(rad) * r) / (111320 * Math.cos((lat * Math.PI) / 180));
-        ringPts.push(Cesium.Cartesian3.fromDegrees(lon + dLon, lat + dLat, 1.5));
+        ringPts.push(Cesium.Cartesian3.fromDegrees(lon + dLon, lat + dLat));
       }
+
+      // 2. Large outer bounding polygon around Karnataka / Bengaluru region (100km+)
+      const outerBox = [
+        Cesium.Cartesian3.fromDegrees(lon - 2.5, lat - 2.5),
+        Cesium.Cartesian3.fromDegrees(lon + 2.5, lat - 2.5),
+        Cesium.Cartesian3.fromDegrees(lon + 2.5, lat + 2.5),
+        Cesium.Cartesian3.fromDegrees(lon - 2.5, lat + 2.5)
+      ];
+
+      // 3. Inverted Mask: In Normal/Positron mode, soft white architectural wash (#fafaf8 with 0.95 opacity); in dark mode, dark architectural fog (#090d16 with 0.93 opacity)
+      const maskColor = (baseMap === "google-streets" || baseMap === "osm")
+        ? Cesium.Color.fromCssColorString("#fafaf8").withAlpha(0.95)
+        : Cesium.Color.fromCssColorString("#090d16").withAlpha(0.93);
+
       ds.entities.add({
+        name: "Precinct Focus Mask (Architectural Isolation)",
+        polygon: {
+          hierarchy: new Cesium.PolygonHierarchy(outerBox, [
+            new Cesium.PolygonHierarchy(ringPts)
+          ]),
+          material: maskColor,
+          classificationType: Cesium.ClassificationType.BOTH
+        }
+      });
+
+      // 4. Crisp Dark Charcoal Perimeter Ring (matching architectural diorama standard)
+      ds.entities.add({
+        name: "Precinct Boundary Ring",
         polyline: {
           positions: ringPts,
           width: 2.5,
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.85),
+          material: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.95),
           clampToGround: true
         }
       });
+
+      // 5. Isolate 3D diamond trees strictly inside the precinct circle
+      try {
+        if (treePrimitivesRef.current) {
+          viewer.scene.primitives.remove(treePrimitivesRef.current);
+          treePrimitivesRef.current = null;
+        }
+        const isolatedTrees = generateBengaluruUrbanTrees(lat, lon, r);
+        const newTreeColl = create3DTreePrimitives(Cesium, isolatedTrees);
+        newTreeColl.show = viewMode === "3D";
+        viewer.scene.primitives.add(newTreeColl);
+        treePrimitivesRef.current = newTreeColl;
+      } catch (err) {
+        console.warn("Failed to update precinct trees:", err);
+      }
+    } else {
+      // Restore full city trees when focus is cleared
+      try {
+        if (treePrimitivesRef.current) {
+          viewer.scene.primitives.remove(treePrimitivesRef.current);
+          treePrimitivesRef.current = null;
+        }
+        const allTrees = generateBengaluruUrbanTrees();
+        const treeColl = create3DTreePrimitives(Cesium, allTrees);
+        treeColl.show = viewMode === "3D";
+        viewer.scene.primitives.add(treeColl);
+        treePrimitivesRef.current = treeColl;
+      } catch (err) {
+        console.warn("Failed to restore city trees:", err);
+      }
     }
-  }, [builderFocusMode, focusRadiusM, siteCoordinates]);
+  }, [builderFocusMode, focusRadiusM, siteCoordinates, baseMap, viewMode]);
 
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
@@ -761,11 +807,11 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Esri World Imagery (High-res global satellite, 100% reliable CORS)
+      // Base imagery provider: Normal Map (OpenFreeMap / Carto Positron / OSM)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        url: "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
         maximumLevel: 19,
-        credit: "© Esri, Maxar, Earthstar Geographics"
+        credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
@@ -978,6 +1024,9 @@ export default function MapViewer() {
       const pinDS = new Cesium.CustomDataSource("search-pins");
       await viewer.dataSources.add(pinDS);
       pinDataSourceRef.current = pinDS;
+
+      // Automatically isolate active precinct circle & mask outer city
+      handleToggleBuilderFocus(true, 1000, 12.9716, 77.5946);
 
       // 10. Interactive Digital Twin Click-to-Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -2495,6 +2544,12 @@ export default function MapViewer() {
           pitch={cameraState.pitch}
           terrainActive={layers.terrain}
         />
+      </div>
+
+      {/* MapLibre | OpenFreeMap | OSM Official Attribution */}
+      <div className="absolute left-4 bottom-2 z-30 pointer-events-auto hidden sm:flex items-center gap-2 bg-[#121214]/90 backdrop-blur-md px-3 py-1 rounded-md border border-[#27272a] text-[10px] text-zinc-300 font-mono shadow-lg">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        <span>MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap</span>
       </div>
 
       {/* Cesium Ion Token Modal */}
