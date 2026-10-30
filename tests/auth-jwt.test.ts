@@ -1,9 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { signJwtToken, verifyJwtToken } from "../src/utils/auth-jwt";
+import { signJwtToken, verifyJwtToken, JwtUserPayload } from "../src/utils/auth-jwt";
 
 describe("JWT Security & Authentication Engine Audit", () => {
-  const sampleUser = {
+  const sampleUser: JwtUserPayload = {
     id: "user-test-1",
     name: "Arun Sharma",
     email: "arun.sharma@urbanarch.in",
@@ -27,7 +27,7 @@ describe("JWT Security & Authentication Engine Audit", () => {
     assert.strictEqual(decoded.name, sampleUser.name);
     assert.strictEqual(decoded.email, sampleUser.email);
     assert.strictEqual(decoded.role, sampleUser.role);
-    assert.ok(decoded.exp !== undefined, "Expiration timestamp must exist");
+    assert.ok("exp" in decoded && typeof decoded.exp === "number", "Expiration timestamp must exist");
   });
 
   it("3. Rejects tampered / forged JWT Token", async () => {
