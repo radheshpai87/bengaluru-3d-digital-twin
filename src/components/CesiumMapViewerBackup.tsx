@@ -866,7 +866,7 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
     }
   }, [baseMap, viewMode]);
 
-  // Archimaps Exploded Axonometric View: lifts trees (+45m), 3D buildings (+110m) and draws strata plumb lines
+  // Archimaps Exploded Axonometric View: 7 suspended circular disc plates matching Image 0 reference
   const handleToggleExplode = useCallback((forcedState?: boolean) => {
     const Cesium = cesiumRef.current;
     const viewer = viewerRef.current;
@@ -877,19 +877,21 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
     isExplodedRef.current = nextState;
     setIsExploded(nextState);
 
-    const center = Cesium.Cartesian3.fromDegrees(
-      siteCoordinatesRef.current.lon,
-      siteCoordinatesRef.current.lat,
-      siteCoordinatesRef.current.elevation || 920
-    );
+    const lat = siteCoordinatesRef.current.lat;
+    const lon = siteCoordinatesRef.current.lon;
+    const groundZ = siteCoordinatesRef.current.elevation || 920;
+    const r = focusRadiusMRef.current;
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+
+    const center = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
     const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
 
-    // 1. Shift 3D Buildings Layer vertically by +110 meters
+    // 1. Shift 3D Buildings Layer vertically by +144 meters to sit on Plate 4
     if (osmBuildings) {
       if (nextState) {
         const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
           upVector,
-          110.0,
+          144.0,
           new Cesium.Cartesian3()
         );
         osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
@@ -898,51 +900,132 @@ export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumM
       }
     }
 
-    // 2. Strata layer exploded state
-    if (treePrimitivesRef.current) {
-      viewer.scene.primitives.remove(treePrimitivesRef.current);
-      treePrimitivesRef.current = null;
-    }
-
-    // 3. Draw architectural plumb lines connecting strata layers
+    // 2. Strata layer exploded state & plumb lines
     if (explodePlumbLinesDSRef.current) {
       viewer.dataSources.remove(explodePlumbLinesDSRef.current);
       explodePlumbLinesDSRef.current = null;
     }
 
     if (nextState) {
-      const r = focusRadiusMRef.current;
-      const lat = siteCoordinatesRef.current.lat;
-      const lon = siteCoordinatesRef.current.lon;
-      const plumbDS = new Cesium.CustomDataSource("archimap-explode-plumb-lines");
-      const cardinalAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
-      const cosLat = Math.cos((lat * Math.PI) / 180);
+      const strataDS = new Cesium.CustomDataSource("archimap-explode-strata-plates");
+
+      // The 7 architectural strata tiers matching Image 0:
+      const STRATA_TIERS_CESIUM = [
+        { name: "Plate 0 · base", label: "base", elev: 2, color: "#334155", alpha: 0.35, scale: 1.0 },
+        { name: "Plate 1 · Green", label: "Green", elev: 38, color: "#10b981", alpha: 0.40, scale: 0.98 },
+        { name: "Plate 2 · Water", label: "Water", elev: 74, color: "#06b6d4", alpha: 0.42, scale: 0.96 },
+        { name: "Plate 3 · Transport", label: "Transport", elev: 110, color: "#f59e0b", alpha: 0.42, scale: 0.94 },
+        { name: "Plate 4 · Building", label: "Building", elev: 146, color: "#64748b", alpha: 0.48, scale: 0.92 },
+        { name: "Plate 5 · Site", label: "Site", elev: 186, color: "#eab308", alpha: 0.52, scale: 0.90 },
+        { name: "Plate 6 · Trees", label: "Trees", elev: 226, color: "#22c55e", alpha: 0.45, scale: 0.88 }
+      ];
+
+      // A. Add Suspended Circular Discs with Perimeter Rings & Callout Labels
+      STRATA_TIERS_CESIUM.forEach((tier) => {
+        const plateRadius = r * tier.scale;
+        const plateHeight = groundZ + tier.elev;
+        const plateCenter = Cesium.Cartesian3.fromDegrees(lon, lat, plateHeight);
+
+        // Circular disc plane
+        strataDS.entities.add({
+          name: tier.name,
+          position: plateCenter,
+          ellipse: {
+            semiMajorAxis: plateRadius,
+            semiMinorAxis: plateRadius,
+            height: plateHeight,
+            material: Cesium.Color.fromCssColorString(tier.color).withAlpha(tier.alpha),
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString(tier.color).withAlpha(0.95),
+            outlineWidth: 2
+          }
+        });
+
+        // Callout text label on the right (+X / East edge) matching Image 0 diagram
+        const labelLon = lon + plateRadius / (111320 * cosLat);
+        strataDS.entities.add({
+          name: `${tier.label} Callout`,
+          position: Cesium.Cartesian3.fromDegrees(labelLon, lat, plateHeight),
+          point: {
+            pixelSize: 6,
+            color: Cesium.Color.WHITE,
+            outlineColor: Cesium.Color.fromCssColorString(tier.color),
+            outlineWidth: 2,
+            disableDepthTestDistance: Number.POSITIVE_INFINITY
+          },
+          label: {
+            text: `── ${tier.label}`,
+            font: "bold 13px ui-monospace, sans-serif",
+            fillColor: Cesium.Color.WHITE,
+            showBackground: true,
+            backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.88),
+            backgroundPadding: new Cesium.Cartesian2(8, 4),
+            pixelOffset: new Cesium.Cartesian2(48, 0),
+            disableDepthTestDistance: Number.POSITIVE_INFINITY
+          }
+        });
+      });
+
+      // B. 8 Vertical Plumb Guide Lines connecting all discs coaxially from Ground to +235m
+      const cardinalAngles = [
+        0,
+        Math.PI / 4,
+        Math.PI / 2,
+        (3 * Math.PI) / 4,
+        Math.PI,
+        (5 * Math.PI) / 4,
+        (3 * Math.PI) / 2,
+        (7 * Math.PI) / 4
+      ];
 
       cardinalAngles.forEach((ang, idx) => {
-        const pX = Math.cos(ang) * (r * 0.92);
-        const pY = Math.sin(ang) * (r * 0.92);
+        const pX = Math.cos(ang) * (r * 0.96);
+        const pY = Math.sin(ang) * (r * 0.96);
         const pLon = lon + pX / (111320 * cosLat);
         const pLat = lat + pY / 111320;
-        const groundZ = siteCoordinatesRef.current.elevation || 920;
 
-        plumbDS.entities.add({
+        strataDS.entities.add({
           name: `Strata Guide Post ${idx + 1}`,
           polyline: {
             positions: [
               Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ),
-              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + 160)
+              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + 235)
             ],
-            width: 1.5,
+            width: 2.0,
             material: new Cesium.PolylineDashMaterialProperty({
-              color: Cesium.Color.WHITE.withAlpha(0.65),
-              dashLength: 16.0
+              color: Cesium.Color.fromCssColorString("#e2e8f0").withAlpha(0.85),
+              dashLength: 12.0
             })
           }
         });
       });
 
-      viewer.dataSources.add(plumbDS);
-      explodePlumbLinesDSRef.current = plumbDS;
+      viewer.dataSources.add(strataDS);
+      explodePlumbLinesDSRef.current = strataDS;
+
+      // C. Pitch camera into architectural axonometric view
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ + 115);
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, r * 1.5);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(42.0),
+          Cesium.Math.toRadians(-28.0),
+          r * 2.7
+        ),
+        duration: 1.6
+      });
+    } else {
+      // Restore camera to default perspective looking down at site
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, r * 0.4);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(0.0),
+          Cesium.Math.toRadians(-45.0),
+          r * 1.8
+        ),
+        duration: 1.2
+      });
     }
   }, [viewMode]);
 
