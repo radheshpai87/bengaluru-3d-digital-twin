@@ -24,6 +24,7 @@ import {
   Droplets,
   Plane,
   Landmark,
+  Database,
   Palette,
   Sparkles,
   RotateCcw,
@@ -49,6 +50,7 @@ import {
 } from "@/utils/land-due-diligence";
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { LayerState } from "@/types/map";
+import CartoMCPModal from "@/components/CartoMCPModal";
 
 // Quick preset locations in Bengaluru
 const BENGALURU_PRESETS = [
@@ -304,6 +306,7 @@ export default function ArchiMapStudioOverlay({
 
   // Colorgram Palette State
   const [showColorgram, setShowColorgram] = useState(false);
+  const [showCartoMCP, setShowCartoMCP] = useState(false);
   const [activePreset, setActivePreset] = useState("Auto");
   const [currentColors, setCurrentColors] = useState<ColorgramColor[]>(COLORGRAM_PRESETS.Auto);
   const [copiedHex, setCopiedHex] = useState<string | null>(null);
@@ -591,6 +594,20 @@ export default function ArchiMapStudioOverlay({
           >
             <Palette className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden sm:inline">Colorgram</span>
+          </button>
+
+          {/* CARTO MCP Spatial Intelligence Trigger */}
+          <button
+            onClick={() => setShowCartoMCP(true)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer shadow-sm ${
+              showCartoMCP
+                ? "bg-sky-500 text-zinc-950 font-bold shadow-sky-500/20 shadow-md"
+                : "bg-[#1e1e22] hover:bg-[#28282e] text-zinc-200 border border-zinc-700/60"
+            }`}
+            title="CARTO MCP - Connect to Spatial Analytics & Workflows Server"
+          >
+            <Database className="w-3.5 h-3.5 text-sky-400" />
+            <span className="hidden sm:inline">CARTO MCP</span>
           </button>
 
           <div className="h-4 w-px bg-zinc-800" />
@@ -2303,6 +2320,15 @@ export default function ArchiMapStudioOverlay({
           {rightOpen ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
         </button>
       </div>
+
+      {/* CARTO MCP Spatial Intelligence Modal */}
+      <CartoMCPModal
+        isOpen={showCartoMCP}
+        onClose={() => setShowCartoMCP(false)}
+        currentLat={currentLat}
+        currentLon={currentLon}
+        siteAddress={siteAddress}
+      />
     </div>
   );
 }
