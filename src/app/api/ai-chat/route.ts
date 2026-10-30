@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BENGALURU_METRO_LINES, MetroStation3D } from "@/data/bengaluru-metro-3d";
 
 export interface MapAction {
   type: "fly_to" | "toggle_view_mode" | "switch_basemap" | "set_floors" | "analyze_plot" | "toggle_layer";
@@ -367,6 +368,36 @@ function findNearestLandmarks(currentLat: number, currentLon: number, count = 4)
   return list.slice(0, count);
 }
 
+interface NearestMetroResult extends MetroStation3D {
+  distanceM: number;
+  walkingMinutes: number;
+}
+
+// Find Nearest Namma Metro Stations from Current Camera Position
+function findNearestMetroStations(currentLat: number, currentLon: number, count = 3): NearestMetroResult[] {
+  const allStations: NearestMetroResult[] = [];
+  for (const line of BENGALURU_METRO_LINES) {
+    for (const station of line.stations) {
+      const distKm = calculateDistanceKm(currentLat, currentLon, station.lat, station.lon);
+      const distanceM = Math.round(distKm * 1000);
+      const walkingMinutes = Math.round(distanceM / 80);
+      allStations.push({
+        ...station,
+        distanceM,
+        walkingMinutes
+      });
+    }
+  }
+  const uniqueMap = new Map<string, NearestMetroResult>();
+  for (const st of allStations) {
+    if (!uniqueMap.has(st.name) || uniqueMap.get(st.name)!.distanceM > st.distanceM) {
+      uniqueMap.set(st.name, st);
+    }
+  }
+  const sorted = Array.from(uniqueMap.values()).sort((a, b) => a.distanceM - b.distanceM);
+  return sorted.slice(0, count);
+}
+
 // Intent Classification Engine
 function classifyIntent(query: string, parcel?: ParcelContext): IntentType {
   const q = query.trim().toLowerCase();
@@ -584,13 +615,25 @@ function extractMapActions(query: string, viewport?: ViewportContext): MapAction
     });
   }
 
-  // 7. Layer highlights
-  if (q.includes("metro")) {
+  // 7. Layer highlights & Transit
+  if (q.includes("metro") || q.includes("station") || q.includes("transit")) {
     actions.push({
       type: "toggle_layer",
       label: "Highlight Namma Metro Corridors",
       layer: "metro"
     });
+    const nearestStations = findNearestMetroStations(currentLat, currentLon, 2);
+    for (const st of nearestStations) {
+      actions.push({
+        type: "fly_to",
+        label: `Fly to ${st.name} Metro (${st.distanceM < 1000 ? `${st.distanceM}m` : `${(st.distanceM / 1000).toFixed(1)}km`})`,
+        lat: st.lat,
+        lon: st.lon,
+        height: 800,
+        pitch: 55,
+        heading: 0
+      });
+    }
   } else if (q.includes("lake") || q.includes("drain") || q.includes("rajakaluve")) {
     actions.push({
       type: "toggle_layer",
@@ -774,7 +817,29 @@ The 3D camera is now positioned over this precinct. You can inspect local buildi
     return `Executing map adjustment directives for coordinates ${currentLat.toFixed(4)}°N, ${currentLon.toFixed(4)}°E.`;
   }
 
-  if (intent === "knowledge_question") {
+  if (intent === "knowledge_question" || q.includes("metro") || q.includes("station")) {
+    if (q.includes("metro") || q.includes("station") || q.includes("transit")) {
+      const nearbyStations = findNearestMetroStations(currentLat, currentLon, 3);
+      const stationRows = nearbyStations
+        .map(
+          (s) =>
+            `| **${s.name}** | **${s.line} Line** | ${s.distanceM < 1000 ? `${s.distanceM} m` : `${(s.distanceM / 1000).toFixed(2)} km`} | ~${s.walkingMinutes} mins | ${s.isInterchange ? "Interchange" : "Standard"} |`
+        )
+        .join("\n");
+
+      return `### 🚇 Namma Metro Transit Connectivity
+
+**Active Precinct Coordinates:** ${currentLat.toFixed(4)}°N, ${currentLon.toFixed(4)}°E
+
+Here are the closest Namma Metro stations to your current map view:
+
+| Metro Station | Line | Distance | Est. Walk | Station Type |
+| :--- | :--- | :--- | :--- | :--- |
+${stationRows}
+
+> **Transit-Oriented Development (TOD) Benefit:** Under Karnataka Urban Development norms, properties located within **500 meters of a metro station** qualify for **Premium FAR incentives** (up to +0.50 FAR) to promote sustainable urban transit access.`;
+    }
+
     if (q.includes("far") || q.includes("floor area ratio")) {
       return `### Floor Area Ratio (FAR) — BBMP Building Bye-Laws
 
