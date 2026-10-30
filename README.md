@@ -1,5 +1,8 @@
 # 🌆 Bengaluru 3D Digital Twin
 
+For the conversational AI, validated map tools, configuration, and current
+limitations, see [Naksha AI architecture and verification](docs/naksha-ai.md).
+
 [![Next.js 14](https://img.shields.io/badge/Next.js-14-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![CesiumJS](https://img.shields.io/badge/CesiumJS-1.121-blue?style=flat&logo=cesium)](https://cesium.com/platform/cesiumjs/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=flat&logo=typescript)](https://www.typescriptlang.org/)
