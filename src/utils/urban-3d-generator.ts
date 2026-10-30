@@ -245,13 +245,13 @@ export function create3DTreePrimitives(
   try {
     const instances: any[] = [];
 
-    // Faceted polygon tree palettes matching architectural parks:
-    // Natural fresh green, emerald, forest canopy, vibrant spring leaf
+    // Natural architectural sage foliage matching Archimaps diorama standard:
+    // Soft sage, muted olive, architectural green, light spring sage
     const CANOPY_PALETTES = [
-      { top: "#4CAF50", bottom: "#2E7D32", trunk: "#7CB342" },
-      { top: "#66BB6A", bottom: "#388E3C", trunk: "#8BC34A" },
-      { top: "#43A047", bottom: "#1B5E20", trunk: "#689F38" },
-      { top: "#81C784", bottom: "#2E7D32", trunk: "#9CCC65" }
+      { top: "#7da379", bottom: "#5a8256", trunk: "#4a3c31" }, // Pale Sage
+      { top: "#88ab84", bottom: "#648a60", trunk: "#4a3c31" }, // Soft Olive
+      { top: "#6e936b", bottom: "#4e734c", trunk: "#3d3229" }, // Deep Leaf
+      { top: "#94b890", bottom: "#70946c", trunk: "#4a3c31" }  // Spring Foliage
     ];
 
     // Optimize count to ~850 trees across Bengaluru parks for instant 60 FPS performance
@@ -465,20 +465,20 @@ export function generateBengaluruUrbanTrees(
     }
 
     // 2. Generate lush precinct green groves & street verge trees within this circle
-    // Number of trees scales with area: ~120 to 350 trees
-    const targetTreeCount = Math.min(380, Math.max(90, Math.round((r / 1000) * 180)));
-    const needed = Math.max(60, targetTreeCount - trees.length);
+    // Number of trees scales with area: ~160 to 450 trees
+    const targetTreeCount = Math.min(450, Math.max(140, Math.round((r / 1000) * 280)));
+    const needed = Math.max(80, targetTreeCount - trees.length);
 
-    // Generate cluster centers (parks, boulevards inside the circle)
-    const clusterCount = Math.max(3, Math.round(needed / 28));
+    // Generate cluster centers (parks, boulevards, courtyard greens inside the circle)
+    const clusterCount = Math.max(4, Math.round(needed / 24));
     const clusters: Array<{ dX: number; dY: number; spread: number }> = [];
     for (let c = 0; c < clusterCount; c++) {
       const angle = (c / clusterCount) * Math.PI * 2 + (c * 0.7);
-      const dist = (0.2 + (c % 3) * 0.28) * r * 0.82;
+      const dist = (0.15 + (c % 4) * 0.22) * r * 0.85;
       clusters.push({
         dX: Math.cos(angle) * dist,
         dY: Math.sin(angle) * dist,
-        spread: 35 + (c % 3) * 25
+        spread: 40 + (c % 3) * 30
       });
     }
 
@@ -496,8 +496,8 @@ export function generateBengaluruUrbanTrees(
         trees.push({
           lon: centerLon + dLon,
           lat: centerLat + dLat,
-          height: 6.2 + (i % 4) * 0.8,
-          canopyRadius: 2.5 + (i % 3) * 0.4
+          height: 6.5 + (i % 5) * 0.7,
+          canopyRadius: 2.6 + (i % 4) * 0.4
         });
       }
     }

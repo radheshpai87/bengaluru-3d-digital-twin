@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>BLR TWIN // MONSOON OPS - Tactical Inundation &amp; Climate Command</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS CDN with plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container": "#171f33",
+            "inverse-surface": "#dae2fd",
+            "on-surface": "#dae2fd",
+            "on-secondary": "#002e6a",
+            "tertiary-container": "#9a9dff",
+            "secondary-container": "#0566d9",
+            "tertiary": "#c0c1ff",
+            "secondary-fixed": "#d8e2ff",
+            "on-tertiary-fixed": "#07006c",
+            "on-tertiary-container": "#211cb4",
+            "surface-container-lowest": "#060e20",
+            "surface-dim": "#0b1326",
+            "on-tertiary-fixed-variant": "#2f2ebe",
+            "on-secondary-fixed": "#001a42",
+            "on-error-container": "#ffdad6",
+            "surface-container-high": "#222a3d",
+            "surface": "#0b1326",
+            "on-background": "#dae2fd",
+            "surface-container-low": "#131b2e",
+            "outline": "#869397",
+            "tertiary-fixed": "#e1e0ff",
+            "on-primary-fixed-variant": "#004e5c",
+            "primary": "#4cd7f6",
+            "surface-container-highest": "#2d3449",
+            "secondary-fixed-dim": "#adc6ff",
+            "inverse-primary": "#00687a",
+            "on-surface-variant": "#bcc9cd",
+            "outline-variant": "#3d494c",
+            "surface-variant": "#2d3449",
+            "primary-container": "#06b6d4",
+            "on-tertiary": "#1000a9",
+            "on-primary-container": "#00424f",
+            "error-container": "#93000a",
+            "surface-bright": "#31394d",
+            "on-error": "#690005",
+            "on-primary-fixed": "#001f26",
+            "tertiary-fixed-dim": "#c0c1ff",
+            "on-primary": "#003640",
+            "surface-tint": "#4cd7f6",
+            "on-secondary-fixed-variant": "#004395",
+            "primary-fixed-dim": "#4cd7f6",
+            "inverse-on-surface": "#283044",
+            "on-secondary-container": "#e6ecff",
+            "primary-fixed": "#acedff",
+            "secondary": "#adc6ff",
+            "error": "#ffb4ab",
+            "background": "#0b1326"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "margin-desktop": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.25rem",
+            "gutter-desktop": "1rem",
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "space-md": "0.75rem",
+            "margin": "1rem",
+            "gutter": "0.75rem"
+          },
+          "fontFamily": {
+            "headline-xl": ["Inter"],
+            "body-sm": ["Inter"],
+            "headline-xl-mobile": ["Inter"],
+            "body-lg": ["Inter"],
+            "label-md": ["JetBrains Mono"],
+            "headline-lg-mobile": ["Inter"],
+            "label-sm": ["JetBrains Mono"],
+            "headline-md": ["Inter"],
+            "headline-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "label-lg": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "headline-xl": ["32px", { "lineHeight": "40px", "fontWeight": "700" }],
+            "body-sm": ["11px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-xl-mobile": ["24px", { "lineHeight": "32px", "fontWeight": "700" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-md": ["11px", { "lineHeight": "14px", "fontWeight": "500" }],
+            "headline-lg-mobile": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "label-sm": ["10px", { "lineHeight": "12px", "fontWeight": "400" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-lg": ["13px", { "lineHeight": "16px", "fontWeight": "600" }]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    /* Aerospace Brutalism & Glassmorphic HUD styles */
+    body {
+      background-color: #0b1326;
+      color: #dae2fd;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .hud-panel {
+      background-color: rgba(19, 27, 46, 0.82);
+      backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .hud-panel-alert {
+      background-color: rgba(23, 31, 51, 0.90);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(245, 158, 11, 0.2);
+    }
+
+    .hud-panel-danger {
+      background-color: rgba(23, 31, 51, 0.92);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      box-shadow: 0 8px 32px rgba(239, 68, 68, 0.15), inset 0 1px 0 rgba(239, 68, 68, 0.2);
+    }
+
+    /* Precision Grid pattern */
+    .bg-grid-cyber {
+      background-size: 36px 36px;
+      background-image: 
+        linear-gradient(to right, rgba(61, 73, 76, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(61, 73, 76, 0.22) 1px, transparent 1px);
+    }
+
+    .bg-topo-contours {
+      background-image: radial-gradient(circle at 45% 40%, rgba(6, 182, 212, 0.18) 0%, rgba(5, 102, 217, 0.08) 35%, transparent 70%);
+    }
+
+    /* Custom tactical scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(6, 14, 32, 0.7);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3d494c;
+      border-radius: 2px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #4cd7f6;
+    }
+
+    /* Pulse animation */
+    @keyframes tacticalPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(1.15); }
+    }
+    .pulse-dot {
+      animation: tacticalPulse 1.8s infinite ease-in-out;
+    }
+
+    @keyframes scanline {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(1000%); }
+    }
+    .hud-scanline {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(76, 215, 246, 0.4), transparent);
+      animation: scanline 8s linear infinite;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen font-body-md text-on-surface overflow-hidden flex flex-col bg-surface">
+<!-- ========================================================================= -->
+<!-- SHARED COMPONENT 1: TopNavBar (web_hud_header)                            -->
+<!-- ========================================================================= -->
+<header class="fixed top-0 left-0 right-0 h-12 z-50 bg-surface-container-low/80 backdrop-blur-md border-b border-outline-variant/30 shadow-md">
+<div class="flex justify-between items-center w-full px-margin-desktop h-12">
+<!-- Brand & Geospatial Identity -->
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-xs">
+<!-- BBMP / KSNDMC Crest Insignia -->
+<div class="w-6 h-6 rounded-none bg-primary-container/20 border border-primary flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[16px]">flood</span>
+</div>
+<span class="text-headline-md font-headline-md tracking-wider uppercase text-primary">BLR TWIN // MONSOON OPS</span>
+</div>
+<span class="h-4 w-px bg-outline-variant/50 mx-1"></span>
+<!-- Search Bar (on_left in TopNavBar JSON) -->
+<div class="relative flex items-center">
+<span class="material-symbols-outlined absolute left-2 text-[14px] text-on-surface-variant">search</span>
+<input class="h-7 w-72 pl-7 pr-2 text-label-sm font-label-sm bg-surface-container-lowest/80 border border-outline-variant/40 rounded text-on-surface focus:outline-none focus:border-primary" placeholder="Search Catchment / Sluice Gate / Ward..." type="text" value="Varthur-Bellandur Basin [K-100 Corridor]"/>
+</div>
+</div>
+<!-- JSON TopNavBar Navigation Links -->
+<nav class="hidden lg:flex items-center gap-space-lg">
+<button class="text-primary font-label-md border-b-2 border-primary pb-1 flex items-center gap-1 active:scale-[0.99] transition-transform duration-150">
+<span class="material-symbols-outlined text-[15px]">terrain</span>
+          Catchment DEM
+        </button>
+<button class="text-on-surface-variant font-label-md hover:text-on-surface flex items-center gap-1 hover:bg-surface-container-high/60 px-1.5 py-0.5 rounded transition-colors active:scale-[0.99] duration-150">
+<span class="material-symbols-outlined text-[15px]">sensors</span>
+          KSNDMC Telemetry
+        </button>
+<button class="text-on-surface-variant font-label-md hover:text-on-surface flex items-center gap-1 hover:bg-surface-container-high/60 px-1.5 py-0.5 rounded transition-colors active:scale-[0.99] duration-150">
+<span class="material-symbols-outlined text-[15px]">waves</span>
+          Inundation Sim
+        </button>
+<button class="text-on-surface-variant font-label-md hover:text-on-surface flex items-center gap-1 hover:bg-surface-container-high/60 px-1.5 py-0.5 rounded transition-colors active:scale-[0.99] duration-150">
+<span class="material-symbols-outlined text-[15px]">grid_view</span>
+          Vulnerability Matrix
+        </button>
+</nav>
+<!-- Trailing Action Cluster & Telemetry Pill Indicators -->
+<div class="flex items-center gap-space-md">
+<!-- Live Status telemetry tags -->
+<div class="hidden xl:flex items-center gap-2">
+<div class="flex items-center gap-1.5 px-2 py-0.5 bg-surface-container-lowest border border-outline-variant/40 rounded text-label-sm font-label-sm">
+<span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+<span class="text-on-surface-variant">KSNDMC:</span>
+<span class="text-primary font-semibold">124/128 STATIONS</span>
+</div>
+<div class="flex items-center gap-1.5 px-2 py-0.5 bg-error-container/20 border border-error/50 rounded text-label-sm font-label-sm">
+<span class="w-2 h-2 rounded-full bg-error pulse-dot"></span>
+<span class="text-error font-semibold">88 mm/h CLOUDBURST</span>
+</div>
+</div>
+<!-- Trailing Secondary Action -->
+<button class="hidden sm:inline-flex items-center gap-1 h-7 px-2.5 text-label-sm font-label-sm text-on-surface bg-surface-container/60 hover:bg-surface-container-high border border-outline-variant/40 rounded active:scale-[0.99] transition-all">
+<span class="material-symbols-outlined text-[14px]">file_download</span>
+          Export GIS Slice
+        </button>
+<!-- Trailing Primary Action -->
+<button class="inline-flex items-center gap-1.5 h-7 px-3 text-label-sm font-label-sm font-semibold bg-primary-container text-on-primary-container hover:bg-primary rounded active:scale-[0.99] transition-all shadow-[0_0_12px_rgba(6,182,212,0.35)]">
+<span class="material-symbols-outlined text-[15px]">campaign</span>
+          Deploy Field Alert
+        </button>
+<!-- Trailing Icon Actions: warning, layers, refresh -->
+<div class="flex items-center gap-1 pl-1 border-l border-outline-variant/40">
+<button class="w-7 h-7 flex items-center justify-center text-amber-400 hover:bg-surface-container-high/60 rounded transition-colors" title="Disaster Warning Feed">
+<span class="material-symbols-outlined text-[17px]">warning</span>
+</button>
+<button class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-high/60 rounded transition-colors" title="GIS Layer Stack">
+<span class="material-symbols-outlined text-[17px]">layers</span>
+</button>
+<button class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container-high/60 rounded transition-colors" title="Telemetry Refresh (2s)">
+<span class="material-symbols-outlined text-[17px]">refresh</span>
+</button>
+</div>
+<!-- Duty Officer Badge Avatar -->
+<div class="flex items-center gap-1.5 pl-1" title="Officer Commander Duty Badge KSNDMC">
+<div class="w-7 h-7 rounded border border-primary/60 bg-surface-container-highest flex items-center justify-center text-primary text-[10px] font-label-md font-bold">
+            KS-4
+          </div>
+</div>
+</div>
+</div>
+</header>
+<!-- ========================================================================= -->
+<!-- MAIN COCKPIT VIEWPORT (Viewport + Left Rail + Right Rail + Bottom HUD)    -->
+<!-- ========================================================================= -->
+<main class="relative w-full h-[calc(100vh-3rem)] mt-12 overflow-hidden flex">
+<!-- ======================================================================= -->
+<!-- SHARED COMPONENT 2: SideNavBar (instrumentation_rail) - Fixed Left Rail -->
+<!-- ======================================================================= -->
+<aside class="fixed left-0 top-12 bottom-0 w-80 z-40 bg-surface-container-lowest/85 backdrop-blur-lg border-r border-outline-variant/30 shadow-xl flex flex-col justify-between p-space-md overflow-hidden">
+<!-- Rail Header -->
+<div class="flex flex-col gap-space-xs border-b border-outline-variant/30 pb-space-sm">
+<div class="flex items-center justify-between">
+<span class="text-label-lg font-label-lg tracking-widest text-primary uppercase">BLR DIGITAL TWIN</span>
+<span class="text-label-sm font-label-sm px-1.5 py-0.5 rounded bg-error/20 text-error border border-error/40 flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-ping"></span>
+            LIVE 88mm/h
+          </span>
+</div>
+<h2 class="text-headline-sm font-headline-sm font-semibold text-on-surface">SECTOR 04: BELLANDUR-VARTHUR</h2>
+<p class="text-body-sm font-body-sm text-amber-400 font-label-sm tracking-wide">STATUS: ELEVATED RISK TIER-2</p>
+</div>
+<!-- Rail Navigation Tabs (Exact 5 Tabs from Shared Components JSON) -->
+<div class="flex flex-col gap-1 my-2">
+<div class="text-[10px] uppercase font-label-sm tracking-widest text-outline px-space-md py-1">Mission Modules</div>
+<!-- Active Nav: Catchment Topology (Maps to active Catchment DEM) -->
+<button class="flex items-center gap-space-sm bg-surface-container/70 text-primary border-l-2 border-primary px-space-md py-space-sm rounded-none text-label-sm font-label-sm active:translate-x-0.5 transition-transform duration-150">
+<span class="material-symbols-outlined text-[18px]">terrain</span>
+<span>Catchment Topology</span>
+</button>
+<!-- Inactive Nav: Weir Oscilloscope -->
+<button class="flex items-center gap-space-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 px-space-md py-space-sm text-label-sm font-label-sm transition-colors active:translate-x-0.5 duration-150">
+<span class="material-symbols-outlined text-[18px]">water_loss</span>
+<span>Weir Oscilloscope</span>
+</button>
+<!-- Inactive Nav: Telemetry Sensors -->
+<button class="flex items-center gap-space-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 px-space-md py-space-sm text-label-sm font-label-sm transition-colors active:translate-x-0.5 duration-150">
+<span class="material-symbols-outlined text-[18px]">sensors</span>
+<span>Telemetry Sensors</span>
+</button>
+<!-- Inactive Nav: Critical Assets -->
+<button class="flex items-center gap-space-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 px-space-md py-space-sm text-label-sm font-label-sm transition-colors active:translate-x-0.5 duration-150">
+<span class="material-symbols-outlined text-[18px]">domain</span>
+<span>Critical Assets</span>
+</button>
+<!-- Inactive Nav: Disaster Log -->
+<button class="flex items-center gap-space-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 px-space-md py-space-sm text-label-sm font-label-sm transition-colors active:translate-x-0.5 duration-150">
+<span class="material-symbols-outlined text-[18px]">emergency</span>
+<span>Disaster Log</span>
+</button>
+</div>
+<!-- Left Panel Embedded Operational Controls (Content Sections 1, 2, 3) -->
+<div class="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 py-1 border-t border-b border-outline-variant/30">
+<!-- Section 1: Cloudburst Prediction Engine -->
+<div class="p-2.5 rounded bg-surface-container-low/70 border border-outline-variant/30 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm font-semibold text-primary uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">storm</span> Cloudburst Engine
+            </span>
+<span class="px-1.5 py-0.2 rounded text-[9px] font-label-sm bg-error/20 text-error font-bold">LOCKED 88mm/h</span>
+</div>
+<!-- Slider 1: Intensity -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between text-label-sm font-label-sm text-on-surface-variant">
+<span>Rainfall Intensity</span>
+<span class="text-primary font-bold" id="rainVal">88 mm/h</span>
+</div>
+<input class="w-full h-1 bg-surface-container-highest accent-primary rounded-none cursor-pointer" max="150" min="10" oninput="document.getElementById('rainVal').innerText = this.value + ' mm/h'" type="range" value="88"/>
+<div class="flex justify-between text-[9px] font-label-sm text-outline">
+<span>10mm (Light)</span>
+<span>88mm (Cloudburst)</span>
+<span>150mm (Calamity)</span>
+</div>
+</div>
+<!-- Slider 2: Runoff Lag -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between text-label-sm font-label-sm text-on-surface-variant">
+<span>Hydraulic Lag Time</span>
+<span class="text-secondary font-bold">1h 15m</span>
+</div>
+<input class="w-full h-1 bg-surface-container-highest accent-secondary rounded-none cursor-pointer" max="240" min="30" type="range" value="75"/>
+</div>
+<!-- CTA from JSON: Simulate Runoff (+50mm/h) -->
+<button class="w-full mt-1 py-1.5 bg-primary-container text-on-primary-container hover:bg-primary font-label-sm font-bold text-center uppercase tracking-wide rounded transition shadow-[0_0_8px_rgba(6,182,212,0.3)]">
+            Simulate Runoff (+50mm/h)
+          </button>
+</div>
+<!-- Section 2: Lake Weir Inflow / Outflow Gate Matrix -->
+<div class="p-2.5 rounded bg-surface-container-low/70 border border-outline-variant/30 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm font-semibold text-primary uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">qr_code_2</span> Lake Weir Matrix (4,380+)
+            </span>
+<span class="text-[9px] font-label-sm text-outline">TELEMETRIC</span>
+</div>
+<div class="space-y-1.5 text-label-sm font-label-sm">
+<!-- Bellandur Gate -->
+<div class="flex items-center justify-between p-1.5 bg-surface-container-lowest/80 rounded border border-outline-variant/20">
+<div class="flex flex-col">
+<span class="font-medium text-on-surface">Bellandur Sluice #04</span>
+<span class="text-[9px] text-amber-400">Head: +0.65m Spillover</span>
+</div>
+<span class="px-1.5 py-0.5 rounded text-[10px] bg-primary/20 text-primary border border-primary/40 font-semibold">
+                OPEN 85%
+              </span>
+</div>
+<!-- Varthur Weir -->
+<div class="flex items-center justify-between p-1.5 bg-surface-container-lowest/80 rounded border border-outline-variant/20">
+<div class="flex flex-col">
+<span class="font-medium text-on-surface">Varthur Main Weir</span>
+<span class="text-[9px] text-error">Maximum Discharge Velocity</span>
+</div>
+<span class="px-1.5 py-0.5 rounded text-[10px] bg-error/20 text-error border border-error/40 font-semibold">
+                OPEN 100%
+              </span>
+</div>
+<!-- Agara Lake Buffer -->
+<div class="flex items-center justify-between p-1.5 bg-surface-container-lowest/80 rounded border border-outline-variant/20">
+<div class="flex flex-col">
+<span class="font-medium text-on-surface">Agara Buffer Siphon</span>
+<span class="text-[9px] text-emerald-400">12,000 L/min Suction</span>
+</div>
+<span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold">
+                ACTIVE
+              </span>
+</div>
+</div>
+</div>
+<!-- Section 3: Rajakaluve Silt & Obstruction Telemetry -->
+<div class="p-2.5 rounded bg-surface-container-low/70 border border-outline-variant/30 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm font-semibold text-primary uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">line_curve</span> 842km Rajakaluve Health
+            </span>
+<span class="text-error text-[10px] font-bold">3 CRITICAL</span>
+</div>
+<!-- K-100 -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between text-label-sm font-label-sm">
+<span class="text-on-surface">K-100 Koramangala Canal</span>
+<span class="text-amber-400 font-bold">38% Silt Choke</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-highest rounded-none overflow-hidden">
+<div class="h-full bg-amber-400" style="width: 38%"></div>
+</div>
+</div>
+<!-- Bellandur Feeder -->
+<div class="flex flex-col gap-1">
+<div class="flex justify-between text-label-sm font-label-sm">
+<span class="text-on-surface">Bellandur Feeder Primary</span>
+<span class="text-error font-bold">62% Debris Damming</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-highest rounded-none overflow-hidden">
+<div class="h-full bg-error" style="width: 62%"></div>
+</div>
+</div>
+<button class="w-full mt-1 py-1 text-label-sm font-label-sm text-on-surface hover:text-primary bg-surface-container border border-outline-variant/40 hover:border-primary rounded transition flex items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[14px]">cleaning_services</span>
+            Simulate Desilting Clearance
+          </button>
+</div>
+</div>
+<!-- Rail Footer (Audit Rules & Terminal Config from JSON) -->
+<div class="pt-2 flex flex-col gap-1 border-t border-outline-variant/30">
+<div class="flex items-center justify-between text-label-sm font-label-sm">
+<button class="flex items-center gap-1.5 text-on-surface-variant hover:text-on-surface py-1">
+<span class="material-symbols-outlined text-[15px]">gavel</span>
+<span>Audit Rules</span>
+</button>
+<button class="flex items-center gap-1.5 text-on-surface-variant hover:text-on-surface py-1">
+<span class="material-symbols-outlined text-[15px]">tune</span>
+<span>Terminal Config</span>
+</button>
+</div>
+<div class="text-[9px] font-label-sm text-outline text-center tracking-wider">
+          BBMP CADASTRAL REVISION 2025.4 // GO-KA-DISASTER-OPS
+        </div>
+</div>
+</aside>
+<!-- ======================================================================= -->
+<!-- CENTER GIS VIEWPORT: 3D Topographical DEM & Inundation Simulation       -->
+<!-- ======================================================================= -->
+<div class="flex-1 ml-80 mr-96 relative h-full bg-surface-dim overflow-hidden bg-grid-cyber bg-topo-contours">
+<!-- Scanline overlay effect -->
+<div class="hud-scanline"></div>
+<!-- Floating Coordinates & Sensor Status HUD Ribbon (Center Top) -->
+<div class="absolute top-3 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+<div class="hud-panel px-3 py-1.5 rounded pointer-events-auto flex items-center gap-3">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[15px] text-primary">my_location</span>
+<span class="font-label-sm text-label-sm text-on-surface">12.9352° N, 77.6834° E</span>
+</div>
+<span class="text-outline-variant">|</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Varthur-Bellandur Catchment Basin [Elevation: 892m AMSL]</span>
+<span class="text-outline-variant">|</span>
+<span class="font-label-sm text-label-sm text-amber-400 font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">warning</span>
+            SURCHARGE: +1.8m INUNDATION PLANE
+          </span>
+</div>
+<!-- 3D Perspective Controls -->
+<div class="hud-panel p-1 rounded pointer-events-auto flex items-center gap-1">
+<button class="px-2 py-1 text-label-sm font-label-sm bg-primary/20 text-primary border border-primary/50 font-bold rounded">3D PERSPECTIVE (45° ISO)</button>
+<button class="px-2 py-1 text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface rounded">TOP DEM (ORTHO)</button>
+<button class="px-2 py-1 text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">grid_4x4</span> MESH
+          </button>
+<button class="px-2 py-1 text-label-sm font-label-sm text-on-surface-variant hover:text-on-surface rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">thermostat</span> DEPTH HEATMAP
+          </button>
+</div>
+</div>
+<!-- ===================================================================== -->
+<!-- 3D CATCHMENT DEM & FLOOD INUNDATION SURFACE (Synthesized Visual Canvas)-->
+<!-- ===================================================================== -->
+<div class="w-full h-full relative flex items-center justify-center pointer-events-auto">
+<!-- Synthetic 3D Isometric Projection Stage -->
+<div class="relative w-[860px] h-[580px] transform -rotate-x-12 rotate-z-2 scale-95 transition-transform duration-700">
+<!-- Isometric Grid Plane & Elevation Contours (AMSL 880m - 915m) -->
+<svg class="absolute inset-0 w-full h-full" fill="none" viewbox="0 0 860 580" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<lineargradient id="floodGrad" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#06b6d4" stop-opacity="0.75"></stop>
+<stop offset="50%" stop-color="#0566d9" stop-opacity="0.85"></stop>
+<stop offset="100%" stop-color="#211cb4" stop-opacity="0.9"></stop>
+</lineargradient>
+<lineargradient id="drainGrad" x1="0%" x2="100%" y1="0%" y2="0%">
+<stop offset="0%" stop-color="#ef4444" stop-opacity="0.9"></stop>
+<stop offset="50%" stop-color="#f59e0b" stop-opacity="0.8"></stop>
+<stop offset="100%" stop-color="#06b6d4" stop-opacity="0.9"></stop>
+</lineargradient>
+<pattern height="24" id="gridSub" patternunits="userSpaceOnUse" width="24">
+<path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(76, 215, 246, 0.12)" stroke-width="0.75"></path>
+</pattern>
+</defs>
+<!-- Background Elevation Contours (Topographical Iso-lines) -->
+<rect fill="url(#gridSub)" height="580" opacity="0.6" width="860"></rect>
+<!-- Contour Lines (880m - 915m AMSL) -->
+<path d="M 60 480 Q 220 320 480 340 T 820 220" stroke="rgba(188, 201, 205, 0.18)" stroke-dasharray="4 4" stroke-width="1.2"></path>
+<path d="M 40 430 Q 240 280 520 300 T 840 180" stroke="rgba(188, 201, 205, 0.22)" stroke-width="1.2"></path>
+<path d="M 30 380 Q 260 240 560 260 T 850 140" stroke="rgba(188, 201, 205, 0.25)" stroke-width="1.2"></path>
+<path d="M 20 320 Q 280 200 600 220 T 850 100" stroke="rgba(188, 201, 205, 0.3)" stroke-dasharray="6 2" stroke-width="1.2"></path>
+<!-- Contour Elevation Markers -->
+<text fill="#869397" font-family="JetBrains Mono" font-size="9" x="70" y="475">880m AMSL</text>
+<text fill="#869397" font-family="JetBrains Mono" font-size="9" x="50" y="425">890m AMSL</text>
+<text fill="#869397" font-family="JetBrains Mono" font-size="9" x="40" y="375">902m AMSL</text>
+<text fill="#869397" font-family="JetBrains Mono" font-size="9" x="30" y="315">915m AMSL</text>
+<!-- K-100 Major Rajakaluve Primary Alignment Corridor (Drain Trunk) -->
+<path d="M 80 500 C 180 430, 260 360, 340 310 S 520 280, 680 210" fill="none" stroke="url(#drainGrad)" stroke-linecap="round" stroke-width="5"></path>
+<path d="M 340 310 C 370 260, 420 220, 490 190" fill="none" stroke="#f59e0b" stroke-dasharray="4 3" stroke-width="3"></path>
+<!-- Secondary Feeder Stormwater Branches -->
+<path d="M 190 280 L 260 360" fill="none" stroke="#ef4444" stroke-width="2.5"></path>
+<path d="M 520 380 L 520 280" fill="none" stroke="#06b6d4" stroke-width="2"></path>
+<!-- Inundation Water Accumulation Polygons (Flooded Catchment Valley) -->
+<!-- Bellandur Inundation Lake Polygon -->
+<polygon fill="url(#floodGrad)" filter="drop-shadow(0 0 15px rgba(6, 182, 212, 0.45))" points="260,340 330,300 440,320 490,370 420,410 310,390" stroke="#4cd7f6" stroke-width="2"></polygon>
+<!-- Varthur Lake Surge Polygon -->
+<polygon fill="url(#floodGrad)" filter="drop-shadow(0 0 18px rgba(6, 182, 212, 0.5))" points="560,240 680,180 780,210 770,270 660,300 580,280" stroke="#4cd7f6" stroke-width="2"></polygon>
+<!-- Flow Velocity Vectors (Dynamic Surcharge Arrows) -->
+<g opacity="0.8" stroke="#ffffff" stroke-width="1.5">
+<line marker-end="url(#arrow)" x1="330" x2="360" y1="350" y2="340"></line>
+<line x1="380" x2="415" y1="360" y2="350"></line>
+<line x1="440" x2="480" y1="340" y2="310"></line>
+<line x1="620" x2="660" y1="240" y2="225"></line>
+</g>
+<!-- Outer Ring Road (ORR) Highway Corridor Vector -->
+<path d="M 120 240 L 760 140" opacity="0.6" stroke="#bcc9cd" stroke-dasharray="10 4" stroke-width="3.5"></path>
+<text fill="#dae2fd" font-family="JetBrains Mono" font-size="10" font-weight="600" letter-spacing="1" x="140" y="230">OUTER RING ROAD (ORR) TECH ARTERY</text>
+</svg>
+<!-- ================================================================= -->
+<!-- TACTICAL 3D HUD VIEWPORT PINS & RETICLES                          -->
+<!-- ================================================================= -->
+<!-- 1. BELLANDUR LAKE WEIR GATE #04 PIN -->
+<div class="absolute left-[360px] top-[260px] pointer-events-auto">
+<div class="relative flex flex-col items-start -translate-x-1/2 -translate-y-full">
+<!-- HUD Card -->
+<div class="hud-panel-danger px-2.5 py-1.5 rounded max-w-xs shadow-xl border-l-4 border-l-error">
+<div class="flex items-center justify-between gap-2 border-b border-outline-variant/30 pb-0.5">
+<span class="text-label-sm font-label-sm font-bold text-error flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">emergency</span> WEIR GATE #04
+                  </span>
+<span class="text-[9px] font-label-sm text-outline">SENSOR: BL-092</span>
+</div>
+<div class="text-[11px] font-bold text-on-surface mt-0.5">SPILLWAY OVERTOPPING (+0.65m)</div>
+<div class="text-[9px] font-label-sm text-error mt-0.5 flex items-center justify-between">
+<span>DISCHARGE: 2,840 m³/s</span>
+<span class="text-amber-400">CRITICAL SURGE</span>
+</div>
+</div>
+<!-- Vertical Stalk Line -->
+<div class="w-0.5 h-6 bg-error mx-auto"></div>
+<!-- Ground Target Point -->
+<div class="w-3 h-3 rounded-full bg-error border-2 border-white shadow-[0_0_12px_#ef4444] mx-auto animate-pulse"></div>
+</div>
+</div>
+<!-- 2. ECOSPACE TECH PARK ORR: 1.1m SURFACE WATER SURCHARGE -->
+<div class="absolute left-[240px] top-[220px] pointer-events-auto">
+<div class="relative flex flex-col items-start -translate-x-1/2 -translate-y-full">
+<div class="hud-panel-alert px-2.5 py-1.5 rounded max-w-xs shadow-xl border-l-4 border-l-amber-400">
+<div class="flex items-center justify-between gap-2 border-b border-outline-variant/30 pb-0.5">
+<span class="text-label-sm font-label-sm font-bold text-amber-400 flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">warning</span> ECOSPACE TECH PARK ORR
+                  </span>
+<span class="text-[9px] font-label-sm text-outline">CH: 14+800</span>
+</div>
+<div class="text-[11px] font-bold text-on-surface mt-0.5">1.1m SURFACE WATER SURCHARGE</div>
+<div class="text-[9px] font-label-sm text-amber-300 mt-0.5">
+                  TRAFFIC HALTED // RECEDE ETA: 3.5h
+                </div>
+</div>
+<div class="w-0.5 h-6 bg-amber-400 mx-auto"></div>
+<div class="w-2.5 h-2.5 rounded-full bg-amber-400 border border-black shadow-[0_0_10px_#f59e0b] mx-auto"></div>
+</div>
+</div>
+<!-- 3. MARATHAHALLI JUNCTION UNDERPASS -->
+<div class="absolute left-[580px] top-[140px] pointer-events-auto">
+<div class="relative flex flex-col items-start -translate-x-1/2 -translate-y-full">
+<div class="hud-panel-danger px-2.5 py-1.5 rounded max-w-xs shadow-xl border-l-4 border-l-error">
+<div class="flex items-center justify-between gap-2 border-b border-outline-variant/30 pb-0.5">
+<span class="text-label-sm font-label-sm font-bold text-error">MARATHAHALLI UNDERPASS</span>
+<span class="text-[9px] font-label-sm text-error">CLOSED</span>
+</div>
+<div class="text-[11px] font-bold text-on-surface mt-0.5">1.4m INUNDATION - TRAFFIC HALTED</div>
+<div class="text-[9px] font-label-sm text-on-surface-variant mt-0.5">
+                  BTP Alert: Diversion to HAL Old Airport Rd
+                </div>
+</div>
+<div class="w-0.5 h-6 bg-error mx-auto"></div>
+<div class="w-3 h-3 rounded-full bg-error border-2 border-white shadow-[0_0_12px_#ef4444] mx-auto"></div>
+</div>
+</div>
+<!-- 4. K-100 PRIMARY RAJAKALUVE: 94% CAPACITY SILT RESTRICTION -->
+<div class="absolute left-[180px] top-[360px] pointer-events-auto">
+<div class="relative flex flex-col items-start -translate-x-1/2 -translate-y-full">
+<div class="hud-panel px-2.5 py-1.5 rounded max-w-xs shadow-xl border-l-4 border-l-primary">
+<div class="flex items-center justify-between gap-2 border-b border-outline-variant/30 pb-0.5">
+<span class="text-label-sm font-label-sm font-bold text-primary">K-100 TRUNK CANAL</span>
+<span class="text-[9px] font-label-sm text-primary">HEAD REACH</span>
+</div>
+<div class="text-[11px] font-bold text-on-surface mt-0.5">94% HYDRAULIC CAPACITY SILT CHOKE</div>
+<div class="text-[9px] font-label-sm text-primary-fixed-dim mt-0.5">
+                  Flow Velocity: 3.4 m/s (Near Freeboard Limit)
+                </div>
+</div>
+<div class="w-0.5 h-5 bg-primary mx-auto"></div>
+<div class="w-2.5 h-2.5 rounded-full bg-primary border border-white shadow-[0_0_8px_#4cd7f6] mx-auto"></div>
+</div>
+</div>
+<!-- 5. VARTHUR INFLOW CANAL: CRITICAL HEAD LOSS -->
+<div class="absolute left-[690px] top-[240px] pointer-events-auto">
+<div class="relative flex flex-col items-start -translate-x-1/2 -translate-y-full">
+<div class="hud-panel px-2.5 py-1.5 rounded max-w-xs shadow-xl border-l-4 border-l-amber-400">
+<div class="text-label-sm font-label-sm font-bold text-amber-400">VARTHUR INFLOW CANAL</div>
+<div class="text-[11px] font-bold text-on-surface">CRITICAL HEAD LOSS</div>
+<div class="text-[9px] font-label-sm text-on-surface-variant">Sluice Tailrace Backflow Detected</div>
+</div>
+<div class="w-0.5 h-5 bg-amber-400 mx-auto"></div>
+<div class="w-2.5 h-2.5 rounded-full bg-amber-400 border border-white mx-auto"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Viewport Floating Telemetry Bar (Bottom overlay above lower panel) -->
+<div class="absolute bottom-3 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
+<!-- Live GIS Telemetry HUD Reticle -->
+<div class="hud-panel px-3 py-1.5 rounded pointer-events-auto flex items-center gap-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-primary animate-spin">cyclone</span>
+<div class="flex flex-col">
+<span class="text-[9px] font-label-sm text-outline">WATERSHED RUNOFF VELOCITY</span>
+<span class="text-label-sm font-label-sm font-bold text-on-surface">4.62 m/s @ INUNDATION PEAK</span>
+</div>
+</div>
+<span class="text-outline-variant">|</span>
+<div class="flex flex-col">
+<span class="text-[9px] font-label-sm text-outline">CALCULATED SURFACE FLOOD DEPTH</span>
+<span class="text-label-sm font-label-sm font-bold text-error">+1.82m (HIGH RISK BREACH LEVEL)</span>
+</div>
+<span class="text-outline-variant">|</span>
+<div class="flex flex-col">
+<span class="text-[9px] font-label-sm text-outline">DOWNSTREAM RECEPTIVE RETENTION</span>
+<span class="text-label-sm font-label-sm font-bold text-emerald-400">VARTHUR WETLANDS: 18% BUFFER LEFT</span>
+</div>
+</div>
+<!-- Scale & Compass HUD Widget -->
+<div class="hud-panel px-2.5 py-1.5 rounded pointer-events-auto flex items-center gap-3 font-label-sm text-[10px]">
+<div class="flex items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px] text-primary">explore</span>
+<span>N 12°56'06"</span>
+</div>
+<div class="w-16 h-1 bg-outline-variant flex items-center justify-between">
+<div class="w-px h-2 bg-on-surface"></div>
+<div class="w-px h-2 bg-on-surface"></div>
+</div>
+<span class="text-outline">1:25,000 DEM</span>
+</div>
+</div>
+</div>
+<!-- ======================================================================= -->
+<!-- RIGHT PANEL: Critical Infrastructure Vulnerability & Telemetry Matrix   -->
+<!-- ======================================================================= -->
+<aside class="fixed right-0 top-12 bottom-0 w-96 z-40 bg-surface-container-lowest/90 backdrop-blur-lg border-l border-outline-variant/30 shadow-xl flex flex-col justify-between p-space-md overflow-hidden">
+<!-- Panel Header -->
+<div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm">
+<div class="flex flex-col">
+<span class="text-label-lg font-label-lg tracking-wider text-primary uppercase">INFRASTRUCTURE VULNERABILITY</span>
+<span class="text-[10px] font-label-sm text-error font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">warning</span> 12 BREACHED SECTIONS FLAGGED
+          </span>
+</div>
+<div class="flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-error animate-ping"></span>
+<span class="text-label-sm font-label-sm text-on-surface-variant font-semibold">T-00:14m</span>
+</div>
+</div>
+<!-- Scrollable Telemetry Stack -->
+<div class="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 py-2">
+<!-- 1. Breached Storm Drains Tracker -->
+<div class="p-2.5 rounded bg-surface-container-low/70 border border-error/40 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm font-semibold text-error uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">broken_image</span> Breached Rajakaluve Sections
+            </span>
+<span class="px-1.5 py-0.5 rounded text-[9px] font-label-sm bg-error/20 text-error font-bold">12 ACTIVE</span>
+</div>
+<div class="space-y-1.5">
+<!-- Breach 1 -->
+<div class="p-2 rounded bg-surface-container-lowest border border-error/30 text-label-sm font-label-sm">
+<div class="flex items-center justify-between">
+<span class="font-bold text-on-surface">K-100 Primary Retaining Wall</span>
+<span class="text-error font-bold">Ch 4+200m</span>
+</div>
+<div class="flex justify-between text-[10px] text-on-surface-variant mt-1">
+<span>Discharge: <b class="text-error">42.4 m³/s</b></span>
+<span>Submersion: <b>Rainbow Drive Layout</b></span>
+</div>
+<div class="w-full bg-error-container/30 h-1 mt-1 rounded overflow-hidden">
+<div class="h-full bg-error w-full animate-pulse"></div>
+</div>
+</div>
+<!-- Breach 2 -->
+<div class="p-2 rounded bg-surface-container-lowest border border-error/30 text-label-sm font-label-sm">
+<div class="flex items-center justify-between">
+<span class="font-bold text-on-surface">Belandur Eastern Overflow Chute</span>
+<span class="text-error font-bold">Ch 1+850m</span>
+</div>
+<div class="flex justify-between text-[10px] text-on-surface-variant mt-1">
+<span>Discharge: <b class="text-error">28.1 m³/s</b></span>
+<span>Threat: <b>Yemalur Munnekolala</b></span>
+</div>
+</div>
+</div>
+</div>
+<!-- 2. Flooded Outer Ring Road (ORR) Tech Corridor Matrix -->
+<div class="p-2.5 rounded bg-surface-container-low/70 border border-outline-variant/30 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm font-semibold text-primary uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">alt_route</span> Flooded ORR Tech Corridor
+            </span>
+<span class="text-[9px] font-label-sm text-outline">BTP TELEMETRY</span>
+</div>
+<div class="space-y-1.5 text-label-sm font-label-sm">
+<!-- Corridor 1: RMZ Ecospace -->
+<div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/30">
+<div class="flex items-center justify-between">
+<span class="font-semibold text-on-surface">RMZ Ecospace Underpass</span>
+<span class="px-1.5 py-0.2 rounded text-[9px] bg-error/20 text-error font-bold">1.1m INUNDATED</span>
+</div>
+<div class="text-[10px] text-on-surface-variant mt-1 flex justify-between">
+<span>Recede ETA: <b class="text-amber-400">3.5h</b></span>
+<span class="text-primary">Diverted via Sarjapur</span>
+</div>
+</div>
+<!-- Corridor 2: Marathahalli Railway Underpass -->
+<div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/30">
+<div class="flex items-center justify-between">
+<span class="font-semibold text-on-surface">Marathahalli Railway Underpass</span>
+<span class="px-1.5 py-0.2 rounded text-[9px] bg-error/20 text-error font-bold">1.4m INUNDATED</span>
+</div>
+<div class="text-[10px] text-on-surface-variant mt-1 flex justify-between">
+<span>BTP Status: <b class="text-error">Complete Blockage</b></span>
+<span>Tow Trucks: <b>En-route</b></span>
+</div>
+</div>
+<!-- Corridor 3: Bellandur Junction Flyover Ramps -->
+<div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/30">
+<div class="flex items-center justify-between">
+<span class="font-semibold text-on-surface">Bellandur Junction Flyover Ramps</span>
+<span class="px-1.5 py-0.2 rounded text-[9px] bg-amber-400/20 text-amber-400 font-bold">0.6m INUNDATED</span>
+</div>
+<div class="text-[10px] text-on-surface-variant mt-1">
+                Status: <b>1-lane crawling at 5 km/h</b>
+</div>
+</div>
+<!-- Corridor 4: Silk Board Junction Feeder -->
+<div class="p-2 rounded bg-surface-container-lowest border border-outline-variant/30">
+<div class="flex items-center justify-between">
+<span class="font-semibold text-on-surface">Silk Board Junction Feeder</span>
+<span class="px-1.5 py-0.2 rounded text-[9px] bg-amber-400/20 text-amber-400 font-bold">0.8m INUNDATED</span>
+</div>
+<div class="text-[10px] text-on-surface-variant mt-1">
+                Mitigation: <b>High Priority Drain Suction Deployed</b>
+</div>
+</div>
+</div>
+</div>
+<!-- 3. Live 6-Hour Rainfall-Runoff Hydrograph -->
+<div class="p-2.5 rounded bg-surface-container-low/70 border border-outline-variant/30 flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="text-label-sm font-label-sm font-semibold text-primary uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">show_chart</span> 6-Hour Runoff Hydrograph
+            </span>
+<span class="text-[9px] font-label-sm text-error font-bold">SURGE: 4,850 CUSECS</span>
+</div>
+<div class="relative w-full h-24 bg-surface-container-lowest border border-outline-variant/30 rounded p-1">
+<!-- Hydrograph Sparkline SVG -->
+<svg class="w-full h-full" fill="none" viewbox="0 0 320 80">
+<!-- Grid lines -->
+<line stroke="rgba(61, 73, 76, 0.3)" stroke-dasharray="2 2" x1="0" x2="320" y1="20" y2="20"></line>
+<line stroke="rgba(61, 73, 76, 0.3)" stroke-dasharray="2 2" x1="0" x2="320" y1="50" y2="50"></line>
+<!-- Danger Threshold Line (3,200 cusecs) -->
+<line stroke="#ef4444" stroke-dasharray="4 2" stroke-width="1.2" x1="0" x2="320" y1="36" y2="36"></line>
+<text fill="#ef4444" font-family="JetBrains Mono" font-size="8" x="4" y="32">DANGER THRESHOLD (3,200 CUSECS)</text>
+<!-- Rainfall Intensity Bars (Hyetograph) in background -->
+<rect fill="rgba(76, 215, 246, 0.25)" height="25" width="10" x="20" y="55"></rect>
+<rect fill="rgba(76, 215, 246, 0.3)" height="35" width="10" x="50" y="45"></rect>
+<rect fill="rgba(76, 215, 246, 0.4)" height="50" width="10" x="80" y="30"></rect>
+<rect fill="rgba(76, 215, 246, 0.6)" height="70" width="10" x="110" y="10"></rect>
+<rect fill="rgba(239, 68, 68, 0.5)" height="75" width="10" x="140" y="5"></rect>
+<rect fill="rgba(245, 158, 11, 0.4)" height="65" width="10" x="170" y="15"></rect>
+<rect fill="rgba(76, 215, 246, 0.3)" height="45" width="10" x="200" y="35"></rect>
+<!-- Runoff Flow Curve (Peak Surge 4,850 Cusecs) -->
+<path d="M 0 75 Q 60 70 110 50 T 170 12 T 230 25 T 320 60" fill="none" stroke="#4cd7f6" stroke-width="2.5"></path>
+<!-- Peak Marker Dot -->
+<circle cx="170" cy="12" fill="#ef4444" r="3.5" stroke="#ffffff" stroke-width="1"></circle>
+</svg>
+<div class="absolute bottom-1 right-2 text-[9px] font-label-sm text-outline">
+              T-0 (NOW: PEAK OVERFLOW)
+            </div>
+</div>
+<div class="flex items-center justify-between text-[10px] font-label-sm text-on-surface-variant">
+<span>Precipitation: <b>88mm/h</b></span>
+<span>Threshold: <b>3,200 cfs</b></span>
+<span class="text-error font-bold">Surge: <b>4,850 cfs (+51%)</b></span>
+</div>
+</div>
+</div>
+<!-- Right Panel Footer Statutory Sign-Off -->
+<div class="pt-2 border-t border-outline-variant/30 flex items-center justify-between text-label-sm font-label-sm">
+<span class="text-on-surface-variant flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Telemetry Synced
+        </span>
+<button class="px-2 py-1 bg-surface-container hover:bg-surface-container-high border border-outline-variant/40 rounded text-primary text-[10px] font-bold">
+          DISASTER CELL LOG
+        </button>
+</div>
+</aside>
+</main>
+<!-- ========================================================================= -->
+<!-- BOTTOM HUD / EMERGENCY RESPONSE DISPATCH COCKPIT                          -->
+<!-- ========================================================================= -->
+<footer class="fixed bottom-0 left-80 right-96 z-40 bg-surface-container-low/95 backdrop-blur-md border-t border-outline-variant/40 px-4 py-2 flex flex-col gap-1.5 shadow-[0_-4px_24px_rgba(0,0,0,0.6)]">
+<!-- Quick Response Action Cockpit Cluster -->
+<div class="flex items-center justify-between gap-2 overflow-x-auto">
+<!-- Action 1: 50HP Pumps -->
+<button class="flex items-center gap-2 px-3 py-1.5 bg-surface-container hover:bg-primary/20 border border-outline-variant/40 hover:border-primary rounded text-label-sm font-label-sm transition-all whitespace-nowrap active:scale-[0.99]">
+<div class="w-6 h-6 rounded bg-primary/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[15px]">water_pump</span>
+</div>
+<div class="flex flex-col text-left">
+<span class="font-bold text-on-surface">DEPLOY 50HP DE-WATERING PUMPS</span>
+<span class="text-[9px] text-emerald-400">14 Units Currently En-Route to ORR</span>
+</div>
+</button>
+<!-- Action 2: Traffic Diversions -->
+<button class="flex items-center gap-2 px-3 py-1.5 bg-surface-container hover:bg-amber-400/20 border border-outline-variant/40 hover:border-amber-400 rounded text-label-sm font-label-sm transition-all whitespace-nowrap active:scale-[0.99]">
+<div class="w-6 h-6 rounded bg-amber-400/20 flex items-center justify-center text-amber-400">
+<span class="material-symbols-outlined text-[15px]">traffic</span>
+</div>
+<div class="flex flex-col text-left">
+<span class="font-bold text-on-surface">ALERT TRAFFIC POLICE (BTP)</span>
+<span class="text-[9px] text-amber-300">Activate Dynamic Corridor Diversions</span>
+</div>
+</button>
+<!-- Action 3: Geofenced SMS -->
+<button class="flex items-center gap-2 px-3 py-1.5 bg-surface-container hover:bg-secondary/20 border border-outline-variant/40 hover:border-secondary rounded text-label-sm font-label-sm transition-all whitespace-nowrap active:scale-[0.99]">
+<div class="w-6 h-6 rounded bg-secondary/20 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[15px]">broadcast_on_personal</span>
+</div>
+<div class="flex flex-col text-left">
+<span class="font-bold text-on-surface">SEND GEOFENCED SMS ALERTS</span>
+<span class="text-[9px] text-on-surface-variant">Ward 150 &amp; 174 (84,200 Recipients)</span>
+</div>
+</button>
+<!-- Action 4: NDRF / SDRF -->
+<button class="flex items-center gap-2 px-3 py-1.5 bg-error-container/40 hover:bg-error-container/70 border border-error/50 rounded text-label-sm font-label-sm transition-all whitespace-nowrap active:scale-[0.99]">
+<div class="w-6 h-6 rounded bg-error/30 flex items-center justify-center text-error">
+<span class="material-symbols-outlined text-[15px]">sailing</span>
+</div>
+<div class="flex flex-col text-left">
+<span class="font-bold text-on-error-container">ACTIVATE NDRF / SDRF RESCUE</span>
+<span class="text-[9px] text-error">Deploy Inflatable Boats to Yemalur</span>
+</div>
+</button>
+</div>
+<!-- Live Incident Log Real-time Marquee Ticker -->
+<div class="flex items-center gap-2 text-label-sm font-label-sm pt-1 border-t border-outline-variant/30">
+<div class="flex items-center gap-1 text-primary font-bold whitespace-nowrap">
+<span class="material-symbols-outlined text-[14px]">notifications_active</span>
+<span>BBMP DISASTER LOG:</span>
+</div>
+<div class="overflow-hidden whitespace-nowrap text-on-surface-variant text-[11px] flex-1">
+<span class="inline-block animate-pulse text-amber-300 font-semibold">[02:18:41 IST]</span>
+<span class="mx-1 text-on-surface">Sluice Gate 4 overtopping by +0.65m</span> • 
+        <span class="text-amber-300 font-semibold">[02:16:12 IST]</span>
+<span class="mx-1 text-on-surface">Ecospace ORR Underpass halted due to 1.1m surface water surcharge</span> • 
+        <span class="text-emerald-400 font-semibold">[02:14:00 IST]</span>
+<span class="mx-1 text-on-surface">Agara buffer siphon initiated 12,000 L/min auxiliary drainage</span> • 
+        <span class="text-error font-semibold">[02:09:55 IST]</span>
+<span class="mx-1 text-on-surface">K-100 breached at Ch 4+200m; NDRF quick response squad dispatched</span>
+</div>
+</div>
+</footer>
+</body></html>

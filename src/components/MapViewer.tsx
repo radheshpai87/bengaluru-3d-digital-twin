@@ -299,12 +299,38 @@ function createHeightCodedShader(Cesium: any) {
 }
 
 // 3. Cyber Dark Shader - Midnight tech hub twin with luminous accents
-function createCyberDarkShader(Cesium: any) {
+function createCyberDarkShader(
+  Cesium: any,
+  focusEnabled: boolean = false,
+  focusCenterWC: any = null,
+  focusRadius: number = 1000
+) {
+  const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
+    uniforms: {
+      u_focusEnabled: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusEnabled ? 1.0 : 0.0
+      },
+      u_focusCenterWC: {
+        type: Cesium.UniformType.VEC3,
+        value: centerWC
+      },
+      u_focusRadius: {
+        type: Cesium.UniformType.FLOAT,
+        value: focusRadius
+      }
+    },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        if (u_focusEnabled > 0.5) {
+          float distToFocus = distance(fsInput.attributes.positionWC, u_focusCenterWC);
+          if (distToFocus > u_focusRadius) {
+            discard;
+          }
+        }
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
         vec3 upWC = normalize(fsInput.attributes.positionWC);
@@ -409,12 +435,14 @@ export default function MapViewer() {
     studioModeRef.current = studioMode;
   }, [studioMode]);
 
-  // Site selection state for Naksha 3D
-  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(false);
-  const hasSelectedAreaRef = useRef<boolean>(false);
-  const [viewMode, setViewMode] = useState<"2D" | "3D">("2D");
-  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
+  // Site selection state for Naksha 3D - Architectural circular focus defaults
+  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(true);
+  const hasSelectedAreaRef = useRef<boolean>(true);
+  const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
+  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(true);
+  const builderFocusModeRef = useRef<boolean>(true);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
+  const focusRadiusMRef = useRef<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
   const [proposedBuildingState, setProposedBuildingState] = useState<{
@@ -424,14 +452,27 @@ export default function MapViewer() {
     coordinates: [number, number][];
   } | null>(null);
 
-  // Land Due Diligence & Building Planner State
+  // Land Due Diligence & Building Planner State (Defaults to Palace Road & Central College, Bengaluru)
   const [siteCoordinates, setSiteCoordinates] = useState({
-    lat: 12.9716,
-    lon: 77.5946,
+    lat: 12.9791,
+    lon: 77.5856,
     elevation: 920
   });
+  const siteCoordinatesRef = useRef(siteCoordinates);
   const [isPickingSite, setIsPickingSite] = useState<boolean>(false);
   const isPickingSiteRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    builderFocusModeRef.current = builderFocusMode;
+  }, [builderFocusMode]);
+
+  useEffect(() => {
+    focusRadiusMRef.current = focusRadiusM;
+  }, [focusRadiusM]);
+
+  useEffect(() => {
+    siteCoordinatesRef.current = siteCoordinates;
+  }, [siteCoordinates]);
 
   // 4-Corner Plot Polygon Drawing State
   const plotDrawingDSRef = useRef<any>(null);
@@ -441,12 +482,12 @@ export default function MapViewer() {
   const plotCornersRef = useRef<[number, number][]>([]);
   const renderPlotVisualsRef = useRef<(corners: [number, number][]) => void>(() => {});
 
-  // Camera & view telemetry
+  // Camera & view telemetry (Defaults to 3D isometric axonometric perspective)
   const [cameraState, setCameraState] = useState({
-    lat: 12.9716,
-    lon: 77.5946,
-    height: 2500,
-    heading: 15,
+    lat: 12.9791,
+    lon: 77.5856,
+    height: 1650,
+    heading: 25,
     pitch: -35
   });
 
@@ -492,11 +533,9 @@ export default function MapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "google-streets" || style === "osm") {
-        // Architectural Positron Map (Exact Match with ArchiMap Screenshot 2)
-        const cartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
-        const keyParam = cartoKey && cartoKey.trim() ? `?key=${cartoKey.trim()}` : "";
+        // Architectural Positron Map (Exact Match with ArchiMap Screenshot 2 & 5)
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png${keyParam}`,
+          url: "https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
           subdomains: ["a", "b", "c", "d"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
@@ -504,10 +543,8 @@ export default function MapViewer() {
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
       } else if (style === "dark") {
         // Dark Architectural Base
-        const cartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
-        const keyParam = cartoKey && cartoKey.trim() ? `?key=${cartoKey.trim()}` : "";
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png${keyParam}`,
+          url: "https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png",
           subdomains: ["a", "b", "c", "d"],
           maximumLevel: 19,
           credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
@@ -548,30 +585,63 @@ export default function MapViewer() {
     const Cesium = cesiumRef.current;
     if (!osmBuildings || !Cesium) return;
 
+    const isFocus = builderFocusModeRef.current;
+    const r = focusRadiusMRef.current;
+    const centerCartesian = Cesium.Cartesian3.fromDegrees(
+      siteCoordinatesRef.current.lon,
+      siteCoordinatesRef.current.lat,
+      0
+    );
+
     if (style === "architectural" || style === "urban-clay") {
-      osmBuildings.customShader = createArchitecturalShader(Cesium, true);
+      osmBuildings.customShader = createArchitecturalShader(
+        Cesium,
+        showInkOutlines,
+        isFocus,
+        centerCartesian,
+        r
+      );
       setShowInkOutlines(true);
     } else if (style === "geolibre-typology") {
-      osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true);
+      osmBuildings.customShader = createGeoLibreTypologyShader(
+        Cesium,
+        showInkOutlines,
+        isFocus,
+        centerCartesian,
+        r
+      );
       setShowInkOutlines(true);
     } else if (style === "height-coded") {
       osmBuildings.customShader = createHeightCodedShader(Cesium);
       setShowInkOutlines(false);
     } else if (style === "cyber-dark") {
-      osmBuildings.customShader = createCyberDarkShader(Cesium);
+      osmBuildings.customShader = createCyberDarkShader(
+        Cesium,
+        isFocus,
+        centerCartesian,
+        r
+      );
       setShowInkOutlines(false);
     }
     setTwinStyle(style);
-  }, []);
+  }, [showInkOutlines]);
 
   // Toggle Builder Focus Mode (isolates 3D buildings strictly to the builder's active site)
   const handleToggleBuilderFocus = useCallback((enabled?: boolean, radius?: number, centerLat?: number, centerLon?: number) => {
-    const next = enabled !== undefined ? enabled : !builderFocusMode;
-    const r = radius !== undefined ? radius : focusRadiusM;
-    const lat = centerLat !== undefined ? centerLat : siteCoordinates.lat;
-    const lon = centerLon !== undefined ? centerLon : siteCoordinates.lon;
+    const next = enabled !== undefined ? enabled : !builderFocusModeRef.current;
+    const r = radius !== undefined ? radius : focusRadiusMRef.current;
+    const lat = centerLat !== undefined ? centerLat : siteCoordinatesRef.current.lat;
+    const lon = centerLon !== undefined ? centerLon : siteCoordinatesRef.current.lon;
     setBuilderFocusMode(next);
-    if (radius) setFocusRadiusM(r);
+    builderFocusModeRef.current = next;
+    if (radius) {
+      setFocusRadiusM(r);
+      focusRadiusMRef.current = r;
+    }
+    if (centerLat !== undefined && centerLon !== undefined) {
+      setSiteCoordinates({ lat, lon, elevation: 920 });
+      siteCoordinatesRef.current = { lat, lon, elevation: 920 };
+    }
 
     const osmBuildings = osmBuildingsRef.current;
     const Cesium = cesiumRef.current;
@@ -599,25 +669,26 @@ export default function MapViewer() {
       // 1. Calculate 120 points approximating the circle circumference
       const ringPts: any[] = [];
       const numPts = 120;
-      for (let i = 0; i <= numPts; i++) {
+      for (let i = 0; i < numPts; i++) {
         const rad = (i / numPts) * Math.PI * 2;
         const dLat = (Math.cos(rad) * r) / 111320;
         const dLon = (Math.sin(rad) * r) / (111320 * Math.cos((lat * Math.PI) / 180));
         ringPts.push(Cesium.Cartesian3.fromDegrees(lon + dLon, lat + dLat));
       }
 
-      // 2. Large outer bounding polygon around Karnataka / Bengaluru region (100km+)
+      // 2. Large outer bounding polygon around Karnataka / Bengaluru region (150km+)
+      const deltaDeg = 2.0;
       const outerBox = [
-        Cesium.Cartesian3.fromDegrees(lon - 2.5, lat - 2.5),
-        Cesium.Cartesian3.fromDegrees(lon + 2.5, lat - 2.5),
-        Cesium.Cartesian3.fromDegrees(lon + 2.5, lat + 2.5),
-        Cesium.Cartesian3.fromDegrees(lon - 2.5, lat + 2.5)
+        Cesium.Cartesian3.fromDegrees(lon - deltaDeg, lat - deltaDeg),
+        Cesium.Cartesian3.fromDegrees(lon + deltaDeg, lat - deltaDeg),
+        Cesium.Cartesian3.fromDegrees(lon + deltaDeg, lat + deltaDeg),
+        Cesium.Cartesian3.fromDegrees(lon - deltaDeg, lat + deltaDeg)
       ];
 
-      // 3. Inverted Mask: In Normal/Positron mode, soft white architectural wash (#fafaf8 with 0.95 opacity); in dark mode, dark architectural fog (#090d16 with 0.93 opacity)
+      // 3. Inverted Mask: Soft white architectural wash (#f5f5f3 with 0.92 opacity) in normal mode; dark architectural fog (#090d16 with 0.90 opacity) in satellite/dark mode
       const maskColor = (baseMap === "google-streets" || baseMap === "osm")
-        ? Cesium.Color.fromCssColorString("#fafaf8").withAlpha(0.95)
-        : Cesium.Color.fromCssColorString("#090d16").withAlpha(0.93);
+        ? Cesium.Color.fromCssColorString("#f5f5f3").withAlpha(0.92)
+        : Cesium.Color.fromCssColorString("#090d16").withAlpha(0.90);
 
       ds.entities.add({
         name: "Precinct Focus Mask (Architectural Isolation)",
@@ -626,7 +697,7 @@ export default function MapViewer() {
             new Cesium.PolygonHierarchy(ringPts)
           ]),
           material: maskColor,
-          classificationType: Cesium.ClassificationType.BOTH
+          classificationType: Cesium.ClassificationType.TERRAIN
         }
       });
 
@@ -634,8 +705,8 @@ export default function MapViewer() {
       ds.entities.add({
         name: "Precinct Boundary Ring",
         polyline: {
-          positions: ringPts,
-          width: 2.5,
+          positions: [...ringPts, ringPts[0]],
+          width: 3.0,
           material: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.95),
           clampToGround: true
         }
@@ -671,7 +742,7 @@ export default function MapViewer() {
         console.warn("Failed to restore city trees:", err);
       }
     }
-  }, [builderFocusMode, focusRadiusM, siteCoordinates, baseMap, viewMode]);
+  }, [baseMap, viewMode]);
 
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
@@ -815,11 +886,9 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Architectural Positron (Exact Match with ArchiMap Screenshot 2)
-      const initCartoKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
-      const initKeyParam = initCartoKey && initCartoKey.trim() ? `?key=${initCartoKey.trim()}` : "";
+      // Base imagery provider: Architectural Positron (Exact Match with ArchiMap Screenshot 2 & 5)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png${initKeyParam}`,
+        url: "https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png",
         subdomains: ["a", "b", "c", "d"],
         maximumLevel: 19,
         credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
@@ -843,17 +912,6 @@ export default function MapViewer() {
       viewerRef.current = viewer;
       baseImageryLayerRef.current = viewer.imageryLayers.get(0);
 
-      // Add road labels / transportation overlay on top of satellite imagery
-      try {
-        const transProvider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 19
-        });
-        viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
-      } catch {
-        // non-blocking
-      }
-
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = false; // 2x faster fragment shading
@@ -872,7 +930,8 @@ export default function MapViewer() {
       setLoadingMessage("Synthesizing 3D buildings with architectural digital twin shaders...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
-        osmBuildings.customShader = createArchitecturalShader(Cesium);
+        const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 0);
+        osmBuildings.customShader = createArchitecturalShader(Cesium, true, true, initCenter, 1000);
 
         // TURBO PERFORMANCE CONFIG: skips redundant LODs, bounds memory, 60fps streaming
         osmBuildings.maximumScreenSpaceError = 16.0;
@@ -894,8 +953,8 @@ export default function MapViewer() {
         osmBuildings.cullRequestsWhileMovingMultiplier = 60.0;
         osmBuildings.progressiveResolutionHeightFactor = 0.5;
 
-        // In 2D mode, 3D extruded buildings stay hidden until user clicks "3D"
-        osmBuildings.show = false;
+        // In 3D mode, 3D extruded buildings render directly
+        osmBuildings.show = true;
 
         viewer.scene.primitives.add(osmBuildings);
         osmBuildingsRef.current = osmBuildings;
@@ -1026,11 +1085,12 @@ export default function MapViewer() {
       landmarksDataSourceRef.current = landmarkLabelsDS;
       landmarkLabelsDS.show = layersRef.current.landmarks; // Optional toggle layer
 
-      // 6. Add 3D Procedural Trees across Bengaluru Parks & Avenues (High-Speed Batched Primitives)
-      setLoadingMessage("Spawning 3D procedural tree canopies across Bengaluru parks...");
-      const treesCollection = create3DTreePrimitives(Cesium, generateBengaluruUrbanTrees());
-      // In 2D mode, 3D tree canopies stay hidden until user clicks "3D"
-      treesCollection.show = false;
+      // 6. Add 3D Procedural Trees across Precinct (High-Speed Batched Primitives)
+      setLoadingMessage("Spawning 3D procedural tree canopies across precinct...");
+      const initialTrees = generateBengaluruUrbanTrees(12.9791, 77.5856, 1000);
+      const treesCollection = create3DTreePrimitives(Cesium, initialTrees);
+      // In 3D mode, tree canopies render directly
+      treesCollection.show = true;
       viewer.scene.primitives.add(treesCollection);
       treePrimitivesRef.current = treesCollection;
 
@@ -1039,7 +1099,8 @@ export default function MapViewer() {
       await viewer.dataSources.add(pinDS);
       pinDataSourceRef.current = pinDS;
 
-      // Initial state: Free roaming mode across the 3D twin (no forced precinct mask until site is selected)
+      // Activate initial precinct circular focus & boundary ring (Archimaps standard)
+      handleToggleBuilderFocus(true, 1000, 12.9791, 77.5856);
 
       // 10. Interactive Digital Twin Click-to-Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -1205,14 +1266,15 @@ export default function MapViewer() {
         }
       });
 
-      // Fly to initial camera target: Central Bengaluru 2D Top-Down View (Naksha)
-      viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 2400),
-        orientation: {
-          heading: 0.0,
-          pitch: Cesium.Math.toRadians(-90.0),
-          roll: 0.0
-        },
+      // Fly to initial camera target: 3D Isometric Axonometric Perspective (Archimaps standard)
+      const initTargetCartesian = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
+      const initBSphere = new Cesium.BoundingSphere(initTargetCartesian, 350);
+      viewer.camera.flyToBoundingSphere(initBSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(25.0),
+          Cesium.Math.toRadians(-35.0),
+          1650
+        ),
         duration: 1.2
       });
 

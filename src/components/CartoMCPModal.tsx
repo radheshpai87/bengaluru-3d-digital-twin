@@ -9,10 +9,8 @@ import {
   Loader2,
   CheckCircle2,
   X,
-  ExternalLink,
   Layers,
   Sparkles,
-  Terminal,
   Activity,
   Compass,
   Play
@@ -40,10 +38,10 @@ export default function CartoMCPModal({
   const [executingTool, setExecutingTool] = useState<string | null>(null);
   const [executionResult, setExecutionResult] = useState<any>(null);
 
-  // Load saved token from localStorage
+  // Load saved token from localStorage or environment
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("carto_mcp_access_token");
+      const saved = localStorage.getItem("carto_mcp_access_token") || process.env.NEXT_PUBLIC_CARTO_API_ACCESS_TOKEN || "";
       if (saved) {
         setToken(saved);
         checkConnection(saved);
@@ -122,7 +120,7 @@ export default function CartoMCPModal({
                 </span>
               </div>
               <p className="text-[11px] text-zinc-400 font-mono">
-                ac_pf1u5m20 · gcp-asia-northeast1 (Tokyo Cluster)
+                ac_pf1u5m20 · gcp-asia-northeast1 · Site: {siteAddress} ({currentLat.toFixed(4)}, {currentLon.toFixed(4)})
               </p>
             </div>
           </div>
@@ -218,101 +216,100 @@ export default function CartoMCPModal({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {/* Feature 1: Spatial Workflows */}
+              {/* Feature 1: Explore Data Warehouse Connections */}
               <div className="p-3 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 hover:border-zinc-700 transition">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-bold text-zinc-200">
-                    <Activity className="w-3.5 h-3.5 text-sky-400" />
-                    <span>CARTO Workflows</span>
+                    <Database className="w-3.5 h-3.5 text-sky-400" />
+                    <span>Data Warehouse</span>
                   </div>
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-400 font-mono">
-                    read:workflows
+                    explore_data
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Run analytical workflows (spatial joins, buffer analysis, stormwater drainage models) on cloud data warehouses.
+                  List connected cloud data warehouses (carto_dw, BigQuery, Snowflake, PostgreSQL) and spatial tables.
                 </p>
                 <button
-                  onClick={() => handleExecuteTool("carto_list_workflows")}
-                  disabled={!status?.authenticated || executingTool === "carto_list_workflows"}
+                  onClick={() => handleExecuteTool("explore_data", { method: "list_connections" })}
+                  disabled={!status?.authenticated || executingTool === "explore_data"}
                   className="w-full mt-2 py-1 px-2 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 font-medium text-[10px] flex items-center justify-center gap-1 transition cursor-pointer"
                 >
-                  {executingTool === "carto_list_workflows" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-sky-400" />}
-                  <span>List Workspace Workflows</span>
+                  {executingTool === "explore_data" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-sky-400" />}
+                  <span>List Warehouse Connections</span>
                 </button>
               </div>
 
-              {/* Feature 2: LDS Isolines & Routing */}
+              {/* Feature 2: Workspace Information */}
               <div className="p-3 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 hover:border-zinc-700 transition">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-bold text-zinc-200">
-                    <Compass className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>LDS Isolines / Walkshed</span>
+                    <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Workspace Info</span>
                   </div>
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-mono">
-                    15-Min Catchment
+                    get_workspace_info
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Calculate high-precision walking and driving reachability contours around ({currentLat.toFixed(4)}, {currentLon.toFixed(4)}).
+                  Retrieve CARTO account metadata, organization settings, cluster region, and URL templates.
                 </p>
                 <button
-                  onClick={() => handleExecuteTool("carto_lds_isoline", { lat: currentLat, lon: currentLon, mode: "walk", timeMinutes: 15 })}
-                  disabled={!status?.authenticated || executingTool === "carto_lds_isoline"}
+                  onClick={() => handleExecuteTool("get_workspace_info", {})}
+                  disabled={!status?.authenticated || executingTool === "get_workspace_info"}
                   className="w-full mt-2 py-1 px-2 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 font-medium text-[10px] flex items-center justify-center gap-1 transition cursor-pointer"
                 >
-                  {executingTool === "carto_lds_isoline" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-emerald-400" />}
-                  <span>Compute Site Walkshed</span>
+                  {executingTool === "get_workspace_info" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-emerald-400" />}
+                  <span>Inspect Workspace Info</span>
                 </button>
               </div>
 
-              {/* Feature 3: Data Warehouse SQL Queries */}
+              {/* Feature 3: Saved CARTO Maps */}
               <div className="p-3 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 hover:border-zinc-700 transition">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-bold text-zinc-200">
-                    <Terminal className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Spatial SQL Queries</span>
+                    <Layers className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Saved CARTO Maps</span>
                   </div>
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 font-mono">
-                    BigQuery / PostGIS
+                    read_maps
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Direct SQL execution for parcel intersections, floor area calculations, and Bengaluru zoning overlays.
+                  List and view interactive Builder maps saved in your CARTO account and sync them with our twin.
                 </p>
                 <button
-                  onClick={() => handleExecuteTool("carto_sql_query", { q: `SELECT * FROM bengaluru_parcels WHERE ST_DWithin(geom, ST_GeogPoint(${currentLon}, ${currentLat}), 500)` })}
-                  disabled={!status?.authenticated || executingTool === "carto_sql_query"}
+                  onClick={() => handleExecuteTool("read_maps", { method: "list" })}
+                  disabled={!status?.authenticated || executingTool === "read_maps"}
                   className="w-full mt-2 py-1 px-2 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 font-medium text-[10px] flex items-center justify-center gap-1 transition cursor-pointer"
                 >
-                  {executingTool === "carto_sql_query" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-amber-400" />}
-                  <span>Query Parcel Buffers</span>
+                  {executingTool === "read_maps" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-amber-400" />}
+                  <span>List Saved Maps</span>
                 </button>
               </div>
 
-              {/* Feature 4: CARTO Builder Map Integration */}
+              {/* Feature 4: CARTO Data Observatory */}
               <div className="p-3 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 hover:border-zinc-700 transition">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-bold text-zinc-200">
-                    <Layers className="w-3.5 h-3.5 text-purple-400" />
-                    <span>CARTO Builder Sync</span>
+                    <Compass className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Data Observatory</span>
                   </div>
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-400 font-mono">
-                    Maps API
+                    search_data_observatory
                   </span>
                 </div>
                 <p className="text-[11px] text-zinc-400 leading-relaxed">
-                  Export 3D twin parcel geometries and building massing models directly into CARTO Builder map projects.
+                  Search curated spatial datasets (demographics, human mobility, environmental climate indices).
                 </p>
-                <a
-                  href="https://app.carto.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full mt-2 py-1 px-2 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-[10px] flex items-center justify-center gap-1 transition cursor-pointer text-center"
+                <button
+                  onClick={() => handleExecuteTool("search_data_observatory", { method: "list_filters" })}
+                  disabled={!status?.authenticated || executingTool === "search_data_observatory"}
+                  className="w-full mt-2 py-1 px-2 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 font-medium text-[10px] flex items-center justify-center gap-1 transition cursor-pointer"
                 >
-                  <ExternalLink className="w-3 h-3 text-purple-400" />
-                  <span>Open CARTO Workspace</span>
-                </a>
+                  {executingTool === "search_data_observatory" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-purple-400" />}
+                  <span>Browse Catalog Filters</span>
+                </button>
               </div>
             </div>
           </div>
