@@ -450,17 +450,17 @@ export default function MapViewer() {
     pitch: -35
   });
 
-  // Layer toggles state
+  // Layer toggles state - clean, zero-lag architectural defaults (no clutter)
   const [layers, setLayers] = useState<LayerState>({
     buildings: true,
-    metro: true,
-    flyovers: true,
-    roads: true,
-    parks: true,
+    metro: false,
+    flyovers: false,
+    roads: false,
+    parks: false,
     trees: true,
-    lakes: true,
-    drains: true,
-    wards: true,
+    lakes: false,
+    drains: false,
+    wards: false,
     terrain: true
   });
 
@@ -898,6 +898,7 @@ export default function MapViewer() {
       construct3DMetroNetwork(Cesium, metroDS, BENGALURU_METRO_LINES);
       await viewer.dataSources.add(metroDS);
       metroDataSourceRef.current = metroDS;
+      metroDS.show = layersRef.current.metro;
 
       // 4. Add 3D Elevated Flyovers, Expressways & Interchanges
       setLoadingMessage("Erecting 3D elevated flyovers & expressways with support pillars...");
@@ -940,41 +941,10 @@ export default function MapViewer() {
           1.6,
           "#71717a"
         );
-
-        // Midpoint landmark label
-        const midIdx = Math.floor(coords.length / 2);
-        const midPoint = coords[midIdx];
-        flyoversDS.entities.add({
-          name: flyover.name,
-          position: Cesium.Cartesian3.fromDegrees(midPoint[0], midPoint[1], flyover.deckHeight + 6),
-          properties: {
-            category: flyover.type,
-            deckHeight: flyover.deckHeight,
-            description: flyover.description
-          },
-          point: {
-            pixelSize: 6,
-            color: Cesium.Color.fromCssColorString(flyover.color),
-            outlineColor: Cesium.Color.WHITE,
-            outlineWidth: 1.5,
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
-          },
-          label: {
-            text: `🌉 ${flyover.name}`,
-            font: "11px -apple-system, BlinkMacSystemFont, sans-serif",
-            style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-            fillColor: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.BLACK,
-            outlineWidth: 2,
-            verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-            pixelOffset: new Cesium.Cartesian2(0, -12),
-            heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-            distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 9000)
-          }
-        });
       });
       await viewer.dataSources.add(flyoversDS);
       flyoversDataSourceRef.current = flyoversDS;
+      flyoversDS.show = layersRef.current.flyovers;
 
       // 5. Add Landmark Callout Labels
       const landmarkLabelsDS = new Cesium.CustomDataSource("bengaluru-3d-landmarks");
@@ -1011,6 +981,7 @@ export default function MapViewer() {
       });
       await viewer.dataSources.add(landmarkLabelsDS);
       landmarksDataSourceRef.current = landmarkLabelsDS;
+      landmarkLabelsDS.show = false; // Hidden by default to eliminate visual billboard clutter
 
       // 6. Add 3D Procedural Trees across Bengaluru Parks & Avenues (High-Speed Batched Primitives)
       setLoadingMessage("Spawning 3D procedural tree canopies across Bengaluru parks...");
@@ -1025,8 +996,7 @@ export default function MapViewer() {
       await viewer.dataSources.add(pinDS);
       pinDataSourceRef.current = pinDS;
 
-      // Automatically isolate active precinct circle & mask outer city
-      handleToggleBuilderFocus(true, 1000, 12.9716, 77.5946);
+      // Initial state: Free roaming mode across the 3D twin (no forced precinct mask until site is selected)
 
       // 10. Interactive Digital Twin Click-to-Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -1287,41 +1257,11 @@ export default function MapViewer() {
                     properties: entity.properties,
                     polyline: {
                       positions: hierarchy.positions,
-                      width: 2.8,
+                      width: 2.0,
                       material: color.brighten(0.35, new Cesium.Color()),
                       clampToGround: true,
                       classificationType: Cesium.ClassificationType.TERRAIN,
                       distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 95000)
-                    }
-                  });
-
-                  // Centroid badge label
-                  const center = Cesium.BoundingSphere.fromPoints(hierarchy.positions).center;
-                  wardsDS.entities.add({
-                    name: `Ward ${wardNo}: ${wardName}`,
-                    position: center,
-                    properties: entity.properties,
-                    label: {
-                      text: `🏛️ ${wardNo}. ${wardName}`,
-                      font: "bold 11px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-                      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-                      fillColor: Cesium.Color.WHITE,
-                      outlineColor: Cesium.Color.fromCssColorString("#09090b"),
-                      outlineWidth: 3,
-                      showBackground: true,
-                      backgroundColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.88),
-                      backgroundPadding: new Cesium.Cartesian2(6, 4),
-                      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
-                    },
-                    point: {
-                      pixelSize: 5,
-                      color: color,
-                      outlineColor: Cesium.Color.WHITE,
-                      outlineWidth: 1.5,
-                      heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-                      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 24000)
                     }
                   });
                 }

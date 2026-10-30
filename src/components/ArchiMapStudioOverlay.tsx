@@ -557,113 +557,115 @@ export default function ArchiMapStudioOverlay({
                 </div>
               )}
 
-              {/* SECTION 1: AREA (Circle, Rectangle, Polygon) */}
-              <div className="pt-3 space-y-2.5">
-                <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                  AREA
-                </div>
-
-                {/* Shape Selection Grid */}
-                <div className="grid grid-cols-3 gap-1.5">
-                  <button
-                    onClick={() => setShape("circle")}
-                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
-                      shape === "circle"
-                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <span className="text-sm">⊙</span>
-                    <span>Circle</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShape("rectangle")}
-                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
-                      shape === "rectangle"
-                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <span className="text-sm">▭</span>
-                    <span>Rectangle</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShape("polygon")}
-                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
-                      shape === "polygon"
-                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <span className="text-sm">⬡</span>
-                    <span>Polygon</span>
-                  </button>
-                </div>
-
-                {/* Diameter Input & Slider */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">Diameter</span>
-                    <div className="flex items-center gap-1 font-mono">
-                      <input
-                        type="number"
-                        value={diameterFt}
-                        onChange={(e) => handleDiameterChange(Number(e.target.value))}
-                        className="w-16 bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-right text-xs text-white focus:outline-none focus:border-amber-400"
-                      />
-                      <span className="text-zinc-400 text-[10px]">ft</span>
-                    </div>
+              {/* SECTION 1: AREA (Circle, Rectangle, Polygon) - Only when site is active */}
+              {hasSelectedArea && (
+                <div className="pt-3 space-y-2.5">
+                  <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                    AREA
                   </div>
-                  <input
-                    type="range"
-                    min={1000}
-                    max={10000}
-                    step={100}
-                    value={diameterFt}
-                    onChange={(e) => handleDiameterChange(Number(e.target.value))}
-                    className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
-                  />
-                </div>
 
-                {/* Dynamic Area Statistics (Indian & International Units) */}
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-zinc-400">Area</span>
-                  <span className="text-zinc-200 font-mono text-[11px]">
-                    {areaSqKm} km² · {areaAcres} ac ({areaSqMi} sq mi)
-                  </span>
-                </div>
+                  {/* Shape Selection Grid */}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      onClick={() => setShape("circle")}
+                      className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
+                        shape === "circle"
+                          ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                          : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <span className="text-sm">⊙</span>
+                      <span>Circle</span>
+                    </button>
 
-                {/* Spatial Engine Status */}
-                <div className="flex items-center justify-between text-xs py-1">
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    LIVE TWIN
-                  </span>
-                  <span className="text-[11px] text-zinc-400">
-                    Real-time <strong className="text-zinc-200">OSM Spatial</strong>
-                  </span>
-                </div>
+                    <button
+                      onClick={() => setShape("rectangle")}
+                      className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
+                        shape === "rectangle"
+                          ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                          : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <span className="text-sm">▭</span>
+                      <span>Rectangle</span>
+                    </button>
 
-                {/* Action buttons: Unlock area / Recenter */}
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <button
-                    onClick={onOpenArchiInspector}
-                    className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition"
-                  >
-                    <Lock className="w-3 h-3 text-zinc-400" />
-                    <span>Unlock area</span>
-                  </button>
+                    <button
+                      onClick={() => setShape("polygon")}
+                      className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition ${
+                        shape === "polygon"
+                          ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
+                          : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
+                      }`}
+                    >
+                      <span className="text-sm">⬡</span>
+                      <span>Polygon</span>
+                    </button>
+                  </div>
 
-                  <button
-                    onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
-                    className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition"
-                  >
-                    <Crosshair className="w-3 h-3 text-zinc-400" />
-                    <span>Recenter</span>
-                  </button>
+                  {/* Diameter Input & Slider */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-zinc-400">Diameter</span>
+                      <div className="flex items-center gap-1 font-mono">
+                        <input
+                          type="number"
+                          value={diameterFt}
+                          onChange={(e) => handleDiameterChange(Number(e.target.value))}
+                          className="w-16 bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-right text-xs text-white focus:outline-none focus:border-amber-400"
+                        />
+                        <span className="text-zinc-400 text-[10px]">ft</span>
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={1000}
+                      max={10000}
+                      step={100}
+                      value={diameterFt}
+                      onChange={(e) => handleDiameterChange(Number(e.target.value))}
+                      className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Dynamic Area Statistics (Indian & International Units) */}
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="text-zinc-400">Area</span>
+                    <span className="text-zinc-200 font-mono text-[11px]">
+                      {areaSqKm} km² · {areaAcres} ac ({areaSqMi} sq mi)
+                    </span>
+                  </div>
+
+                  {/* Spatial Engine Status */}
+                  <div className="flex items-center justify-between text-xs py-1">
+                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      LIVE TWIN
+                    </span>
+                    <span className="text-[11px] text-zinc-400">
+                      Real-time <strong className="text-zinc-200">OSM Spatial</strong>
+                    </span>
+                  </div>
+
+                  {/* Action buttons: Unlock area / Recenter */}
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <button
+                      onClick={onOpenArchiInspector}
+                      className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                    >
+                      <Lock className="w-3 h-3 text-zinc-400" />
+                      <span>Unlock area</span>
+                    </button>
+
+                    <button
+                      onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
+                      className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                    >
+                      <Crosshair className="w-3 h-3 text-zinc-400" />
+                      <span>Recenter</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* SECTION 2: DATE • TIME (Solar Sun Simulation) */}
               <div className="pt-3 space-y-2.5">
