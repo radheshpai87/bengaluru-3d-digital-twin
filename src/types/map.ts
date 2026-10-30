@@ -51,3 +51,24 @@ export interface InspectorData {
   lat: number;
   details?: Record<string, string>;
 }
+
+export interface SelectedBuildingData {
+  id?: string;
+  name: string;
+  typology: string;
+  heightM: number;
+  heightFt: number;
+  floors: number;
+  footprintSqM: number;
+  footprintSqFt: number;
+  gfaSqM: number;
+  gfaSqFt: number;
+  elevationM: number;
+  lat: number;
+  lon: number;
+  zoning?: string;
+  roadAccessWidthM?: number;
+  permissibleHeightM?: number;
+  details?: Record<string, string>;
+}
+
