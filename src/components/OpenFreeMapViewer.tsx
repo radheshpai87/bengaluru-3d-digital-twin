@@ -17,8 +17,14 @@ import ArchiMapStudioOverlay from "@/components/ArchiMapStudioOverlay";
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
-import { generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
 import { PenTool, RotateCcw } from "lucide-react";
+
+// Helper to compute perimeter handle point at circle edge
+const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
+  const cosLat = Math.cos((centerLat * Math.PI) / 180);
+  const lonOffset = radiusM / (111320 * cosLat);
+  return [centerLon + lonOffset, centerLat];
+};
 
 interface OpenFreeMapViewerProps {
   onSwitchToCesiumBackup?: () => void;
@@ -27,6 +33,8 @@ interface OpenFreeMapViewerProps {
 export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMapViewerProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const centerMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const resizeMarkerRef = useRef<maplibregl.Marker | null>(null);
 
   // Core Map State
   const [loading, setLoading] = useState<boolean>(true);
@@ -95,7 +103,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     flyovers: false,
     roads: true,
     parks: true,
-    trees: true,
+    trees: false, // Turned OFF - no artificial green dots
     lakes: true,
     drains: false,
     wards: false,
@@ -135,29 +143,18 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     };
   }, []);
 
-  // Update trees GeoJSON layer
-  const updateTreeSource = useCallback((map: maplibregl.Map, lat: number, lon: number, radiusM: number) => {
-    const treeData = generateBengaluruUrbanTrees(lat, lon, radiusM);
-    const geojson: GeoJSON.FeatureCollection = {
-      type: "FeatureCollection",
-      features: treeData.map((t, idx) => ({
-        type: "Feature",
-        id: idx,
-        properties: {
-          height: t.height || 10,
-          radius: t.canopyRadius || 4,
-          elevation: t.elevation || 920
-        },
-        geometry: {
-          type: "Point",
-          coordinates: [t.lon, t.lat]
-        }
-      }))
-    };
-
-    const source = map.getSource("openfreemap-trees") as maplibregl.GeoJSONSource;
-    if (source) {
-      source.setData(geojson);
+  // Sync center and radius markers to coordinates and radius
+  const syncMarkersToCoordinates = useCallback((lon: number, lat: number, radiusM: number) => {
+    if (centerMarkerRef.current) {
+      centerMarkerRef.current.setLngLat([lon, lat]);
+    }
+    if (resizeMarkerRef.current) {
+      const [hLon, hLat] = getPerimeterPoint(lon, lat, radiusM);
+      resizeMarkerRef.current.setLngLat([hLon, hLat]);
+      const labelEl = document.getElementById("circle-radius-label");
+      if (labelEl) {
+        labelEl.textContent = radiusM >= 1000 ? `${(radiusM / 1000).toFixed(2)} km` : `${radiusM} m`;
+      }
     }
   }, []);
 
@@ -248,11 +245,6 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           : ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12]
       );
     }
-
-    if (map.getLayer("tree-canopy")) {
-      map.setPaintProperty("tree-canopy", "circle-radius", next ? 10 : 7);
-      map.setPaintProperty("tree-canopy", "circle-opacity", next ? 0.95 : 0.85);
-    }
   }, []);
 
   // Toggle 2D / 3D Mode
@@ -297,8 +289,12 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     });
     setSiteCoordinates({ lat, lon, elevation: 920 });
     setHasSelectedArea(true);
-    updateTreeSource(map, lat, lon, focusRadiusMRef.current);
-  }, [updateTreeSource]);
+    const circleSource = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
+    if (circleSource) {
+      circleSource.setData(createCircleGeoJSON(lon, lat, focusRadiusMRef.current));
+    }
+    syncMarkersToCoordinates(lon, lat, focusRadiusMRef.current);
+  }, [createCircleGeoJSON, syncMarkersToCoordinates]);
 
   // Initialize MapLibre GL with OpenFreeMap Style
   useEffect(() => {
@@ -410,9 +406,10 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         type: "line",
         source: "precinct-focus-circle",
         paint: {
-          "line-color": "#18181b",
-          "line-width": 3.0,
-          "line-opacity": 0.9
+          "line-color": "#10b981",
+          "line-width": 2.5,
+          "line-dasharray": [3, 2],
+          "line-opacity": 0.85
         }
       });
       map.addLayer({
@@ -420,64 +417,106 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         type: "fill",
         source: "precinct-focus-circle",
         paint: {
-          "fill-color": "#38bdf8",
-          "fill-opacity": 0.04
+          "fill-color": "#10b981",
+          "fill-opacity": 0.05
         }
       });
 
-      // 4. Add Procedural 3D Trees Layer
-      const initialTrees = generateBengaluruUrbanTrees(12.9791, 77.5856, 1000);
-      map.addSource("openfreemap-trees", {
-        type: "geojson",
-        data: {
-          type: "FeatureCollection",
-          features: initialTrees.map((t, idx) => ({
-            type: "Feature",
-            id: idx,
-            properties: {
-              height: t.height || 10,
-              radius: t.canopyRadius || 4
-            },
-            geometry: {
-              type: "Point",
-              coordinates: [t.lon, t.lat]
-            }
-          }))
+      // A. Interactive Center Draggable Pin (Drag to move circle center)
+      const centerEl = document.createElement("div");
+      centerEl.className = "flex flex-col items-center cursor-grab active:cursor-grabbing select-none";
+      centerEl.innerHTML = `
+        <div style="background: rgba(18,18,20,0.92); border: 1.5px solid #10b981; color: #34d399; font-family: ui-monospace, monospace; font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 9999px; box-shadow: 0 4px 12px rgba(0,0,0,0.6); display: flex; align-items: center; gap: 5px; pointer-events: none; margin-bottom: 2px; white-space: nowrap;">
+          <span style="width: 6px; height: 6px; border-radius: 50%; background: #10b981; display: inline-block;"></span>
+          <span>Site Center · Drag to move</span>
+        </div>
+        <div style="width: 22px; height: 22px; border-radius: 50%; background: rgba(16,185,129,0.3); border: 2.5px solid #10b981; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 10px rgba(16,185,129,0.6);">
+          <div style="width: 8px; height: 8px; border-radius: 50%; background: #ffffff;"></div>
+        </div>
+      `;
+
+      const centerMarker = new maplibregl.Marker({
+        element: centerEl,
+        draggable: true,
+        anchor: "center"
+      })
+        .setLngLat([siteCoordinates.lon, siteCoordinates.lat])
+        .addTo(map);
+
+      centerMarker.on("drag", () => {
+        const lngLat = centerMarker.getLngLat();
+        const newLon = Number(lngLat.lng.toFixed(5));
+        const newLat = Number(lngLat.lat.toFixed(5));
+        siteCoordinatesRef.current = { lat: newLat, lon: newLon, elevation: 920 };
+        setSiteCoordinates({ lat: newLat, lon: newLon, elevation: 920 });
+
+        const cSrc = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
+        if (cSrc) {
+          cSrc.setData(createCircleGeoJSON(newLon, newLat, focusRadiusMRef.current));
+        }
+
+        if (resizeMarkerRef.current) {
+          const [hLon, hLat] = getPerimeterPoint(newLon, newLat, focusRadiusMRef.current);
+          resizeMarkerRef.current.setLngLat([hLon, hLat]);
+        }
+      });
+      centerMarkerRef.current = centerMarker;
+
+      // B. Interactive Perimeter Resize Handle (Drag to make circle bigger / smaller)
+      const resizeEl = document.createElement("div");
+      resizeEl.className = "flex items-center cursor-ew-resize active:cursor-grabbing select-none group";
+      resizeEl.innerHTML = `
+        <div style="width: 28px; height: 28px; border-radius: 50%; background: #10b981; border: 2.5px solid #ffffff; display: flex; align-items: center; justify-content: center; color: #09090b; font-weight: 900; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,0.6); transition: transform 0.15s ease;" class="hover:scale-125">
+          ↔
+        </div>
+        <div style="margin-left: 8px; background: rgba(18,18,20,0.94); border: 1px solid rgba(16,185,129,0.6); color: #6ee7b7; font-family: ui-monospace, monospace; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.6); pointer-events: none; white-space: nowrap;">
+          <span id="circle-radius-label">${focusRadiusM >= 1000 ? `${(focusRadiusM / 1000).toFixed(2)} km` : `${focusRadiusM} m`}</span> · Drag to resize
+        </div>
+      `;
+
+      const [initHLon, initHLat] = getPerimeterPoint(siteCoordinates.lon, siteCoordinates.lat, focusRadiusM);
+      const resizeMarker = new maplibregl.Marker({
+        element: resizeEl,
+        draggable: true,
+        anchor: "center"
+      })
+        .setLngLat([initHLon, initHLat])
+        .addTo(map);
+
+      resizeMarker.on("drag", () => {
+        const lngLat = resizeMarker.getLngLat();
+        const cLat = siteCoordinatesRef.current.lat;
+        const cLon = siteCoordinatesRef.current.lon;
+        const cosLat = Math.cos((cLat * Math.PI) / 180);
+        const dX = (lngLat.lng - cLon) * (111320 * cosLat);
+        const dY = (lngLat.lat - cLat) * 110540;
+        const rawDist = Math.hypot(dX, dY);
+
+        // Clamp between 100m and 5000m
+        const newRadius = Math.max(100, Math.min(5000, Math.round(rawDist / 10) * 10));
+        focusRadiusMRef.current = newRadius;
+        setFocusRadiusM(newRadius);
+
+        const labelEl = document.getElementById("circle-radius-label");
+        if (labelEl) {
+          labelEl.textContent = newRadius >= 1000 ? `${(newRadius / 1000).toFixed(2)} km` : `${newRadius} m`;
+        }
+
+        const cSrc = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
+        if (cSrc) {
+          cSrc.setData(createCircleGeoJSON(cLon, cLat, newRadius));
         }
       });
 
-      // Soft contact shadows cast southeast
-      map.addLayer({
-        id: "tree-shadow",
-        type: "circle",
-        source: "openfreemap-trees",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 4, 17, 10],
-          "circle-color": "#1e293b",
-          "circle-opacity": 0.25,
-          "circle-translate": [3, 4]
-        }
+      resizeMarker.on("dragend", () => {
+        const [snapLon, snapLat] = getPerimeterPoint(
+          siteCoordinatesRef.current.lon,
+          siteCoordinatesRef.current.lat,
+          focusRadiusMRef.current
+        );
+        resizeMarker.setLngLat([snapLon, snapLat]);
       });
-
-      // Organic green canopy
-      map.addLayer({
-        id: "tree-canopy",
-        type: "circle",
-        source: "openfreemap-trees",
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 3.5, 17, 8.5],
-          "circle-color": [
-            "match",
-            ["%", ["id"], 3],
-            0, "#4ade80", // Emerald Green
-            1, "#86efac", // Light Foliage Green
-            "#22c55e"     // Deep Forest Green
-          ],
-          "circle-stroke-width": 1.2,
-          "circle-stroke-color": "#166534",
-          "circle-opacity": 0.92
-        }
-      });
+      resizeMarkerRef.current = resizeMarker;
     });
 
     // Camera Telemetry Listener
@@ -517,6 +556,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
             const avgLon = next.reduce((s, c) => s + c[0], 0) / 4;
             const avgLat = next.reduce((s, c) => s + c[1], 0) / 4;
             setSiteCoordinates({ lat: avgLat, lon: avgLon, elevation: 920 });
+            syncMarkersToCoordinates(avgLon, avgLat, focusRadiusMRef.current);
           }
         }
         return;
@@ -530,12 +570,12 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         isPickingSiteRef.current = false;
       }
 
-      // Update precinct circle position
+      // Update precinct circle position and markers
       const circleSource = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
       if (circleSource) {
         circleSource.setData(createCircleGeoJSON(lon, lat, focusRadiusMRef.current));
       }
-      updateTreeSource(map, lat, lon, focusRadiusMRef.current);
+      syncMarkersToCoordinates(lon, lat, focusRadiusMRef.current);
 
       // Query clicked 3D building feature
       const features = map.queryRenderedFeatures(e.point, { layers: ["building-3d"] });
@@ -574,9 +614,11 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
     });
 
     return () => {
+      if (centerMarkerRef.current) centerMarkerRef.current.remove();
+      if (resizeMarkerRef.current) resizeMarkerRef.current.remove();
       map.remove();
     };
-  }, [applyBuildingColorTheme, createCircleGeoJSON, updateTreeSource]);
+  }, [applyBuildingColorTheme, createCircleGeoJSON, syncMarkersToCoordinates]);
 
   // Navigation Handlers
   const handleZoomIn = () => mapRef.current?.zoomIn();
@@ -620,7 +662,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
             if (circleSource) {
               circleSource.setData(createCircleGeoJSON(siteCoordinatesRef.current.lon, siteCoordinatesRef.current.lat, r));
             }
-            updateTreeSource(map, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon, r);
+            syncMarkersToCoordinates(siteCoordinatesRef.current.lon, siteCoordinatesRef.current.lat, r);
           }
         }}
         onFlyToLocation={flyToLocation}

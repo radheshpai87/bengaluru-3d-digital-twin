@@ -290,6 +290,10 @@ export default function ArchiMapStudioOverlay({
   const [shape, setShape] = useState<"circle" | "rectangle" | "polygon">("circle");
   const [diameterFt, setDiameterFt] = useState<number>(Math.round(focusRadiusM * 2 * 3.28084));
 
+  useEffect(() => {
+    setDiameterFt(Math.round(focusRadiusM * 2 * 3.28084));
+  }, [focusRadiusM]);
+
   // Time & Solar states
   const [periodTab, setPeriodTab] = useState<"Period" | "Annual" | "Monthly" | "Daily">("Daily");
   const [month, setMonth] = useState<number>(10);
