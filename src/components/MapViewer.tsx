@@ -426,7 +426,7 @@ export default function MapViewer() {
   const [tokenModalOpen, setTokenModalOpen] = useState(false);
   const [importedLayers, setImportedLayers] = useState<ImportedLayer[]>([]);
   const [meshSource, setMeshSource] = useState<Mesh3DSource>("osm");
-  const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("architectural");
+  const [twinStyle, setTwinStyle] = useState<DigitalTwinStyle>("geolibre-typology");
   const [showInkOutlines, setShowInkOutlines] = useState(true);
   const [showUrbanStudio, setShowUrbanStudio] = useState(false);
   const [showArchiMap, setShowArchiMap] = useState(false);
@@ -516,7 +516,7 @@ export default function MapViewer() {
     layersRef.current = layers;
   }, [layers]);
 
-  const [baseMap, setBaseMap] = useState<BaseMapStyle>("google-streets");
+  const [baseMap, setBaseMap] = useState<BaseMapStyle>("osm");
 
   // Read stored or env Cesium Ion token
   const getCesiumToken = useCallback(() => {
@@ -528,7 +528,7 @@ export default function MapViewer() {
     return CESIUM_EVAL_TOKEN;
   }, []);
 
-  // Update base map imagery (Architectural Positron / OpenStreetMap vs High-Res Satellite)
+  // Update base map imagery (OpenFreeMap 3D with Colorful Typology vs Satellite Map)
   const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -537,55 +537,38 @@ export default function MapViewer() {
     try {
       viewer.imageryLayers.removeAll();
 
-      const cartoKey = typeof window !== "undefined"
-        ? (localStorage.getItem("carto_basemap_api_key") || process.env.NEXT_PUBLIC_CARTO_API_KEY || "")
-        : "";
-
-      if (style === "google-streets") {
-        // Architectural Positron (with CARTO key if available, or crisp Light Gray Canvas fallback)
-        const provider = cartoKey.trim()
-          ? new Cesium.UrlTemplateImageryProvider({
-              url: `https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=${cartoKey.trim()}`,
-              subdomains: ["a", "b", "c", "d"],
-              maximumLevel: 19,
-              credit: "CARTO | MapLibre | © OpenStreetMap contributors"
-            })
-          : new Cesium.UrlTemplateImageryProvider({
-              url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-              maximumLevel: 19,
-              credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
-            });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
-      } else if (style === "osm") {
-        // Official OpenStreetMap (Standard streets and road network)
+      if (style === "osm" || style === "google-streets") {
+        // OpenFreeMap 3D / OpenStreetMap (Vibrant streets, parks, road networks)
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
           subdomains: ["a", "b", "c"],
-          maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap contributors"
+          maximumLevel: 19
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
-      } else if (style === "dark") {
-        // Dark Canvas Base
-        const provider = cartoKey.trim()
-          ? new Cesium.UrlTemplateImageryProvider({
-              url: `https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=${cartoKey.trim()}`,
-              subdomains: ["a", "b", "c", "d"],
-              maximumLevel: 19,
-              credit: "CARTO | MapLibre | © OpenStreetMap contributors"
-            })
-          : new Cesium.UrlTemplateImageryProvider({
-              url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-              maximumLevel: 19,
-              credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri Canvas Data from OpenStreetMap"
-            });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
-      } else if (style === "google-hybrid" || style === "aerial") {
+
+        // Apply "that color thing" - GeoLibre Typology Shader (sky-blue residential, amber-gold commercial, lavender institutional, coral-rose civic)
+        if (osmBuildingsRef.current) {
+          const isFocus = builderFocusModeRef.current;
+          const r = focusRadiusMRef.current;
+          const centerCartesian = Cesium.Cartesian3.fromDegrees(
+            siteCoordinatesRef.current.lon,
+            siteCoordinatesRef.current.lat,
+            siteCoordinatesRef.current.elevation || 920
+          );
+          osmBuildingsRef.current.customShader = createGeoLibreTypologyShader(
+            Cesium,
+            showInkOutlines,
+            isFocus,
+            centerCartesian,
+            r
+          );
+          setTwinStyle("geolibre-typology");
+        }
+      } else {
         // Satellite Map - Esri World Imagery with optional road reference overlay
         const satProvider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri World Imagery Data from OpenStreetMap"
+          maximumLevel: 19
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
 
@@ -595,19 +578,31 @@ export default function MapViewer() {
           maximumLevel: 19
         });
         viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
-      } else {
-        const satProvider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 19,
-          credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri World Imagery Data from OpenStreetMap"
-        });
-        baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
+
+        // Contrast architectural chalk shader so 3D buildings pop over dark satellite imagery
+        if (osmBuildingsRef.current) {
+          const isFocus = builderFocusModeRef.current;
+          const r = focusRadiusMRef.current;
+          const centerCartesian = Cesium.Cartesian3.fromDegrees(
+            siteCoordinatesRef.current.lon,
+            siteCoordinatesRef.current.lat,
+            siteCoordinatesRef.current.elevation || 920
+          );
+          osmBuildingsRef.current.customShader = createArchitecturalShader(
+            Cesium,
+            showInkOutlines,
+            isFocus,
+            centerCartesian,
+            r
+          );
+          setTwinStyle("architectural");
+        }
       }
-      setBaseMap(style);
+      setBaseMap(style === "osm" || style === "google-streets" ? "osm" : "google-hybrid");
     } catch (err) {
       console.warn("Failed to switch base map imagery:", err);
     }
-  }, []);
+  }, [showInkOutlines]);
 
   // Switch Digital Twin visual shader styles (UrbanExport & GeoLibre)
   const handleSwitchTwinStyle = useCallback((style: DigitalTwinStyle) => {
@@ -1007,24 +1002,14 @@ export default function MapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: Architectural Positron / Light Gray Canvas (Zero watermarks, matching Archimaps palette)
-      const cartoKey = typeof window !== "undefined"
-        ? (localStorage.getItem("carto_basemap_api_key") || process.env.NEXT_PUBLIC_CARTO_API_KEY || "")
-        : "";
+      // Base imagery provider: OpenFreeMap 3D / OpenStreetMap (Vibrant street cartography, parks, water)
+      const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
+        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        subdomains: ["a", "b", "c"],
+        maximumLevel: 19
+      });
 
-      const initialBaseProvider = cartoKey.trim()
-        ? new Cesium.UrlTemplateImageryProvider({
-            url: `https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=${cartoKey.trim()}`,
-            subdomains: ["a", "b", "c", "d"],
-            maximumLevel: 19,
-            credit: "CARTO | MapLibre | © OpenStreetMap contributors"
-          })
-        : new Cesium.UrlTemplateImageryProvider({
-            url: "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-            maximumLevel: 19,
-            credit: "MapLibre | © OpenStreetMap · Overture Maps Foundation | Esri Canvas Data from OpenStreetMap"
-          });
-
+      const dummyCreditDiv = document.createElement("div");
       viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
         timeline: false,
@@ -1036,6 +1021,7 @@ export default function MapViewer() {
         baseLayerPicker: false,
         infoBox: false,
         selectionIndicator: false,
+        creditContainer: dummyCreditDiv,
         terrainProvider: initialTerrain,
         baseLayer: new Cesium.ImageryLayer(initialBaseProvider),
         shouldAnimate: false
@@ -1060,13 +1046,12 @@ export default function MapViewer() {
       viewer.resolutionScale = 1.0; // Locked to 1.0 for silky smooth native performance
       viewer.useBrowserRecommendedResolution = true;
 
-      // 2. Add Cesium OSM 3D Buildings - Turbo LOD Streaming & Architectural Clay Shader
-      setLoadingMessage("Synthesizing 3D buildings with architectural digital twin shaders...");
+      // 2. Add Cesium OSM 3D Buildings - With "that color thing" GeoLibre Typology Shader
+      setLoadingMessage("Synthesizing 3D buildings with colorful typology shaders...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
         const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
-        osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
-        osmBuildings.customShader = createArchitecturalShader(Cesium, true, true, initCenter, 1000);
+        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, true, initCenter, 1000);
 
         // High-Fidelity 3D OSM Buildings streaming
         osmBuildings.maximumScreenSpaceError = 8.0;

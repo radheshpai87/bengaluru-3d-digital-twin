@@ -478,40 +478,29 @@ export default function ArchiMapStudioOverlay({
             </div>
           </div>
 
-          {/* Base Map Switcher: Archi Canvas vs Street Map vs Satellite */}
+          {/* Base Map Switcher: OpenFreeMap 3D vs Satellite Map */}
           <div className="hidden md:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
             <button
-              onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-streets")}
-              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
-                baseMap === "google-streets"
-                  ? "bg-white text-zinc-950 font-bold shadow"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              title="Architectural Canvas (Positron / Light Gray - Zero watermarks)"
-            >
-              <span>🏛️ Archi Canvas</span>
-            </button>
-            <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("osm")}
-              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
-                baseMap === "osm"
-                  ? "bg-white text-zinc-950 font-bold shadow"
+              className={`px-3 py-1 rounded font-semibold transition flex items-center gap-1.5 cursor-pointer ${
+                baseMap === "osm" || baseMap === "google-streets"
+                  ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="Street Map (OpenStreetMap Standard)"
+              title="OpenFreeMap 3D (Vibrant Street Colors + 3D Building Typology)"
             >
-              <span>🗺️ Street Map</span>
+              <span>🗺️ OpenFreeMap 3D</span>
             </button>
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}
-              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1 cursor-pointer ${
+              className={`px-3 py-1 rounded font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                 baseMap === "google-hybrid" || baseMap === "aerial"
-                  ? "bg-white text-zinc-950 font-bold shadow"
+                  ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="Satellite (Esri World Imagery)"
+              title="Satellite Map (Esri World Imagery)"
             >
-              <span>🛰️ Satellite</span>
+              <span>🛰️ Satellite Map</span>
             </button>
           </div>
 

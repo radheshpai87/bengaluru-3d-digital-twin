@@ -530,24 +530,24 @@ export default function Sidebar({
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
-                    onClick={() => onChangeBaseMap("google-streets")}
+                    onClick={() => onChangeBaseMap("osm")}
                     className={`p-1.5 rounded border text-left transition ${
-                      baseMap === "google-streets"
-                        ? "bg-zinc-800 border-emerald-500 text-emerald-300 font-medium"
+                      baseMap === "osm" || baseMap === "google-streets"
+                        ? "bg-amber-400/20 border-amber-400 text-amber-300 font-medium"
                         : "bg-[#202024] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    Google Streets
+                    🗺️ OpenFreeMap 3D
                   </button>
                   <button
                     onClick={() => onChangeBaseMap("google-hybrid")}
                     className={`p-1.5 rounded border text-left transition ${
-                      baseMap === "google-hybrid"
-                        ? "bg-zinc-800 border-emerald-500 text-emerald-300 font-medium"
+                      baseMap === "google-hybrid" || baseMap === "aerial"
+                        ? "bg-amber-400/20 border-amber-400 text-amber-300 font-medium"
                         : "bg-[#202024] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    Google Satellite
+                    🛰️ Satellite Map
                   </button>
                 </div>
               </div>

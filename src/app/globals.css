@@ -61,10 +61,14 @@ body {
 .cesium-viewer-errorPanel,
 .cesium-viewer-bottom,
 .cesium-widget-credits,
+.cesium-credit-container,
 .cesium-credit-logoContainer,
 .cesium-credit-textContainer,
 .cesium-credit-expand-link {
   display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
 }
 
 /* Custom scrollbars for clean sidebar */
