@@ -31,7 +31,7 @@ export default function MapViewer() {
   const [engine, setEngine] = useState<"openfreemap" | "cesium">("openfreemap");
 
   if (engine === "cesium") {
-    return <CesiumMapViewerBackup />;
+    return <CesiumMapViewerBackup onSwitchToOpenFreeMap={() => setEngine("openfreemap")} />;
   }
 
   return <OpenFreeMapViewer onSwitchToCesiumBackup={() => setEngine("cesium")} />;

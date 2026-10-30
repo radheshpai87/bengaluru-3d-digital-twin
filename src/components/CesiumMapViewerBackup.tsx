@@ -21,13 +21,44 @@ import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import { PenTool, RotateCcw } from "lucide-react";
-import { calculatePolygonAreaAndLengths } from "@/utils/land-due-diligence";
-import { create3DTreePrimitives, generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
+import {
+  createRectangularCorners,
+  calculatePolygonAreaAndLengths,
+  evaluateSite
+} from "@/utils/land-due-diligence";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
 import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
-import ArchiMapStudioOverlay from "@/components/ArchiMapStudioOverlay";
+import ArchiMapStudioOverlay, { ActivePlotData, ActiveBuildingConfig } from "@/components/ArchiMapStudioOverlay";
 import { useAuth } from "@/context/AuthContext";
+
+// Helper to compute perimeter handle point at circle edge
+const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
+  const cosLat = Math.cos((centerLat * Math.PI) / 180);
+  const lonOffset = radiusM / (111320 * cosLat);
+  return [centerLon + lonOffset, centerLat];
+};
+
+// Helper to compute setback building footprint from plot corners
+const computeBuildingFootprint = (corners: [number, number][], setbackScale = 0.82): [number, number][] => {
+  if (!corners || corners.length < 3) return corners || [];
+  const n = corners.length;
+  let cx = 0;
+  let cy = 0;
+  for (const c of corners) {
+    cx += c[0];
+    cy += c[1];
+  }
+  cx /= n;
+  cy /= n;
+
+  const footprint: [number, number][] = corners.map(([x, y]) => [
+    cx + (x - cx) * setbackScale,
+    cy + (y - cy) * setbackScale
+  ]);
+  footprint.push(footprint[0]); // close loop
+  return footprint;
+};
 
 const CESIUM_EVAL_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6Im01MDBjRTVZclBWTmwycGsiLCJqdGkiOiI3NGFjZmI5MS01MDAwLTQwZTktOTlkMC01OTJkN2E2MmQ5OTgiLCJpZCI6MjU5LCJzdWIiOiJDZXNpdW1KUyIsImlzcyI6Imh0dHBzOi8vYXBpLmNlc2l1bS5jb20iLCJhdWQiOiIxLjE0NiBSZWxlYXNlIC0gRGVsZXRlIG9uIERlY2VtYmVyIDEsIDIwMjYiLCJpYXQiOjE3OTAzMTMyMTJ9.4CskcFdVNW5VgLW2iBnYt2GIW2Yl9Q5u6T8gSRK4rkU";
 
@@ -44,6 +75,9 @@ function loadCesium(): Promise<any> {
 
   const ensurePrototypes = (C: any) => {
     if (!C) return;
+    if (typeof C.showErrorPanel !== "function") {
+      C.showErrorPanel = function () {};
+    }
     if (C.CesiumWidget && C.CesiumWidget.prototype) {
       C.CesiumWidget.prototype.showErrorPanel = function () {};
     }
@@ -407,7 +441,11 @@ function generateSupportPillars(
   }
 }
 
-export default function MapViewer() {
+interface CesiumMapViewerBackupProps {
+  onSwitchToOpenFreeMap?: () => void;
+}
+
+export default function CesiumMapViewerBackup({ onSwitchToOpenFreeMap }: CesiumMapViewerBackupProps = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
   const cesiumRef = useRef<any>(null);
@@ -455,11 +493,11 @@ export default function MapViewer() {
   }, [studioMode]);
 
   // Site selection state for Naksha 3D - Architectural circular focus defaults
-  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(false);
-  const hasSelectedAreaRef = useRef<boolean>(false);
+  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(true);
+  const hasSelectedAreaRef = useRef<boolean>(true);
   const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
-  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
-  const builderFocusModeRef = useRef<boolean>(false);
+  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(true);
+  const builderFocusModeRef = useRef<boolean>(true);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusRadiusMRef = useRef<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
@@ -492,6 +530,21 @@ export default function MapViewer() {
   useEffect(() => {
     siteCoordinatesRef.current = siteCoordinates;
   }, [siteCoordinates]);
+
+  // Active Plot & 3D Building States
+  const [activePlot, setActivePlot] = useState<ActivePlotData | null>(null);
+  const activePlotRef = useRef<ActivePlotData | null>(null);
+  useEffect(() => {
+    activePlotRef.current = activePlot;
+  }, [activePlot]);
+
+  const [buildingConfig, setBuildingConfig] = useState<ActiveBuildingConfig>({
+    floors: 4,
+    buildingType: "residential",
+    roadWidthM: 12.0
+  });
+
+  const [siteEvaluation, setSiteEvaluation] = useState<SiteEvaluationResult | null>(null);
 
   // 4-Corner Plot Polygon Drawing State
   const plotDrawingDSRef = useRef<any>(null);
@@ -740,45 +793,69 @@ export default function MapViewer() {
         }
       });
 
-      // 4. Crisp Dark Charcoal Perimeter Ring (matching architectural diorama standard)
+      // 4. Emerald Perimeter Ring (matching Naksha 3D standard)
       ds.entities.add({
         name: "Precinct Boundary Ring",
         polyline: {
           positions: [...ringPts, ringPts[0]],
           width: 3.0,
-          material: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.95),
+          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.95),
           clampToGround: true
         }
       });
 
-      // 5. Isolate 3D diamond trees strictly inside the precinct circle
-      try {
-        if (treePrimitivesRef.current) {
-          viewer.scene.primitives.remove(treePrimitivesRef.current);
-          treePrimitivesRef.current = null;
+      // 5. Site Center and Perimeter Resize Interactive Markers
+      const elev = siteCoordinatesRef.current.elevation || 920;
+      ds.entities.add({
+        id: "site-center-pin",
+        name: "Site Center Marker",
+        position: Cesium.Cartesian3.fromDegrees(lon, lat, elev + 2),
+        point: {
+          pixelSize: 14,
+          color: Cesium.Color.fromCssColorString("#10b981"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        label: {
+          text: "● Site Center · Click to Relocate",
+          font: "bold 11px ui-monospace, monospace",
+          fillColor: Cesium.Color.fromCssColorString("#34d399"),
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.92),
+          backgroundPadding: new Cesium.Cartesian2(8, 4),
+          pixelOffset: new Cesium.Cartesian2(0, -22),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
         }
-        const isolatedTrees = generateBengaluruUrbanTrees(lat, lon, r);
-        const newTreeColl = create3DTreePrimitives(Cesium, isolatedTrees, viewer.scene);
-        newTreeColl.show = viewMode === "3D";
-        viewer.scene.primitives.add(newTreeColl);
-        treePrimitivesRef.current = newTreeColl;
-      } catch (err) {
-        console.warn("Failed to update precinct trees:", err);
-      }
+      });
+
+      const [hLon, hLat] = getPerimeterPoint(lon, lat, r);
+      ds.entities.add({
+        id: "perimeter-resize-pin",
+        name: "Perimeter Resize Marker",
+        position: Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2),
+        point: {
+          pixelSize: 12,
+          color: Cesium.Color.fromCssColorString("#10b981"),
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 2,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        label: {
+          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Radius`,
+          font: "bold 11px ui-monospace, monospace",
+          fillColor: Cesium.Color.fromCssColorString("#6ee7b7"),
+          showBackground: true,
+          backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.92),
+          backgroundPadding: new Cesium.Cartesian2(8, 4),
+          pixelOffset: new Cesium.Cartesian2(0, -22),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        }
+      });
     } else {
-      // Restore full city trees when focus is cleared
-      try {
-        if (treePrimitivesRef.current) {
-          viewer.scene.primitives.remove(treePrimitivesRef.current);
-          treePrimitivesRef.current = null;
-        }
-        const allTrees = generateBengaluruUrbanTrees();
-        const treeColl = create3DTreePrimitives(Cesium, allTrees, viewer.scene);
-        treeColl.show = viewMode === "3D";
-        viewer.scene.primitives.add(treeColl);
-        treePrimitivesRef.current = treeColl;
-      } catch (err) {
-        console.warn("Failed to restore city trees:", err);
+      if (treePrimitivesRef.current) {
+        viewer.scene.primitives.remove(treePrimitivesRef.current);
+        treePrimitivesRef.current = null;
       }
     }
   }, [baseMap, viewMode]);
@@ -815,24 +892,11 @@ export default function MapViewer() {
       }
     }
 
-    // 2. Shift Trees Layer vertically by +45 meters
-    const r = focusRadiusMRef.current;
-    const lat = siteCoordinatesRef.current.lat;
-    const lon = siteCoordinatesRef.current.lon;
+    // 2. Strata layer exploded state
     if (treePrimitivesRef.current) {
       viewer.scene.primitives.remove(treePrimitivesRef.current);
       treePrimitivesRef.current = null;
     }
-    const trees = generateBengaluruUrbanTrees(lat, lon, r);
-    if (nextState) {
-      trees.forEach((t) => {
-        t.elevation = (t.elevation || 920) + 45.0;
-      });
-    }
-    const newTreeColl = create3DTreePrimitives(Cesium, trees, nextState ? undefined : viewer.scene);
-    newTreeColl.show = viewMode === "3D";
-    viewer.scene.primitives.add(newTreeColl);
-    treePrimitivesRef.current = newTreeColl;
 
     // 3. Draw architectural plumb lines connecting strata layers
     if (explodePlumbLinesDSRef.current) {
@@ -841,6 +905,9 @@ export default function MapViewer() {
     }
 
     if (nextState) {
+      const r = focusRadiusMRef.current;
+      const lat = siteCoordinatesRef.current.lat;
+      const lon = siteCoordinatesRef.current.lon;
       const plumbDS = new Cesium.CustomDataSource("archimap-explode-plumb-lines");
       const cardinalAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
       const cosLat = Math.cos((lat * Math.PI) / 180);
@@ -1210,14 +1277,8 @@ export default function MapViewer() {
       landmarksDataSourceRef.current = landmarkLabelsDS;
       landmarkLabelsDS.show = layersRef.current.landmarks; // Optional toggle layer
 
-      // 6. Add 3D Procedural Trees across Precinct (High-Speed Batched Primitives)
-      setLoadingMessage("Spawning 3D procedural tree canopies across precinct...");
-      const initialTrees = generateBengaluruUrbanTrees(12.9791, 77.5856, 1000);
-      const treesCollection = create3DTreePrimitives(Cesium, initialTrees, viewer.scene);
-      // In 3D mode, tree canopies render directly
-      treesCollection.show = true;
-      viewer.scene.primitives.add(treesCollection);
-      treePrimitivesRef.current = treesCollection;
+      // 6. Tree layer (turned OFF to eliminate synthetic spoke dots)
+      treePrimitivesRef.current = null;
 
       // Pin data source for search selections
       const pinDS = new Cesium.CustomDataSource("search-pins");
@@ -1255,10 +1316,29 @@ export default function MapViewer() {
               isDrawingPlotRef.current = false;
               const sumLon = nextCorners.reduce((s, c) => s + c[0], 0);
               const sumLat = nextCorners.reduce((s, c) => s + c[1], 0);
+              const avgLat = sumLat / 4;
+              const avgLon = sumLon / 4;
               setSiteCoordinates({
-                lat: sumLat / 4,
-                lon: sumLon / 4,
+                lat: avgLat,
+                lon: avgLon,
                 elevation
+              });
+              handleToggleBuilderFocus(true, focusRadiusMRef.current, avgLat, avgLon);
+              const poly = calculatePolygonAreaAndLengths(nextCorners);
+              const customPlot: ActivePlotData = {
+                id: `custom-${Date.now()}`,
+                name: "Custom Delineated Plot",
+                type: "custom",
+                corners: nextCorners,
+                areaSqFt: poly.areaSqFt,
+                areaSqM: poly.areaSqM
+              };
+              setActivePlot(customPlot);
+              setProposedBuildingState({
+                name: "Custom 3D Structure",
+                storeys: buildingConfig.floors,
+                height: buildingConfig.floors * 3.5,
+                coordinates: nextCorners
               });
             }
           }
@@ -2165,6 +2245,190 @@ export default function MapViewer() {
     }
   }, [renderPlotVisuals]);
 
+  const handleSelectPresetPlot = useCallback((widthFt: number, depthFt: number, name: string) => {
+    const corners = createRectangularCorners(
+      siteCoordinatesRef.current.lon,
+      siteCoordinatesRef.current.lat,
+      widthFt,
+      depthFt
+    );
+    const areaSqFt = widthFt * depthFt;
+    const areaSqM = Math.round(areaSqFt * 0.092903);
+    const plot: ActivePlotData = {
+      id: `preset-${widthFt}x${depthFt}-${Date.now()}`,
+      name,
+      type: "preset",
+      corners,
+      widthFt,
+      depthFt,
+      areaSqFt,
+      areaSqM
+    };
+    setActivePlot(plot);
+    setProposedBuildingState({
+      name,
+      storeys: buildingConfig.floors,
+      height: buildingConfig.floors * 3.5,
+      coordinates: corners
+    });
+  }, [buildingConfig.floors]);
+
+  const handleStartDrawCustomPlot = useCallback(() => {
+    setIsDrawingPlot(true);
+    isDrawingPlotRef.current = true;
+    setPlotCorners([]);
+    plotCornersRef.current = [];
+    if (plotDrawingDSRef.current) {
+      plotDrawingDSRef.current.entities.removeAll();
+    }
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
+    }
+  }, []);
+
+  const handleClearPlot = useCallback(() => {
+    setActivePlot(null);
+    setSiteEvaluation(null);
+    setProposedBuildingState(null);
+    setPlotCorners([]);
+    plotCornersRef.current = [];
+    if (plotDrawingDSRef.current) {
+      plotDrawingDSRef.current.entities.removeAll();
+    }
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
+    }
+  }, []);
+
+  // Re-evaluate site and update 3D building on Cesium when activePlot or buildingConfig changes
+  useEffect(() => {
+    let active = true;
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+
+    if (!activePlot) {
+      if (proposedBuildingDSRef.current) {
+        proposedBuildingDSRef.current.entities.removeAll();
+      }
+      return;
+    }
+
+    async function runEval() {
+      try {
+        const res = await evaluateSite(
+          siteCoordinates.lat,
+          siteCoordinates.lon,
+          siteCoordinates.elevation || 920,
+          {
+            plotWidthFt: activePlot!.widthFt,
+            plotDepthFt: activePlot!.depthFt,
+            customCorners: activePlot!.corners,
+            roadWidthM: buildingConfig.roadWidthM,
+            floors: buildingConfig.floors,
+            buildingType: buildingConfig.buildingType
+          }
+        );
+        if (active) {
+          setSiteEvaluation(res);
+        }
+      } catch (e) {
+        console.warn("Failed to evaluate plot:", e);
+      }
+    }
+    runEval();
+
+    // Render 3D building and plot boundary on Cesium
+    if (viewer && Cesium) {
+      if (!proposedBuildingDSRef.current) {
+        const ds = new Cesium.CustomDataSource("proposed-3d-building");
+        viewer.dataSources.add(ds);
+        proposedBuildingDSRef.current = ds;
+      }
+      const ds = proposedBuildingDSRef.current;
+      ds.entities.removeAll();
+
+      const bldgHeightM = Math.max(3.5, buildingConfig.floors * 3.5);
+      const corners = activePlot.corners;
+      const flatCoords = corners.flatMap((c) => [c[0], c[1]]);
+
+      // 1. Ground plot boundary
+      ds.entities.add({
+        name: `Plot: ${activePlot.name} (${activePlot.areaSqFt.toLocaleString()} sq ft)`,
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(flatCoords),
+          material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.20),
+          classificationType: Cesium.ClassificationType.TERRAIN
+        }
+      });
+      ds.entities.add({
+        name: "Plot Boundary Line",
+        polyline: {
+          positions: Cesium.Cartesian3.fromDegreesArray([...flatCoords, corners[0][0], corners[0][1]]),
+          width: 3.5,
+          material: new Cesium.PolylineGlowMaterialProperty({
+            glowPower: 0.25,
+            color: Cesium.Color.fromCssColorString("#f59e0b")
+          }),
+          clampToGround: true
+        }
+      });
+
+      // 2. Setback building footprint
+      const footprint = computeBuildingFootprint(corners, 0.82);
+      const footprintFlat = footprint.flatMap((c) => [c[0], c[1]]);
+
+      const colorMap = {
+        residential: "#38bdf8",
+        commercial: "#f59e0b",
+        mixed: "#c084fc"
+      };
+      const bldgHex = colorMap[buildingConfig.buildingType] || "#38bdf8";
+
+      // 3. Extruded 3D Massing
+      ds.entities.add({
+        name: `${activePlot.name} (${buildingConfig.floors} Floors)`,
+        properties: {
+          category: "Proposed 3D Building",
+          "Building Type": buildingConfig.buildingType,
+          "Floors": `${buildingConfig.floors} (G+${buildingConfig.floors - 1})`,
+          "Height": `${bldgHeightM.toFixed(1)}m`,
+          "Abutting Road": `${buildingConfig.roadWidthM}m`
+        },
+        polygon: {
+          hierarchy: Cesium.Cartesian3.fromDegreesArray(footprintFlat),
+          height: 0,
+          extrudedHeight: bldgHeightM,
+          material: Cesium.Color.fromCssColorString(bldgHex).withAlpha(0.78),
+          outline: true,
+          outlineColor: Cesium.Color.WHITE.withAlpha(0.9),
+          outlineWidth: 2,
+          heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
+          extrudedHeightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+        }
+      });
+
+      // 4. Floor Slabs
+      for (let f = 1; f < buildingConfig.floors; f++) {
+        const slabH = f * 3.5;
+        const slabPositions = [...footprint, footprint[0]].map((c) =>
+          Cesium.Cartesian3.fromDegrees(c[0], c[1], slabH)
+        );
+        ds.entities.add({
+          name: `Floor ${f} Slab`,
+          polyline: {
+            positions: slabPositions,
+            width: 2.0,
+            material: Cesium.Color.WHITE.withAlpha(0.75)
+          }
+        });
+      }
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [activePlot, buildingConfig, siteCoordinates]);
+
   const handlePreview3DBuilding = useCallback((
     config: BuildingConfig,
     lat: number,
@@ -2444,6 +2708,13 @@ export default function MapViewer() {
             });
           }}
           onSwitchTwinStyle={handleSwitchTwinStyle}
+          activePlot={activePlot}
+          onSelectPresetPlot={handleSelectPresetPlot}
+          onStartDrawCustomPlot={handleStartDrawCustomPlot}
+          onClearPlot={handleClearPlot}
+          buildingConfig={buildingConfig}
+          onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
+          siteEvaluation={siteEvaluation}
         />
       ) : (
         <>
@@ -2635,6 +2906,17 @@ export default function MapViewer() {
         data={inspectorData}
         onClose={() => setInspectorData(null)}
         onFocus={flyToLocation}
+        onAdoptAsPlot={() => {
+          if (!inspectorData) return;
+          handleSelectPresetPlot(
+            40,
+            60,
+            inspectorData.title !== "Selected Bengaluru Parcel"
+              ? `Plot: ${inspectorData.title}`
+              : "Inspected Plot (2,400 sq ft)"
+          );
+          setInspectorData(null);
+        }}
       />
 
       {/* Sidebar with GIS layer toggles and digital twin controls */}
@@ -2742,10 +3024,19 @@ export default function MapViewer() {
       <div className="absolute bottom-2 left-4 right-4 z-20 pointer-events-none flex items-center justify-between gap-4 overflow-hidden">
         {/* Attribution Pill (compact, responsive, never collides) */}
         <div className="pointer-events-auto hidden sm:flex items-center gap-2 bg-[#121214]/95 backdrop-blur-md px-3 py-1 rounded-md border border-[#27272a] text-[10px] text-zinc-300 font-mono shadow-md shrink-0 select-none">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 animate-pulse" />
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 animate-pulse" />
           <span className="truncate max-w-[280px] lg:max-w-none">
-            MapLibre | © OpenStreetMap · Overture Maps Foundation
+            Cesium 3D Engine (Backup) · OpenStreetMap 3D Buildings
           </span>
+          {onSwitchToOpenFreeMap && (
+            <button
+              onClick={onSwitchToOpenFreeMap}
+              className="ml-2 px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-emerald-400 hover:text-emerald-300 border border-zinc-700 text-[9px] font-semibold transition cursor-pointer"
+              title="Switch back to OpenFreeMap 3D"
+            >
+              ← OpenFreeMap 3D
+            </button>
+          )}
         </div>
 
         {/* Telemetry Bar (pushed cleanly to the right) */}
