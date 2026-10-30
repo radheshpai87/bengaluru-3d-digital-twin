@@ -1167,6 +1167,7 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         onSwitchBaseMap={applyBaseMap}
         onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
         onStartDrawCustomPlot={handleStartDrawCustomPlot}
+        onSelectPresetPlot={handleSelectPresetPlot}
         onToggleLayer={(layer) => {
           if (layer === "metro") setLayers((prev) => ({ ...prev, metro: !prev.metro }));
           else if (layer === "lakes") setLayers((prev) => ({ ...prev, lakes: !prev.lakes }));

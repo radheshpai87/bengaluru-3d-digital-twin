@@ -3573,6 +3573,7 @@ export default function CesiumMapViewer() {
         onSwitchBaseMap={applyBaseMap}
         onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
         onStartDrawCustomPlot={handleStartDrawCustomPlot}
+        onSelectPresetPlot={handleSelectPresetPlot}
         onToggleLayer={(layer) => {
           if (layer === "metro") handleToggleLayer("metro");
           else if (layer === "lakes") handleToggleLayer("lakes");

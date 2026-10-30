@@ -45,6 +45,7 @@ interface ExpandableAIAgentProps {
   onSwitchBaseMap?: (style: any) => void;
   onUpdateBuildingConfig?: (cfg: any) => void;
   onStartDrawCustomPlot?: () => void;
+  onSelectPresetPlot?: (widthFt: number, depthFt: number, name: string) => void;
   onToggleLayer?: (layer: string) => void;
   onExecuteTool?: (call: AgentToolCall) => Promise<ToolResult>;
 }
@@ -115,6 +116,7 @@ export default function ExpandableAIAgent({
   onSwitchBaseMap,
   onUpdateBuildingConfig,
   onStartDrawCustomPlot,
+  onSelectPresetPlot,
   onToggleLayer,
   onExecuteTool
 }: ExpandableAIAgentProps) {
@@ -128,6 +130,47 @@ export default function ExpandableAIAgent({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState<boolean>(false);
+
+  // Helper to dynamically generate context-aware 1-click action badges
+  const generateContextActions = (query: string, reply: string): MapAction[] => {
+    const text = (query + " " + reply).toLowerCase();
+    const acts: MapAction[] = [];
+
+    if (text.includes("whitefield")) {
+      acts.push({ type: "fly_to", label: "📍 Fly to Whitefield ITPL", lat: 12.9854, lon: 77.7289, height: 1100 });
+      acts.push({ type: "apply_massing", label: "🏢 Build 30×40 G+3 Block", widthFt: 30, depthFt: 40, floors: 4, roadWidthM: 12 });
+    } else if (text.includes("indiranagar")) {
+      acts.push({ type: "fly_to", label: "📍 Fly to Indiranagar 100ft", lat: 12.9719, lon: 77.6412, height: 1000 });
+      acts.push({ type: "apply_massing", label: "🏢 Build 40×60 G+4 Block", widthFt: 40, depthFt: 60, floors: 5, roadWidthM: 18 });
+    } else if (text.includes("devanahalli") || text.includes("airport")) {
+      acts.push({ type: "fly_to", label: "📍 Fly to Devanahalli Hub", lat: 13.2483, lon: 77.7126, height: 1800 });
+      acts.push({ type: "apply_massing", label: "🏢 Build 50×80 Commercial", widthFt: 50, depthFt: 80, floors: 6, roadWidthM: 24 });
+    } else if (text.includes("hebbal")) {
+      acts.push({ type: "fly_to", label: "📍 Fly to Hebbal Precinct", lat: 13.0350, lon: 77.5920, height: 1200 });
+    } else if (text.includes("koramangala")) {
+      acts.push({ type: "fly_to", label: "📍 Fly to Koramangala", lat: 12.9352, lon: 77.6245, height: 1000 });
+    }
+
+    if (!acts.some(a => a.type === "apply_massing")) {
+      if (text.includes("30x40") || text.includes("30 × 40") || text.includes("1200") || text.includes("house") || text.includes("free space") || text.includes("vacant")) {
+        acts.push({ type: "apply_massing", label: "🏢 Test 30×40 G+3 Massing", widthFt: 30, depthFt: 40, floors: 4, roadWidthM: 12 });
+      } else if (text.includes("40x60") || text.includes("40 × 60") || text.includes("2400")) {
+        acts.push({ type: "apply_massing", label: "🏢 Test 40×60 G+4 Massing", widthFt: 40, depthFt: 60, floors: 5, roadWidthM: 18 });
+      }
+    }
+
+    if (text.includes("lake") || text.includes("buffer") || text.includes("varthur") || text.includes("bellandur")) {
+      acts.push({ type: "toggle_layer", label: "🌊 Show 75m Lake Buffers", layer: "lakes" });
+    }
+    if (text.includes("metro") || text.includes("transit") || text.includes("tod")) {
+      acts.push({ type: "toggle_layer", label: "🚇 Show Namma Metro Lines", layer: "metro" });
+    }
+    if (text.includes("3d") || text.includes("isometric")) {
+      acts.push({ type: "toggle_view_mode", label: "📐 Switch to 3D View", mode: "3D" });
+    }
+
+    return acts.slice(0, 4);
+  };
 
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -168,10 +211,17 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
     }
   }, [messages, isOpen]);
 
-  // Execute a specific map action safely
+  // Execute a specific map action safely (P0 Generative UI)
   const executeMapAction = (action: MapAction) => {
     if (action.type === "fly_to" && action.lat && action.lon && onFlyToLocation) {
       onFlyToLocation(action.lat, action.lon, action.height, action.pitch, action.heading);
+    } else if (action.type === "apply_massing") {
+      if (action.widthFt && action.depthFt && onSelectPresetPlot) {
+        onSelectPresetPlot(action.widthFt, action.depthFt, `${action.widthFt}×${action.depthFt}ft AI Plot`);
+      }
+      if (action.floors && onUpdateBuildingConfig) {
+        onUpdateBuildingConfig({ floors: action.floors, roadWidthM: action.roadWidthM || 12 });
+      }
     } else if (action.type === "toggle_view_mode" && action.mode && onToggleViewMode) {
       onToggleViewMode(action.mode);
     } else if (action.type === "switch_basemap" && action.basemap && onSwitchBaseMap) {
@@ -298,11 +348,31 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         }
       });
       conversationRef.current = result.messages;
+      const fullReply = result.reply;
+      const dynamicActions = generateContextActions(q, fullReply);
+      const msgId = "assistant-" + Date.now();
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+      // P0 + P3: Live Progressive Streaming & Context Action Badges
       setMessages(prev => [...prev, {
-        id: "assistant-" + Date.now(), role: "assistant", content: result.reply,
-        engine: result.engine, operations: result.operations,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        id: msgId, role: "assistant", content: "",
+        engine: "Naksha AI", operations: result.operations,
+        actions: dynamicActions,
+        timestamp: timeStr
       }]);
+
+      const words = fullReply.split(" ");
+      let currentIdx = 0;
+      const chunkSize = Math.max(4, Math.floor(words.length / 10));
+      const interval = setInterval(() => {
+        currentIdx += chunkSize;
+        const currentSlice = words.slice(0, currentIdx).join(" ");
+        setMessages(prev => prev.map(m => m.id === msgId ? { ...m, content: currentSlice } : m));
+        if (currentIdx >= words.length) {
+          clearInterval(interval);
+          setMessages(prev => prev.map(m => m.id === msgId ? { ...m, content: fullReply } : m));
+        }
+      }, 20);
     } finally {
       busyRef.current = false;
       setLoading(false);

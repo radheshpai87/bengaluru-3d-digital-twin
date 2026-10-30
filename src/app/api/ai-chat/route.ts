@@ -6,11 +6,12 @@ import { assessLand, renderLandAssessment } from "@/lib/land-assessment";
 import { retrieveKnowledge } from "@/lib/planning-knowledge";
 
 export interface MapAction {
-  type: "fly_to" | "toggle_view_mode" | "switch_basemap" | "set_floors" | "analyze_plot" | "toggle_layer";
+  type: "fly_to" | "toggle_view_mode" | "switch_basemap" | "set_floors" | "analyze_plot" | "toggle_layer" | "apply_massing";
   label: string;
   lat?: number; lon?: number; height?: number; pitch?: number; heading?: number;
   mode?: "2D" | "3D"; basemap?: "osm" | "google-hybrid";
   floors?: number; layer?: string; distanceKm?: number;
+  widthFt?: number; depthFt?: number; roadWidthM?: number;
 }
 
 export async function POST(req: NextRequest) {
