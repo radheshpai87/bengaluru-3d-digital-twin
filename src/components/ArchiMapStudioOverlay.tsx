@@ -180,7 +180,6 @@ export default function ArchiMapStudioOverlay({
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Area tool states
-  const [shape, setShape] = useState<"circle" | "rectangle" | "polygon">("circle");
   const [diameterFt, setDiameterFt] = useState<number>(Math.round(focusRadiusM * 2 * 3.28084));
 
   useEffect(() => {
@@ -314,56 +313,126 @@ export default function ArchiMapStudioOverlay({
   const [siteAddress, setSiteAddress] = useState<string>("Palace Road, Bengaluru");
   const [siteEvalData, setSiteEvalData] = useState<SiteEvaluationResult | null>(null);
   const [roadFrontage, setRoadFrontage] = useState<FrontageRoadInfo | null>(null);
-  const [loadingData, setLoadingData] = useState<boolean>(true);
 
   // Proposed Building Massing Calculator State
   const [proposedBuildingType, setProposedBuildingType] = useState<"residential" | "commercial" | "mixed">("residential");
   const [proposedFloors, setProposedFloors] = useState<number>(3);
   const [plotSizeOption, setPlotSizeOption] = useState<number>(2400);
 
-  // Re-run real queries ONLY when an area is actively selected
+    // Lazy loading states for Right Sidebar tabs
+  const [loadingParcel, setLoadingParcel] = useState(false);
+  const [loadingAmenities, setLoadingAmenities] = useState(false);
+  const [loadingClimate, setLoadingClimate] = useState(false);
+
+  // Address is fetched when site coordinates change
   useEffect(() => {
     if (!hasSelectedArea) {
-      setNeighborhoodData(null);
-      setSiteEvalData(null);
-      setRoadFrontage(null);
-      setLoadingData(false);
+      setSiteAddress("Select location on 3D map");
       return;
     }
-
     let active = true;
-    setLoadingData(true);
+    fetchArchiMapAddress(currentLat, currentLon).then((res) => {
+      if (active) setSiteAddress(res.fullAddress);
+    });
+    return () => {
+      active = false;
+    };
+  }, [hasSelectedArea, currentLat, currentLon]);
 
-    const radiusM = Math.round((diameterFt / 2) / 3.28084);
+  // Load parcel evaluation & road frontage when "parcel" or "analyze" tab is clicked AND land is selected and plotted
+  useEffect(() => {
+    if (!hasSelectedArea || !activePlot) {
+      setSiteEvalData(null);
+      setRoadFrontage(null);
+      return;
+    }
+    if (activeRightTab !== "parcel" && activeRightTab !== "analyze") {
+      return;
+    }
+    let active = true;
+    setLoadingParcel(true);
+    const plotSqFt = activePlot?.areaSqFt || 2400;
 
     Promise.all([
-      fetchRealAmenities(currentLat, currentLon, radiusM),
-      fetchRealClimateData(currentLat, currentLon),
-      fetchArchiMapAddress(currentLat, currentLon),
       evaluateSite(currentLat, currentLon, 920, {
-        roadWidthM: 12.0,
-        floors: proposedFloors,
-        buildingType: proposedBuildingType,
-        customAreaSqFt: plotSizeOption
+        roadWidthM: buildingConfig?.roadWidthM || 12.0,
+        floors: buildingConfig?.floors || proposedFloors,
+        buildingType: buildingConfig?.buildingType || proposedBuildingType,
+        customAreaSqFt: plotSqFt
       }),
       queryRealRoadFrontage(currentLat, currentLon)
-    ]).then(([amenitiesRes, climateRes, addrRes, evalRes, roadRes]) => {
+    ]).then(([evalRes, roadRes]) => {
       if (active) {
-        setNeighborhoodData(amenitiesRes);
-        setClimateData(climateRes);
-        setSiteAddress(addrRes.fullAddress);
         setSiteEvalData(evalRes);
         setRoadFrontage(roadRes);
-        setLoadingData(false);
+        setLoadingParcel(false);
       }
     }).catch(() => {
-      if (active) setLoadingData(false);
+      if (active) setLoadingParcel(false);
     });
 
     return () => {
       active = false;
     };
-  }, [hasSelectedArea, currentLat, currentLon, diameterFt, proposedFloors, proposedBuildingType, plotSizeOption]);
+  }, [hasSelectedArea, activePlot, activeRightTab, currentLat, currentLon, buildingConfig?.roadWidthM, buildingConfig?.floors, buildingConfig?.buildingType, proposedFloors, proposedBuildingType]);
+
+  // Load 15-minute neighborhood amenities ONLY when neighborhood tab is clicked
+  useEffect(() => {
+    if (!hasSelectedArea || !activePlot || activeRightTab !== "neighborhood") {
+      return;
+    }
+    if (neighborhoodData) return; // already loaded
+
+    let active = true;
+    setLoadingAmenities(true);
+    const radiusM = Math.round((diameterFt / 2) / 3.28084);
+
+    fetchRealAmenities(currentLat, currentLon, radiusM)
+      .then((res) => {
+        if (active) {
+          setNeighborhoodData(res);
+          setLoadingAmenities(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadingAmenities(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasSelectedArea, activePlot, activeRightTab, currentLat, currentLon, diameterFt, neighborhoodData]);
+
+  // Load Climate data ONLY when climate tab is clicked
+  useEffect(() => {
+    if (!hasSelectedArea || !activePlot || activeRightTab !== "climate") {
+      return;
+    }
+    let active = true;
+    setLoadingClimate(true);
+
+    fetchRealClimateData(currentLat, currentLon)
+      .then((res) => {
+        if (active) {
+          setClimateData(res);
+          setLoadingClimate(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadingClimate(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasSelectedArea, activePlot, activeRightTab, currentLat, currentLon]);
+
+  // Auto-open Right Sidebar once land is selected AND plotted
+  useEffect(() => {
+    if (hasSelectedArea && activePlot) {
+      setRightOpen(true);
+    }
+  }, [hasSelectedArea, activePlot]);
 
   // Derived Building Massing & Compliance calculations
   const groundCoveragePct = siteEvalData?.maxCoveragePct || 65;
@@ -879,56 +948,19 @@ export default function ArchiMapStudioOverlay({
                       </div>
                     </div>
 
-                    {/* TOOL 1: DIAGRAM */}
+                    {/* TOOL 1: DIAGRAM (Circular Selection & Plot Modification) */}
                     {activeTool === "diagram" && (
                       <div className="space-y-3">
                         <div className="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                          <span>AREA FOOTPRINT</span>
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">Active</span>
+                          <span>CIRCULAR SELECTION</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">Radial Disc</span>
                         </div>
 
-                        {/* Shape selection */}
-                        <div className="grid grid-cols-3 gap-1.5">
-                          <button
-                            onClick={() => setShape("circle")}
-                            className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
-                              shape === "circle"
-                                ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                                : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                            }`}
-                          >
-                            <span className="text-sm">⊙</span>
-                            <span>Circle</span>
-                          </button>
-                          <button
-                            onClick={() => setShape("rectangle")}
-                            className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
-                              shape === "rectangle"
-                                ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                                : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                            }`}
-                          >
-                            <span className="text-sm">▭</span>
-                            <span>Rectangle</span>
-                          </button>
-                          <button
-                            onClick={() => setShape("polygon")}
-                            className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
-                              shape === "polygon"
-                                ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                                : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                            }`}
-                          >
-                            <span className="text-sm">⬡</span>
-                            <span>Polygon</span>
-                          </button>
-                        </div>
-
-                        {/* Diameter Slider */}
-                        <div className="space-y-1">
+                        {/* Diameter Slider (Circular Only) */}
+                        <div className="space-y-1.5 bg-[#161618] p-3 rounded-xl border border-zinc-800/80">
                           <div className="flex items-center justify-between text-xs">
                             <span className="text-zinc-400">Boundary Diameter</span>
-                            <span className="font-mono text-zinc-200">{Math.round(radiusM * 2)}m ({diameterFt} ft)</span>
+                            <span className="font-mono text-zinc-100 font-bold">{Math.round(radiusM * 2)}m ({diameterFt} ft)</span>
                           </div>
                           <input
                             type="range"
@@ -939,14 +971,13 @@ export default function ArchiMapStudioOverlay({
                             onChange={(e) => handleDiameterChange(Number(e.target.value))}
                             className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
                           />
+                          <div className="flex items-center justify-between text-[10px] text-zinc-400 pt-0.5">
+                            <span>Radius: {radiusM}m</span>
+                            <span className="font-mono text-zinc-300">{areaSqKm} km² ({areaAcres} ac)</span>
+                          </div>
                         </div>
 
-                        <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800/80 flex items-center justify-between text-[11px]">
-                          <span className="text-zinc-400">Enclosed Area:</span>
-                          <span className="font-mono text-white font-semibold">{areaSqKm} km² ({areaAcres} acres)</span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-1.5 pt-1">
+                        <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                           <button
                             onClick={onOpenArchiInspector}
                             className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
@@ -963,43 +994,70 @@ export default function ArchiMapStudioOverlay({
                           </button>
                         </div>
 
-                        {/* Optional Plot Delineation */}
-                        <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
-                          <div className="text-[10px] font-bold uppercase text-zinc-400 flex items-center justify-between">
-                            <span>Plot Boundary</span>
+                        {/* Plot Delineation & Modification on Left Side */}
+                        <div className="pt-2 border-t border-zinc-800/80 space-y-2">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center justify-between">
+                            <span>PLOT BOUNDARY &amp; MODIFICATION</span>
                             {activePlot && (
                               <button
                                 onClick={onClearPlot}
-                                className="text-[9px] text-zinc-500 hover:text-red-400 underline cursor-pointer"
+                                className="text-[9px] text-zinc-400 hover:text-red-400 underline cursor-pointer"
                               >
-                                Clear Plot
+                                Change Plot
                               </button>
                             )}
                           </div>
                           {activePlot ? (
-                            <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] flex items-center justify-between">
-                              <span className="font-semibold text-amber-300">{activePlot.name}</span>
-                              <span className="font-mono text-zinc-400">{activePlot.areaSqFt.toLocaleString()} sq ft</span>
+                            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] space-y-1">
+                              <div className="flex items-center justify-between font-bold text-amber-300">
+                                <span>📐 {activePlot.name}</span>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">PLOTTED</span>
+                              </div>
+                              <div className="flex items-center justify-between text-zinc-400 font-mono text-[10px]">
+                                <span>Area: {activePlot.areaSqFt.toLocaleString()} sq ft</span>
+                                <span>{activePlot.areaSqM} m²</span>
+                              </div>
                             </div>
                           ) : (
-                            <div className="grid grid-cols-2 gap-1 text-[10px]">
-                              <button
-                                onClick={() => onSelectPresetPlot && onSelectPresetPlot(30, 40, "30×40 ft Plot")}
-                                className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 transition text-left cursor-pointer"
-                              >
-                                30×40 ft (Standard)
-                              </button>
-                              <button
-                                onClick={() => onSelectPresetPlot && onSelectPresetPlot(40, 60, "40×60 ft Plot")}
-                                className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 transition text-left cursor-pointer"
-                              >
-                                40×60 ft (Duplex)
-                              </button>
+                            <div className="space-y-1.5">
+                              <p className="text-[10px] text-zinc-400 leading-tight">
+                                Choose a plot size or draw an outline on vacant land to generate real-time due diligence on the right panel:
+                              </p>
+                              <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                                <button
+                                  onClick={() => onSelectPresetPlot && onSelectPresetPlot(30, 40, "30×40 ft Plot (1,200 sq ft)")}
+                                  className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
+                                >
+                                  <div className="font-semibold text-white">30 × 40 ft</div>
+                                  <div className="text-[9px] text-zinc-500 font-mono">1,200 sq ft (Standard)</div>
+                                </button>
+                                <button
+                                  onClick={() => onSelectPresetPlot && onSelectPresetPlot(30, 50, "30×50 ft Plot (1,500 sq ft)")}
+                                  className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
+                                >
+                                  <div className="font-semibold text-white">30 × 50 ft</div>
+                                  <div className="text-[9px] text-zinc-500 font-mono">1,500 sq ft (Villa)</div>
+                                </button>
+                                <button
+                                  onClick={() => onSelectPresetPlot && onSelectPresetPlot(40, 60, "40×60 ft Plot (2,400 sq ft)")}
+                                  className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
+                                >
+                                  <div className="font-semibold text-white">40 × 60 ft</div>
+                                  <div className="text-[9px] text-zinc-500 font-mono">2,400 sq ft (Duplex)</div>
+                                </button>
+                                <button
+                                  onClick={() => onSelectPresetPlot && onSelectPresetPlot(50, 80, "50×80 ft Plot (4,000 sq ft)")}
+                                  className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
+                                >
+                                  <div className="font-semibold text-white">50 × 80 ft</div>
+                                  <div className="text-[9px] text-zinc-500 font-mono">4,000 sq ft (Commercial)</div>
+                                </button>
+                              </div>
                               <button
                                 onClick={onStartDrawCustomPlot}
-                                className="col-span-2 p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-amber-300 text-center transition cursor-pointer"
+                                className="w-full py-1.5 px-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-amber-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
                               >
-                                ✏️ Outline Custom 4-Corner Plot
+                                <span>✏️ Outline Custom 4-Corner Plot</span>
                               </button>
                             </div>
                           )}
@@ -1341,7 +1399,7 @@ export default function ArchiMapStudioOverlay({
         >
           {rightOpen && (
             <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3.5 space-y-3.5 text-xs flex flex-col">
-              {!hasSelectedArea ? (
+              {!Boolean(hasSelectedArea && activePlot) ? (
                 /* Sleek Empty State: No parcel selected */
                 <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4 my-auto">
                   <div className="w-14 h-14 rounded-2xl bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center text-amber-400 shadow-xl">
@@ -1349,10 +1407,10 @@ export default function ArchiMapStudioOverlay({
                   </div>
                   <div className="space-y-1.5">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
-                      No Area Selected
+                      Land Not Yet Plotted
                     </h3>
                     <p className="text-[11px] text-zinc-400 max-w-[220px] leading-relaxed">
-                      Click any location or building on the 3D map to define an active site and inspect 15-minute neighborhood amenities, transit, and micro-climate data.
+                      Select a circular area and plot your land (e.g. 30×40 ft or custom outline) on the left panel to unlock all BBMP approvals, road access, and statutory due diligence.
                     </p>
                   </div>
                   <button
@@ -1442,7 +1500,13 @@ export default function ArchiMapStudioOverlay({
                   {/* TAB 1: PARCEL STATUS, FRONTAGE ROAD & BBMP APPROVALS */}
                   {/* ---------------------------------------------------- */}
                   {activeRightTab === "parcel" && (
-                    <div className="space-y-3 pt-1">
+                    loadingParcel ? (
+                      <div className="py-16 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+                        <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+                        <span>Querying BBMP Approvals &amp; Kaveri 2.0...</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 pt-1">
                       {/* Plot Tenure & Government Land Card */}
                       <div className="space-y-1.5">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
@@ -1628,13 +1692,20 @@ export default function ArchiMapStudioOverlay({
                         </div>
                       </div>
                     </div>
+                    )
                   )}
 
                   {/* ---------------------------------------------------- */}
                   {/* TAB 2: ANALYZE THE BUILDING YOU WANT TO MAKE          */}
                   {/* ---------------------------------------------------- */}
                   {activeRightTab === "analyze" && (
-                    <div className="space-y-3 pt-1">
+                    loadingParcel ? (
+                      <div className="py-16 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+                        <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+                        <span>Calculating Massing &amp; Setbacks...</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 pt-1">
                       <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-300">
                         <strong>Architectural Massing &amp; Compliance Engine</strong>:
                         Simulate your proposed building and verify FAR, setbacks, and parking against BBMP Bye-Laws 2020.
@@ -1815,13 +1886,20 @@ export default function ArchiMapStudioOverlay({
                         </span>
                       </div>
                     </div>
+                    )
                   )}
 
                   {/* ---------------------------------------------------- */}
                   {/* TAB 3: 15-MINUTE NEIGHBORHOOD AMENITIES (ARCHIMAP)    */}
                   {/* ---------------------------------------------------- */}
                   {activeRightTab === "neighborhood" && (
-                    <div className="pt-1 space-y-3">
+                    loadingAmenities ? (
+                      <div className="py-16 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+                        <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+                        <span>Fetching 15-Minute Amenities from OSM...</span>
+                      </div>
+                    ) : (
+                      <div className="pt-1 space-y-3">
                       <div>
                         <button
                           onClick={() => setNeighborhoodOpen(!neighborhoodOpen)}
@@ -1840,7 +1918,7 @@ export default function ArchiMapStudioOverlay({
 
                         {neighborhoodOpen && (
                           <div className="pt-2 space-y-3">
-                            {loadingData && !neighborhoodData ? (
+                            {loadingAmenities && !neighborhoodData ? (
                               <div className="py-6 flex flex-col items-center justify-center gap-2 text-zinc-400">
                                 <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
                                 <span className="text-[11px] font-mono">Filtering real OSM amenities in selected area...</span>
@@ -1905,13 +1983,20 @@ export default function ArchiMapStudioOverlay({
                         )}
                       </div>
                     </div>
+                    )
                   )}
 
                   {/* ---------------------------------------------------- */}
                   {/* TAB 4: METEOROLOGICAL CLIMATE & OUTDOOR COMFORT       */}
                   {/* ---------------------------------------------------- */}
                   {activeRightTab === "climate" && (
-                    <div className="pt-1 space-y-3">
+                    loadingClimate ? (
+                      <div className="py-16 flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
+                        <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
+                        <span>Retrieving Meteorological &amp; Solar Data...</span>
+                      </div>
+                    ) : (
+                      <div className="pt-1 space-y-3">
                       {/* SECTION: TEMPERATURE */}
                       <div>
                         <button
@@ -2083,6 +2168,7 @@ export default function ArchiMapStudioOverlay({
                         )}
                       </div>
                     </div>
+                    )
                   )}
                 </>
               )}
