@@ -162,7 +162,7 @@ function createGeoLibreTypologyShader(
 ) {
   const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
   return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
+    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
     uniforms: {
       u_inkEnabled: {
@@ -199,42 +199,36 @@ function createGeoLibreTypologyShader(
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
         vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
-        float isRoof = smoothstep(0.48, 0.78, dotUp);
+        float isRoof = smoothstep(0.40, 0.72, dotUp);
 
-        // Derivative edge detection (detects 90-degree corners, rooflines and parapets)
+        // Directional isometric sun lighting for architectural depth
+        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
+        float nDotL = max(0.0, dot(normalEC, sunDir));
+        float sunLight = 0.70 + 0.30 * nDotL;
+
+        // Subtle geometric corner edge detection
         vec3 dNdx = dFdx(normalEC);
         vec3 dNdy = dFdy(normalEC);
         float edgeGrad = length(dNdx) + length(dNdy);
-        float isEdge = smoothstep(0.10, 0.35, edgeGrad);
+        float isEdge = smoothstep(0.12, 0.36, edgeGrad);
 
-        // Silhouette grazing edge detection
-        vec3 viewDir = vec3(0.0, 0.0, 1.0);
-        float nDotV = abs(dot(normalEC, viewDir));
-        float isRim = 1.0 - smoothstep(0.10, 0.26, nDotV);
-        float inkFactor = clamp(max(isEdge, isRim), 0.0, 1.0);
-
-        // Directional isometric sun lighting for architectural depth
-        vec3 sunDir = normalize(vec3(0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.68 + 0.32 * nDotL;
-        
         // GeoLibre semantic zoning color palette
         float bldgHeight = max(length(fsInput.attributes.positionWC) - 6379050.0, 0.0);
         float hash = fract(sin(dot(fsInput.attributes.positionWC.xy, vec2(12.9898, 78.233))) * 43758.5453);
         
-        vec3 cResidential = vec3(0.38, 0.65, 0.98); // Sky blue
-        vec3 cCommercial = vec3(0.98, 0.75, 0.15);  // Amber gold
-        vec3 cInstitutional = vec3(0.65, 0.55, 0.98); // Lavender violet
-        vec3 cCivic = vec3(0.96, 0.45, 0.60);        // Coral rose
+        vec3 cResidential = vec3(0.40, 0.68, 0.98); // Sky blue
+        vec3 cCommercial = vec3(0.98, 0.76, 0.22);  // Amber gold
+        vec3 cInstitutional = vec3(0.68, 0.58, 0.98); // Lavender violet
+        vec3 cCivic = vec3(0.96, 0.48, 0.58);        // Coral rose
         
         vec3 facadeColor = cResidential;
-        if (bldgHeight > 50.0) {
+        if (bldgHeight > 45.0) {
           facadeColor = cCommercial;
-        } else if (hash > 0.72) {
+        } else if (hash > 0.70) {
           facadeColor = cInstitutional;
-        } else if (hash > 0.50) {
+        } else if (hash > 0.45) {
           facadeColor = cCommercial;
-        } else if (hash > 0.38) {
+        } else if (hash > 0.30) {
           facadeColor = cCivic;
         }
         
@@ -244,16 +238,16 @@ function createGeoLibreTypologyShader(
         float floorLine = smoothstep(0.0, 0.06, floorMod) * smoothstep(1.0, 0.94, floorMod);
         facadeColor = facadeColor * sunLight * (0.92 + 0.08 * floorLine);
         
-        vec3 roofColor = vec3(0.95, 0.95, 0.97); // Clean chalk roof
+        vec3 roofColor = vec3(0.96, 0.96, 0.97); // Clean chalk roof
         vec3 surfaceColor = mix(facadeColor, roofColor, isRoof);
         
-        // Crisp architectural ink outline
-        vec3 inkColor = vec3(0.10, 0.10, 0.14);
-        vec3 finalColor = mix(surfaceColor, inkColor, inkFactor * u_inkEnabled);
+        // Fine architectural contour edge
+        vec3 edgeTone = vec3(0.20, 0.22, 0.28);
+        vec3 finalColor = mix(surfaceColor, edgeTone, isEdge * 0.40 * u_inkEnabled);
 
         material.diffuse = finalColor;
-        material.roughness = mix(0.70, 0.85, isRoof);
-        material.specular = mix(0.10, 0.04, isRoof);
+        material.roughness = 0.85;
+        material.specular = vec3(0.04);
       }
     `
   });
@@ -441,11 +435,11 @@ export default function MapViewer() {
   }, [studioMode]);
 
   // Site selection state for Naksha 3D - Architectural circular focus defaults
-  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(true);
-  const hasSelectedAreaRef = useRef<boolean>(true);
+  const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(false);
+  const hasSelectedAreaRef = useRef<boolean>(false);
   const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
-  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(true);
-  const builderFocusModeRef = useRef<boolean>(true);
+  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
+  const builderFocusModeRef = useRef<boolean>(false);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusRadiusMRef = useRef<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
@@ -540,8 +534,7 @@ export default function MapViewer() {
       if (style === "osm" || style === "google-streets") {
         // OpenFreeMap 3D / OpenStreetMap (Vibrant streets, parks, road networks)
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-          subdomains: ["a", "b", "c"],
+          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
           maximumLevel: 19
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
@@ -1004,12 +997,10 @@ export default function MapViewer() {
 
       // Base imagery provider: OpenFreeMap 3D / OpenStreetMap (Vibrant street cartography, parks, water)
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-        subdomains: ["a", "b", "c"],
+        url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
         maximumLevel: 19
       });
 
-      const dummyCreditDiv = document.createElement("div");
       viewer = new Cesium.Viewer(containerRef.current, {
         animation: false,
         timeline: false,
@@ -1021,7 +1012,6 @@ export default function MapViewer() {
         baseLayerPicker: false,
         infoBox: false,
         selectionIndicator: false,
-        creditContainer: dummyCreditDiv,
         terrainProvider: initialTerrain,
         baseLayer: new Cesium.ImageryLayer(initialBaseProvider),
         shouldAnimate: false
@@ -1051,7 +1041,8 @@ export default function MapViewer() {
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
         const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
-        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, true, initCenter, 1000);
+        osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
+        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, false, initCenter, 1000);
 
         // High-Fidelity 3D OSM Buildings streaming
         osmBuildings.maximumScreenSpaceError = 8.0;
@@ -1207,8 +1198,8 @@ export default function MapViewer() {
       await viewer.dataSources.add(pinDS);
       pinDataSourceRef.current = pinDS;
 
-      // Activate initial precinct circular focus & boundary ring (Archimaps standard)
-      handleToggleBuilderFocus(true, 1000, 12.9791, 77.5856);
+      // Builder focus is dormant until user selects or picks a parcel site
+      handleToggleBuilderFocus(false);
 
       // 10. Interactive Digital Twin Click-to-Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
