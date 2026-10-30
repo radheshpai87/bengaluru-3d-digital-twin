@@ -51,6 +51,17 @@ export async function runAgentTurn(options: {
       messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       count++;
     }
+    if (landIntent(options.query, options.history.findLast(message => message.role === "user")?.content || "") === "availability" && count < 8) {
+      const call: AgentToolCall = { id: `map-${Date.now()}`, type: "function", function: { name: "inspect_map", arguments: "{}" } };
+      messages.push({ role: "assistant", content: null, tool_calls: [call] });
+      options.onProgress?.("Inspecting map features in the current view…");
+      let result: ToolResult;
+      try { result = boundedToolResult(await options.execute(call)); }
+      catch { result = { ok: false, error: "The current map could not be inspected." }; }
+      operations.push({ name: call.function.name, ok: result.ok, error: result.error });
+      messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+      count++;
+    }
     for (let round = 0; round <= 8; round++) {
       options.onProgress?.(round === 0 ? "Thinking…" : "Reviewing results…");
       const response = await options.request(messages, count < 8);

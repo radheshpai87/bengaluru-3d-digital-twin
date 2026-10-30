@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { AgentMessage } from "./naksha-tools";
 
-export type LandIntent = "none" | "ownership" | "purchase" | "planning" | "adjustment" | "constraints";
+export type LandIntent = "none" | "ownership" | "purchase" | "availability" | "planning" | "adjustment" | "constraints";
 export function landIntent(query: string, previousQuery = ""): LandIntent {
   const q = query.toLowerCase();
   if (/^\s*undo\b/.test(q)) return "none";
+  if (/\b(?:free|vacant|available|empty|open)\s+(?:plot|plots|land|space|site|property|area)\b|\b(?:plot|land|site|property)\s+(?:is\s+)?(?:free|vacant|available)\b|\bany\s+(?:free|vacant|available)\b/.test(q)) return "availability";
   const specific = /\b(here|this (?:plot|land|site|property|area|location)|my (?:plot|land|site)|selected (?:plot|site)|g\s*\+\s*\d+)\b/.test(q);
   if (/^(?:what (?:is|are|does)|explain|define)\b/.test(q) && !specific) return "none";
   if (/\b(own(?:s|er|ership)?|government land|private land|title|khata|kharab)\b/.test(q) && (specific || /\b(is this|is it|who|check|verify)\b/.test(q))) return "ownership";
@@ -58,6 +59,29 @@ export function assessLand(messages: AgentMessage[]): LandAssessment | null {
     conclusion: "Construction feasibility is not established from the available evidence.",
     findings: [], nextSteps: [],
   };
+  if (intent === "availability") {
+    base.conclusion = "I inspected the map features currently visible, but the map cannot confirm which land is vacant, privately owned, or available to buy.";
+    const mapCallIds = new Set<string>();
+    let inspection: { bounds?: unknown; features?: unknown[] } | undefined;
+    for (const message of messages.slice(userIndex + 1)) {
+      for (const call of message.tool_calls || []) if (call.function.name === "inspect_map") mapCallIds.add(call.id);
+      if (message.role !== "tool" || !mapCallIds.has(message.tool_call_id || "")) continue;
+      try {
+        const result = JSON.parse(message.content || "{}");
+        if (result.ok === true && Array.isArray(result.data?.features)) inspection = result.data;
+      } catch { /* Invalid map output is not evidence. */ }
+    }
+    if (inspection) {
+      const categories = Array.from(new Set((inspection.features || []).map((feature: any) => typeof feature?.category === "string" ? feature.category : null).filter(Boolean)));
+      base.findings.push(`The current map viewport returned ${(inspection.features || []).length} rendered feature sample(s)${categories.length ? ` across ${categories.join(", ")}` : ""}.`);
+      base.findings.push("This map has no verified vacant-parcel, ownership, or property-listing feed. Empty-looking ground may be private, restricted, already allocated, or simply unmapped.");
+      base.nextSteps.push("To check a specific property, provide its parcel boundary or address and verify ownership, land use and availability with the relevant official records or seller.");
+    } else {
+      base.findings.push("No current map inspection result was supplied, so I have not identified or inferred any vacant land.");
+      base.nextSteps.push("Inspect the desired area on the map or provide a specific address/parcel; the current data still cannot establish sale availability or title.");
+    }
+    return base;
+  }
   if (intent === "ownership" || intent === "purchase") {
     base.conclusion = intent === "ownership" ? "Ownership is unverified; I cannot establish whether this is government or private land." : "I cannot recommend purchasing this land from the available evidence.";
     base.findings.push("Coordinates, mapped land use, nearby institutions and tax/khata information do not establish clear title. No authenticated title records are connected.");
