@@ -234,35 +234,134 @@ export function generateFallbackPrecinctMeshes(bounds: {
 }
 
 /**
- * Creates 3D procedural trees (PointPrimitiveCollection) for 60+ FPS zero-lag rendering.
- * Batches thousands of tree canopies into 1 single GPU draw call.
+ * Creates true 3D low-poly faceted polygon trees (biconical diamond canopies with flat-shaded facets)
+ * matching architectural clay diorama standards.
+ * Batches tree geometries into 1 single GPU draw call with PerInstanceColorAppearance (flat: true).
  */
 export function create3DTreePrimitives(
   Cesium: any,
   trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number }>
 ) {
-  const collection = new Cesium.PointPrimitiveCollection();
-  const CANOPY_STYLES = [
-    { fill: "#10b981", stroke: "#064e3b", size: 14 },
-    { fill: "#059669", stroke: "#064e3b", size: 12 },
-    { fill: "#16a34a", stroke: "#14532d", size: 15 },
-    { fill: "#34d399", stroke: "#065f46", size: 13 }
-  ];
+  try {
+    const instances: any[] = [];
 
-  for (let i = 0; i < trees.length; i++) {
-    const tree = trees[i];
-    const style = CANOPY_STYLES[i % CANOPY_STYLES.length];
-    collection.add({
-      position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.height || 7.0),
-      color: Cesium.Color.fromCssColorString(style.fill),
-      pixelSize: style.size,
-      outlineColor: Cesium.Color.fromCssColorString(style.stroke),
-      outlineWidth: 2.0,
-      heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND,
-      distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 16000)
+    // Faceted polygon tree palettes matching architectural parks:
+    // Natural fresh green, emerald, forest canopy, vibrant spring leaf
+    const CANOPY_PALETTES = [
+      { top: "#4CAF50", bottom: "#2E7D32", trunk: "#7CB342" },
+      { top: "#66BB6A", bottom: "#388E3C", trunk: "#8BC34A" },
+      { top: "#43A047", bottom: "#1B5E20", trunk: "#689F38" },
+      { top: "#81C784", bottom: "#2E7D32", trunk: "#9CCC65" }
+    ];
+
+    // Optimize count to ~850 trees across Bengaluru parks for instant 60 FPS performance
+    const count = Math.min(trees.length, 850);
+
+    for (let i = 0; i < count; i++) {
+      const tree = trees[i];
+      const palette = CANOPY_PALETTES[i % CANOPY_PALETTES.length];
+      const r = tree.canopyRadius || 3.2;
+      const totalH = tree.height || 8.5;
+      const trunkH = totalH * 0.44;
+      const canopyH = totalH * 0.56;
+
+      // 1. Trunk: Slim vertical 6-sided polygonal column
+      const trunkGeom = new Cesium.CylinderGeometry({
+        length: trunkH,
+        topRadius: Math.max(0.35, r * 0.14),
+        bottomRadius: Math.max(0.45, r * 0.18),
+        slices: 6
+      });
+      const trunkPos = Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, trunkH / 2);
+      const trunkMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(trunkPos);
+      instances.push(
+        new Cesium.GeometryInstance({
+          geometry: trunkGeom,
+          modelMatrix: trunkMatrix,
+          attributes: {
+            color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+              Cesium.Color.fromCssColorString(palette.trunk)
+            )
+          }
+        })
+      );
+
+      // 2. Canopy Top Cone: Faceted 8-sided pyramid pointing up (octahedral diamond shape)
+      const topGeom = new Cesium.CylinderGeometry({
+        length: canopyH * 0.65,
+        topRadius: 0.0,
+        bottomRadius: r,
+        slices: 8
+      });
+      const topPos = Cesium.Cartesian3.fromDegrees(
+        tree.lon,
+        tree.lat,
+        trunkH + canopyH * 0.35 + (canopyH * 0.65) / 2
+      );
+      const topMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(topPos);
+      instances.push(
+        new Cesium.GeometryInstance({
+          geometry: topGeom,
+          modelMatrix: topMatrix,
+          attributes: {
+            color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+              Cesium.Color.fromCssColorString(palette.top)
+            )
+          }
+        })
+      );
+
+      // 3. Canopy Bottom Cone: Faceted 8-sided cone tapering down to trunk waist
+      const botGeom = new Cesium.CylinderGeometry({
+        length: canopyH * 0.35,
+        topRadius: r,
+        bottomRadius: Math.max(0.4, r * 0.18),
+        slices: 8
+      });
+      const botPos = Cesium.Cartesian3.fromDegrees(
+        tree.lon,
+        tree.lat,
+        trunkH + (canopyH * 0.35) / 2
+      );
+      const botMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(botPos);
+      instances.push(
+        new Cesium.GeometryInstance({
+          geometry: botGeom,
+          modelMatrix: botMatrix,
+          attributes: {
+            color: Cesium.ColorGeometryInstanceAttribute.fromColor(
+              Cesium.Color.fromCssColorString(palette.bottom)
+            )
+          }
+        })
+      );
+    }
+
+    // Combine all 3D polygon tree instances into one single GPU primitive with flat shading
+    return new Cesium.Primitive({
+      geometryInstances: instances,
+      appearance: new Cesium.PerInstanceColorAppearance({
+        flat: true,
+        translucent: false
+      }),
+      asynchronous: true
     });
+  } catch {
+    // Graceful fallback to PointPrimitiveCollection if needed
+    const collection = new Cesium.PointPrimitiveCollection();
+    for (let i = 0; i < Math.min(trees.length, 500); i++) {
+      const tree = trees[i];
+      collection.add({
+        position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.height || 7.0),
+        color: Cesium.Color.fromCssColorString("#4CAF50"),
+        pixelSize: 14,
+        outlineColor: Cesium.Color.fromCssColorString("#1B5E20"),
+        outlineWidth: 2.0,
+        heightReference: Cesium.HeightReference.RELATIVE_TO_GROUND
+      });
+    }
+    return collection;
   }
-  return collection;
 }
 
 /**
