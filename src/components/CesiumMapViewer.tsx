@@ -847,7 +847,7 @@ export default function CesiumMapViewer() {
         }
       });
 
-      // 5. Site Center and Perimeter Resize Interactive Markers
+      // 5. Site Center and Perimeter Markers (Locked once selected)
       const elev = siteCoordinatesRef.current.elevation || 920;
       ds.entities.add({
         id: "site-center-pin",
@@ -861,7 +861,7 @@ export default function CesiumMapViewer() {
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
         label: {
-          text: "● Site Center · Drag to Move",
+          text: "● Site Center (Locked)",
           font: "bold 11px ui-monospace, monospace",
           fillColor: Cesium.Color.fromCssColorString("#34d399"),
           showBackground: true,
@@ -875,7 +875,7 @@ export default function CesiumMapViewer() {
       const [hLon, hLat] = getPerimeterPoint(lon, lat, r);
       ds.entities.add({
         id: "perimeter-resize-pin",
-        name: "Perimeter Resize Marker",
+        name: "Perimeter Marker",
         position: Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2),
         point: {
           pixelSize: 13,
@@ -885,7 +885,7 @@ export default function CesiumMapViewer() {
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
         label: {
-          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Drag to Resize`,
+          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Boundary`,
           font: "bold 11px ui-monospace, monospace",
           fillColor: Cesium.Color.fromCssColorString("#6ee7b7"),
           showBackground: true,
@@ -937,6 +937,17 @@ export default function CesiumMapViewer() {
     handleToggleBuilderFocus(false);
     if (focusCircleDSRef.current) {
       focusCircleDSRef.current.entities.removeAll();
+    }
+    setActivePlot(null);
+    setSiteEvaluation(null);
+    setProposedBuildingState(null);
+    setPlotCorners([]);
+    plotCornersRef.current = [];
+    if (plotDrawingDSRef.current) {
+      plotDrawingDSRef.current.entities.removeAll();
+    }
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
     }
     setInspectorData(null);
   }, [handleToggleBuilderFocus]);
@@ -1281,137 +1292,27 @@ export default function CesiumMapViewer() {
       // 10. Interactive Digital Twin Click, Drag & Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
 
-      // A. LEFT_DOWN: Pin picking for drag interaction (move center or resize circle)
-      clickHandler.setInputAction((movement: any) => {
-        const picked = viewer.scene.pick(movement.position);
-        if (Cesium.defined(picked) && picked.id) {
-          const pinId = picked.id.id;
-          if (pinId === "site-center-pin") {
-            draggingPinRef.current = "center";
-            viewer.scene.screenSpaceCameraController.enableInputs = false;
-            return;
-          }
-          if (pinId === "perimeter-resize-pin") {
-            draggingPinRef.current = "perimeter";
-            viewer.scene.screenSpaceCameraController.enableInputs = false;
-            return;
-          }
-        }
+      // A. LEFT_DOWN: Pin picking disabled — site location is strictly locked once placed
+      clickHandler.setInputAction(() => {
+        // Site center & boundary are locked; map panning & camera orbit operate freely without shifting site
       }, Cesium.ScreenSpaceEventType.LEFT_DOWN);
 
-      // B. MOUSE_MOVE: Live dragging & hover cursor feedback
+      // B. MOUSE_MOVE: Hover cursor feedback
       clickHandler.setInputAction((movement: any) => {
-        if (draggingPinRef.current === "center") {
-          const ray = viewer.camera.getPickRay(movement.endPosition);
-          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
-          if (cartesian) {
-            const carto = Cesium.Cartographic.fromCartesian(cartesian);
-            const curLat = Cesium.Math.toDegrees(carto.latitude);
-            const curLon = Cesium.Math.toDegrees(carto.longitude);
-            const r = focusRadiusMRef.current;
-            const elev = siteCoordinatesRef.current.elevation || 920;
-            siteCoordinatesRef.current = { lat: curLat, lon: curLon, elevation: elev };
-
-            const ds = focusCircleDSRef.current;
-            if (ds) {
-              const centerPin = ds.entities.getById("site-center-pin");
-              if (centerPin) {
-                centerPin.position = Cesium.Cartesian3.fromDegrees(curLon, curLat, elev + 2);
-              }
-              const resizePin = ds.entities.getById("perimeter-resize-pin");
-              if (resizePin) {
-                const [hLon, hLat] = getPerimeterPoint(curLon, curLat, r);
-                resizePin.position = Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2);
-              }
-            }
-
-            if (osmBuildingsRef.current?.customShader) {
-              osmBuildingsRef.current.customShader.setUniform(
-                "u_focusCenterWC",
-                Cesium.Cartesian3.fromDegrees(curLon, curLat, elev)
-              );
-            }
-          }
-          return;
-        }
-
-        if (draggingPinRef.current === "perimeter") {
-          const ray = viewer.camera.getPickRay(movement.endPosition);
-          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
-          if (cartesian) {
-            const lat = siteCoordinatesRef.current.lat;
-            const lon = siteCoordinatesRef.current.lon;
-            const elev = siteCoordinatesRef.current.elevation || 920;
-            const centerCart = Cesium.Cartesian3.fromDegrees(lon, lat, elev);
-            const dist = Cesium.Cartesian3.distance(centerCart, cartesian);
-            const newR = Math.round(Math.max(150, Math.min(dist, 5000)));
-            focusRadiusMRef.current = newR;
-
-            const ds = focusCircleDSRef.current;
-            if (ds) {
-              const resizePin = ds.entities.getById("perimeter-resize-pin");
-              if (resizePin) {
-                const [hLon, hLat] = getPerimeterPoint(lon, lat, newR);
-                resizePin.position = Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2);
-                if (resizePin.label) {
-                  resizePin.label.text = `↔ ${(newR >= 1000 ? (newR / 1000).toFixed(2) + " km" : newR + " m")} · Drag to Resize`;
-                }
-              }
-            }
-
-            if (osmBuildingsRef.current?.customShader) {
-              osmBuildingsRef.current.customShader.setUniform("u_focusRadius", newR);
-            }
-          }
-          return;
-        }
-
-        // Hover cursor styling
         const picked = viewer.scene.pick(movement.endPosition);
         if (Cesium.defined(picked) && picked.id) {
           const pinId = picked.id.id;
-          if (pinId === "perimeter-resize-pin") {
-            viewer.scene.canvas.style.cursor = "ew-resize";
-            return;
-          }
-          if (pinId === "site-center-pin") {
-            viewer.scene.canvas.style.cursor = "move";
+          if (pinId === "perimeter-resize-pin" || pinId === "site-center-pin") {
+            viewer.scene.canvas.style.cursor = "pointer";
             return;
           }
         }
         viewer.scene.canvas.style.cursor = "default";
       }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
 
-      // C. LEFT_UP: Commit drag changes
-      clickHandler.setInputAction((movement: any) => {
-        if (draggingPinRef.current) {
-          viewer.scene.screenSpaceCameraController.enableInputs = true;
-          const ray = viewer.camera.getPickRay(movement.position);
-          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
-
-          if (draggingPinRef.current === "center" && cartesian) {
-            const carto = Cesium.Cartographic.fromCartesian(cartesian);
-            const newLat = Cesium.Math.toDegrees(carto.latitude);
-            const newLon = Cesium.Math.toDegrees(carto.longitude);
-            setSiteCoordinates({ lat: newLat, lon: newLon, elevation: 920 });
-            siteCoordinatesRef.current = { lat: newLat, lon: newLon, elevation: 920 };
-            handleToggleBuilderFocus(true, focusRadiusMRef.current, newLat, newLon);
-          } else if (draggingPinRef.current === "perimeter") {
-            const finalR = focusRadiusMRef.current;
-            setFocusRadiusM(finalR);
-            handleToggleBuilderFocus(true, finalR, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
-          }
-
-          if (isExplodedRef.current) {
-            handleToggleExplode(true);
-          }
-
-          draggingPinRef.current = null;
-          justDraggedRef.current = true;
-          setTimeout(() => {
-            justDraggedRef.current = false;
-          }, 250);
-        }
+      // C. LEFT_UP: Commit handler
+      clickHandler.setInputAction(() => {
+        // Site is locked once placed
       }, Cesium.ScreenSpaceEventType.LEFT_UP);
 
       // Global safety listener for mouseup outside canvas
@@ -1579,7 +1480,9 @@ export default function CesiumMapViewer() {
           setPlotPlacementAlert(null);
         }
 
-        if (isPickingSiteRef.current || studioModeRef.current) {
+        // Only reposition site location if user explicitly clicked "Pick on Map" mode
+        // or if no area has been selected yet. Once selected, the place is strictly LOCKED until and unless cleared!
+        if (isPickingSiteRef.current || !hasSelectedAreaRef.current) {
           setSiteCoordinates({
             lat,
             lon,
