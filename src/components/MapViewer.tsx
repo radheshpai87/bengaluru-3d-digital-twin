@@ -2508,8 +2508,10 @@ export default function MapViewer() {
       {/* 1:1 Urban:EXPORT 3D Studio Workspace */}
       {showUrbanStudio && (
         <UrbanExportStudio
-          initialLat={cameraState.lat}
-          initialLon={cameraState.lon}
+          initialLat={siteCoordinates.lat || cameraState.lat}
+          initialLon={siteCoordinates.lon || cameraState.lon}
+          focusRadiusM={focusRadiusM || 500}
+          proposedBuilding={proposedBuildingState}
           onClose={() => setShowUrbanStudio(false)}
         />
       )}

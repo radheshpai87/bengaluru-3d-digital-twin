@@ -36,7 +36,7 @@ export interface UrbanExportScene {
 /**
  * Converts Lon/Lat to local metric coordinates (meters) centered around origin (0, 0)
  */
-function toLocalMeters(
+export function toLocalMeters(
   lon: number,
   lat: number,
   centerLon: number,
