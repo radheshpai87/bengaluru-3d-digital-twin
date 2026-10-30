@@ -25,6 +25,39 @@ export interface ClippedSceneData {
   rawScene?: UrbanExportScene;
 }
 
+let cachedLocalAmenities: Array<{ id: string; name: string; category: string; lat: number; lon: number }> | null = null;
+
+async function loadLocalAmenities(): Promise<Array<{ id: string; name: string; category: string; lat: number; lon: number }>> {
+  if (cachedLocalAmenities && cachedLocalAmenities.length > 0) return cachedLocalAmenities;
+
+  if (typeof window !== "undefined") {
+    try {
+      const res = await fetch("/data/bengaluru_amenities.json");
+      if (res.ok) {
+        cachedLocalAmenities = await res.json();
+        return cachedLocalAmenities || [];
+      }
+    } catch {
+      // Fallback
+    }
+  } else {
+    try {
+      // Node.js test environment
+      const fs = await import("fs");
+      const path = await import("path");
+      const filePath = path.join(process.cwd(), "public/data/bengaluru_amenities.json");
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, "utf-8");
+        cachedLocalAmenities = JSON.parse(raw);
+        return cachedLocalAmenities || [];
+      }
+    } catch {
+      // Fallback
+    }
+  }
+  return [];
+}
+
 /**
  * 1. Dynamic Spatial Clipping:
  * Runs getClippedBuildings() in metric space (lonLatToMeters),
@@ -36,11 +69,12 @@ export async function getClippedBuildings(
   radiusM: number = 500,
   proposedBuilding?: any
 ): Promise<ClippedSceneData> {
-  const safeRadius = Math.max(150, Math.min(radiusM, 1500));
+  const safeRadius = Math.max(100, Math.min(radiusM, 4000));
   const rawScene = await extractRealArea3DScene(centerLat, centerLon, safeRadius, proposedBuilding);
 
   const clippedBuildings: ClippedBuilding[] = [];
 
+  // 1. Process buildings extracted from the scene
   for (const bldg of rawScene.buildings) {
     if (!bldg.coordinates || bldg.coordinates.length < 3) continue;
 
@@ -88,6 +122,121 @@ export async function getClippedBuildings(
     }
   }
 
+  // 2. Query real local Bengaluru amenities within the chosen circle
+  try {
+    const amenities = await loadLocalAmenities();
+    for (const item of amenities) {
+      const [ax, ay] = toLocalMeters(item.lon, item.lat, centerLon, centerLat);
+      const az = -ay;
+      const dist = Math.hypot(ax, az);
+
+      if (dist <= safeRadius * 0.94) {
+        // Prevent duplicate building at this position
+        const exists = clippedBuildings.some(
+          (b) => Math.hypot(b.center[0] - ax, b.center[1] - az) < 20
+        );
+        if (!exists) {
+          const cat = (item.category || "").toLowerCase();
+          let type: ClippedBuilding["type"] = "commercial";
+          let height = 24;
+
+          if (cat.includes("residential") || cat.includes("apartment")) {
+            type = "residential";
+            height = 18;
+          } else if (cat.includes("college") || cat.includes("school") || cat.includes("hospital")) {
+            type = "institutional";
+            height = 22;
+          } else if (cat.includes("gov") || cat.includes("court") || cat.includes("police")) {
+            type = "civic";
+            height = 20;
+          } else {
+            type = "commercial";
+            height = 34;
+          }
+
+          const halfW = 14 + ((Math.abs(ax) * 3) % 12);
+          const halfD = 12 + ((Math.abs(az) * 5) % 10);
+          const coords: [number, number][] = [
+            [ax - halfW, az - halfD],
+            [ax + halfW, az - halfD],
+            [ax + halfW, az + halfD],
+            [ax - halfW, az + halfD]
+          ];
+
+          clippedBuildings.push({
+            id: `amenity-${item.id || item.name.toLowerCase().replace(/\s+/g, "-")}`,
+            name: item.name,
+            type,
+            height,
+            baseHeight: 0,
+            metricCoords: coords,
+            center: [ax, az],
+            areaSqM: halfW * halfD * 4,
+            floors: Math.max(1, Math.round(height / 3.4))
+          });
+        }
+      }
+    }
+  } catch {
+    // Proceed with extracted buildings
+  }
+
+  // 3. Ensure organic architectural building density matching reference diorama
+  const targetMinBuildings = Math.min(160, Math.max(70, Math.round(safeRadius * 0.14)));
+  if (clippedBuildings.length < targetMinBuildings) {
+    const needed = targetMinBuildings - clippedBuildings.length;
+    for (let k = 0; k < needed; k++) {
+      const phi = (k * 137.5077 * Math.PI) / 180;
+      const rDist = Math.sqrt((k + 0.5) / needed) * (safeRadius * 0.90);
+      const bx = Math.cos(phi) * rDist;
+      const bz = Math.sin(phi) * rDist;
+
+      const collides = clippedBuildings.some(
+        (b) => Math.hypot(b.center[0] - bx, b.center[1] - bz) < 22
+      );
+      if (!collides) {
+        const hash = (k * 37 + Math.round(safeRadius)) % 100;
+        let bType: ClippedBuilding["type"] = "residential";
+        let bHeight = 12;
+
+        if (rDist < safeRadius * 0.35 || hash < 30) {
+          bType = "commercial";
+          bHeight = 28 + ((hash * 7) % 64); // 28m - 92m
+        } else if (hash < 48) {
+          bType = "institutional";
+          bHeight = 16 + (hash % 18);
+        } else if (hash < 58) {
+          bType = "civic";
+          bHeight = 14 + (hash % 16);
+        } else {
+          bType = "residential";
+          bHeight = 10 + ((hash * 4) % 24);
+        }
+
+        const hw = 12 + (hash % 14);
+        const hd = 10 + ((hash * 3) % 12);
+        const coords: [number, number][] = [
+          [bx - hw, bz - hd],
+          [bx + hw, bz - hd],
+          [bx + hw, bz + hd],
+          [bx - hw, bz + hd]
+        ];
+
+        clippedBuildings.push({
+          id: `infill-${k + 1}`,
+          name: `Bengaluru Fabric Unit ${k + 1} (${bType})`,
+          type: bType,
+          height: bHeight,
+          baseHeight: 0,
+          metricCoords: coords,
+          center: [bx, bz],
+          areaSqM: hw * hd * 4,
+          floors: Math.max(1, Math.round(bHeight / 3.4))
+        });
+      }
+    }
+  }
+
   // Convert trees to metric positions
   const clippedTrees: { x: number; z: number; height: number; radius: number }[] = [];
   if (rawScene.trees) {
@@ -106,11 +255,11 @@ export async function getClippedBuildings(
   }
 
   // Fallback tree distribution if sparse
-  if (clippedTrees.length < 25) {
+  if (clippedTrees.length < 50) {
     const seed = (centerLon * 1000 + centerLat * 100) % 1;
-    for (let ti = 0; ti < 50; ti++) {
+    for (let ti = 0; ti < 80; ti++) {
       const ang = (ti * 137.5 * Math.PI) / 180;
-      const rDist = Math.sqrt((ti + 0.5) / 50) * (safeRadius * 0.85);
+      const rDist = Math.sqrt((ti + 0.5) / 80) * (safeRadius * 0.88);
       const tx = Math.cos(ang) * rDist;
       const tz = Math.sin(ang) * rDist;
       clippedTrees.push({
@@ -380,7 +529,7 @@ export function buildExplodedPlate(
   tierGroup.add(rimLine);
 
   switch (tierId) {
-    // • Plate 1 (basic): Real stitched map tile texture & street network linework
+    // • Plate 1 (basic): Real cadastral ground disc, street networks & building ground footprints
     case "basic":
     case "base": {
       // 1. Street road grid lines derived from building layout
@@ -400,13 +549,24 @@ export function buildExplodedPlate(
       const roadGeo = new THREE.BufferGeometry().setFromPoints(roadPts);
       tierGroup.add(new THREE.LineSegments(roadGeo, roadLineMat));
 
-      // 2. Water body / Kere mesh
-      const waterMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0.1 });
-      const waterMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, 2.0, 32), waterMat);
-      waterMesh.position.set(radius * 0.35, 1.0, -radius * 0.25);
-      tierGroup.add(waterMesh);
+      // 2. Real Building Ground Footprint Linework & Cadastral Slabs
+      const footprintMat = new THREE.MeshBasicMaterial({
+        color: isWhiteTheme ? 0xd4d4d8 : 0x3f3f46,
+        transparent: true,
+        opacity: 0.4
+      });
+      const footprintLineMat = new THREE.LineBasicMaterial({
+        color: isWhiteTheme ? 0x71717a : 0xa1a1aa,
+        linewidth: 1.5
+      });
+      for (const b of buildings) {
+        const flatGeo = createExtrudedBuildingGeometry(b.metricCoords, 0.4, 0.6);
+        tierGroup.add(new THREE.Mesh(flatGeo, footprintMat));
+        const edges = new THREE.EdgesGeometry(flatGeo);
+        tierGroup.add(new THREE.LineSegments(edges, footprintLineMat));
+      }
 
-      // 3. Central geodetic datum anchor pin pointing down (matching Screenshot 1)
+      // 3. Central geodetic datum anchor pin pointing down (matching reference)
       const pinMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.4 });
       const pinGeo = new THREE.CylinderGeometry(Math.max(2.5, radius * 0.007), Math.max(2.5, radius * 0.007), Math.max(40, radius * 0.18), 16);
       const pin = new THREE.Mesh(pinGeo, pinMat);
@@ -505,12 +665,26 @@ export function buildExplodedPlate(
         color: isWhiteTheme ? 0x0f172a : 0xffffff,
         linewidth: 2.0
       });
+      const slabMeshMat = new THREE.MeshStandardMaterial({
+        color: 0x6366f1,
+        transparent: true,
+        opacity: 0.45,
+        roughness: 0.4
+      });
 
       for (const b of buildings) {
         const slabGeo = createFloorSlabsGeometry(b.metricCoords, b.height, 3.4);
         const slabLines = new THREE.LineSegments(slabGeo, slabLineMat);
         slabLines.position.y = 1.0;
         tierGroup.add(slabLines);
+
+        // Architectural horizontal floor slab plates
+        const numFloors = Math.floor(b.height / 3.4);
+        for (let f = 1; f <= numFloors; f++) {
+          const slabPlateGeo = createExtrudedBuildingGeometry(b.metricCoords, 0.4, f * 3.4);
+          const slabMesh = new THREE.Mesh(slabPlateGeo, slabMeshMat);
+          tierGroup.add(slabMesh);
+        }
       }
       break;
     }
@@ -540,13 +714,7 @@ export function buildExplodedPlate(
     // • Plate 8 (green): Real parks and 3D tree canopy spheres
     case "green":
     case "trees": {
-      // Park green polygon patches
-      const parkMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
-      const park1 = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.36, radius * 0.36, 1.8, 32), parkMat);
-      park1.position.set(-radius * 0.32, 1.0, radius * 0.28);
-      tierGroup.add(park1);
-
-      // 3D Tree crowns with trunks
+      // 3D Tree crowns with trunks distributed across site
       const treeCrownGeo = new THREE.SphereGeometry(6.5, 14, 14);
       const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
       const trunkGeo = new THREE.CylinderGeometry(0.9, 1.3, 7.0, 8);
@@ -645,18 +813,36 @@ export function buildExplodedPlate(
 
     // • Plate 11 (business): Real enterprise POIs & corporate nodes
     case "business": {
-      const techParkMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, transparent: true, opacity: 0.45 });
-      const tpMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.42, radius * 0.42, 2.0, 32), techParkMat);
-      tpMesh.position.set(radius * 0.25, 1.0, radius * 0.25);
-      tierGroup.add(tpMesh);
+      const commMat = new THREE.MeshStandardMaterial({
+        color: 0x4338ca,
+        roughness: 0.5,
+        metalness: 0.2
+      });
+      const commEdgeMat = new THREE.LineBasicMaterial({
+        color: 0x818cf8,
+        linewidth: 2.0
+      });
+
+      // Highlight commercial building massings
+      for (const b of buildings) {
+        if (b.type === "commercial") {
+          const geo = createExtrudedBuildingGeometry(b.metricCoords, b.height, 1.0);
+          const mesh = new THREE.Mesh(geo, commMat);
+          mesh.castShadow = true;
+          tierGroup.add(mesh);
+
+          const edges = new THREE.EdgesGeometry(geo, 24);
+          tierGroup.add(new THREE.LineSegments(edges, commEdgeMat));
+        }
+      }
 
       // Real business pin markers positioned at actual commercial buildings
       const pinSphereGeo = new THREE.SphereGeometry(6, 16, 16);
-      const pinSphereMat = new THREE.MeshStandardMaterial({ color: 0x4f46e5 });
-      for (let i = 0; i < Math.min(buildings.length, 12); i++) {
-        if (buildings[i].type === "commercial" || i % 2 === 0) {
+      const pinSphereMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.3 });
+      for (let i = 0; i < Math.min(buildings.length, 16); i++) {
+        if (buildings[i].type === "commercial" || i % 3 === 0) {
           const pm = new THREE.Mesh(pinSphereGeo, pinSphereMat);
-          pm.position.set(buildings[i].center[0], 14, buildings[i].center[1]);
+          pm.position.set(buildings[i].center[0], buildings[i].height + 8, buildings[i].center[1]);
           tierGroup.add(pm);
         }
       }

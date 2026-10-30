@@ -191,40 +191,87 @@ export function generateFallbackPrecinctMeshes(bounds: {
     }
   }
 
-  // 2. Synthesize realistic surrounding neighborhood blocks if sparse
-  const lonSpan = Math.abs(bounds.east - bounds.west) || 0.003;
-  const latSpan = Math.abs(bounds.north - bounds.south) || 0.003;
+  // 2. Synthesize rich, realistic urban blocks matching Bengaluru fabric
+  const centerLon = (bounds.west + bounds.east) / 2;
+  const centerLat = (bounds.south + bounds.north) / 2;
+  const lonSpan = Math.abs(bounds.east - bounds.west) || 0.006;
+  const latSpan = Math.abs(bounds.north - bounds.south) || 0.006;
+  const maxRadiusDeg = Math.min(lonSpan, latSpan) * 0.48;
 
-  const rows = 4;
-  const cols = 4;
-  const dLon = (lonSpan * 0.7) / cols;
-  const dLat = (latSpan * 0.7) / rows;
-
+  // Generate 80-140 varied organic buildings inside the boundary
+  const rings = 7;
   let blockIdx = 1;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const bLon = bounds.west + (c + 0.5) * dLon + 0.0002;
-      const bLat = bounds.south + (r + 0.5) * dLat + 0.0002;
-      const w = dLon * 0.65;
-      const h = dLat * 0.65;
 
-      const types: UrbanBuildingMesh["type"][] = ["residential", "commercial", "residential", "institutional"];
-      const bType = types[(r * cols + c) % types.length];
-      const bHeight = 10 + ((r * 7 + c * 13) % 28);
+  for (let ring = 1; ring <= rings; ring++) {
+    const ringRadius = (ring / (rings + 0.5)) * maxRadiusDeg;
+    const countInRing = Math.round(5 + ring * 3.8);
+
+    for (let i = 0; i < countInRing; i++) {
+      // Golden ratio angle jitter for organic non-grid distribution
+      const angle = (i / countInRing) * Math.PI * 2 + (ring * 0.42);
+      const distJitter = ringRadius * (0.88 + (((i * 7 + ring * 3) % 10) / 10) * 0.22);
+      if (distJitter > maxRadiusDeg * 0.96) continue;
+
+      const bLon = centerLon + Math.cos(angle) * distJitter;
+      const bLat = centerLat + Math.sin(angle) * distJitter;
+
+      // Realistic varied building dimensions (18m-55m in degrees)
+      const baseW = (lonSpan / 28) * (0.75 + (((i * 11 + ring) % 5) / 5) * 0.7);
+      const baseH = (latSpan / 28) * (0.75 + (((i * 13 + ring) % 5) / 5) * 0.7);
+
+      // Varied typologies & heights (taller in central core, varied across precinct)
+      const distNorm = distJitter / maxRadiusDeg;
+      let bType: UrbanBuildingMesh["type"] = "residential";
+      let bHeight = 12;
+
+      const hash = (ring * 31 + i * 17) % 100;
+      if (distNorm < 0.35 || hash < 28) {
+        bType = "commercial";
+        bHeight = 28 + ((hash * 7) % 65); // 28m - 92m high-rise/mid-rise
+      } else if (hash < 42) {
+        bType = "institutional";
+        bHeight = 16 + (hash % 20); // 16m - 35m
+      } else if (hash < 52) {
+        bType = "civic";
+        bHeight = 14 + (hash % 16);
+      } else {
+        bType = "residential";
+        bHeight = 8 + ((hash * 3) % 26); // 8m - 34m apartments
+      }
+
+      // 20% of buildings are L-shaped or stepped architectural footprints
+      let coords: [number, number][];
+      if (hash % 5 === 0) {
+        // L-shaped footprint
+        const cutW = baseW * 0.45;
+        const cutH = baseH * 0.45;
+        coords = [
+          [bLon, bLat],
+          [bLon + baseW, bLat],
+          [bLon + baseW, bLat + cutH],
+          [bLon + cutW, bLat + cutH],
+          [bLon + cutW, bLat + baseH],
+          [bLon, bLat + baseH],
+          [bLon, bLat]
+        ];
+      } else {
+        // Rectangular footprint
+        coords = [
+          [bLon, bLat],
+          [bLon + baseW, bLat],
+          [bLon + baseW, bLat + baseH],
+          [bLon, bLat + baseH],
+          [bLon, bLat]
+        ];
+      }
 
       meshes.push({
-        id: `block-${blockIdx}`,
-        name: `Bengaluru Sector ${blockIdx} (${bType})`,
+        id: `precinct-bldg-${blockIdx}`,
+        name: `Bengaluru Sector ${blockIdx} (${bType.charAt(0).toUpperCase() + bType.slice(1)})`,
         type: bType,
         baseHeight: 0,
         height: bHeight,
-        coordinates: [
-          [bLon, bLat],
-          [bLon + w, bLat],
-          [bLon + w, bLat + h],
-          [bLon, bLat + h],
-          [bLon, bLat]
-        ]
+        coordinates: coords
       });
       blockIdx++;
     }
@@ -714,7 +761,7 @@ export async function extractRealArea3DScene(
   radiusM: number = 500,
   proposedBuilding?: any
 ): Promise<UrbanExportScene> {
-  const safeRadius = Math.max(200, Math.min(radiusM, 1500));
+  const safeRadius = Math.max(100, Math.min(radiusM, 4000));
   const dLat = safeRadius / 111320;
   const dLon = safeRadius / (111320 * Math.cos((centerLat * Math.PI) / 180));
 

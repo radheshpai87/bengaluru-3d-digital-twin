@@ -88,12 +88,12 @@ export default function ExplodedDiagramStudio({
 }: ExplodedDiagramStudioProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const defaultGap = Math.max(160, Math.round(siteRadiusM * 0.38));
+  const defaultGap = Math.max(220, Math.round(siteRadiusM * 0.48));
   const [stackGap, setStackGap] = useState<number>(defaultGap);
 
   // Automatically recalculate gap when user adjusts site radius to guarantee ample vertical space
   useEffect(() => {
-    setStackGap(Math.max(160, Math.round(siteRadiusM * 0.38)));
+    setStackGap(Math.max(220, Math.round(siteRadiusM * 0.48)));
   }, [siteRadiusM]);
   const [presetMode, setPresetMode] = useState<"7" | "14" | "27">(initialPreset);
   const [isWhiteTheme, setIsWhiteTheme] = useState<boolean>(true); // Drafting White matching Image 2
@@ -589,7 +589,7 @@ export default function ExplodedDiagramStudio({
           <input
             type="range"
             min={Math.max(40, Math.round(siteRadiusM * 0.12))}
-            max={Math.max(350, Math.round(siteRadiusM * 0.90))}
+            max={Math.max(800, Math.round(siteRadiusM * 1.50))}
             step={10}
             disabled={isCollapsed}
             value={stackGap}
