@@ -27,10 +27,20 @@ interface MetroSegment {
   bbox: [number, number, number, number];
 }
 
+interface AmenityBuilding {
+  id: string;
+  name: string;
+  category: string;
+  lat: number;
+  lon: number;
+  neighborhood?: string;
+}
+
 // In-memory indexed caches for sub-millisecond point-in-polygon checks
 let cachedLakes: SpatialFeature[] | null = null;
 let cachedParks: SpatialFeature[] | null = null;
 let cachedMetroSegments: MetroSegment[] | null = null;
+let cachedAmenities: AmenityBuilding[] | null = null;
 let isDataLoading = false;
 
 // Compute Haversine distance in meters
@@ -120,9 +130,45 @@ function computeBBox(rings: [number, number][][]): [number, number, number, numb
   return [minLon, minLat, maxLon, maxLat];
 }
 
+/**
+ * Production-safe detection of Cesium 3D Tile building features
+ * Does not rely on constructor.name which gets mangled in Webpack production minification
+ */
+export function isCesiumBuildingFeature(picked: any, osmTileset?: any): boolean {
+  if (!picked) return false;
+  if (osmTileset && (picked.primitive === osmTileset || picked.tileset === osmTileset)) return true;
+  if (typeof picked.getProperty === "function") return true;
+  if (picked.tileset !== undefined || picked.content?.tileset !== undefined) return true;
+  if (
+    picked.primitive &&
+    (picked.primitive.isCesium3DTileset === true ||
+      picked.primitive.tileUnload !== undefined ||
+      picked.primitive.root !== undefined ||
+      picked.primitive.customShader !== undefined)
+  ) {
+    return true;
+  }
+  if (picked.id && typeof picked.id === "object") {
+    const idStr = String(picked.id.id || picked.id.name || "").toLowerCase();
+    if (
+      idStr.includes("bldg") ||
+      idStr.includes("building") ||
+      idStr.includes("landmark") ||
+      idStr.includes("structure")
+    ) {
+      return true;
+    }
+  }
+  const cName = picked.constructor?.name || "";
+  if (cName.includes("Cesium3DTile") || cName.includes("Model") || cName.includes("Primitive")) {
+    return true;
+  }
+  return false;
+}
+
 // Initialize and index spatial databases
 export async function initializePlacementDatabases(): Promise<void> {
-  if (cachedLakes && cachedParks && cachedMetroSegments) return;
+  if (cachedLakes && cachedParks && cachedMetroSegments && cachedAmenities) return;
   if (isDataLoading) return;
   isDataLoading = true;
 
@@ -205,6 +251,18 @@ export async function initializePlacementDatabases(): Promise<void> {
         // Fallback or offline
       }
     }
+
+    // 4. Fetch & index Amenities / Known Buildings
+    if (!cachedAmenities && typeof window !== "undefined") {
+      try {
+        const res = await fetch("/data/bengaluru_amenities.json");
+        if (res.ok) {
+          cachedAmenities = await res.json();
+        }
+      } catch {
+        // Fallback or offline
+      }
+    }
   } finally {
     isDataLoading = false;
   }
@@ -230,44 +288,69 @@ const PROMINENT_PARKS = [
   { name: "Madhavan Park (Jayanagar)", lon: 77.5860, lat: 12.9360, radiusM: 150 }
 ];
 
+const PROMINENT_BUILDINGS: AmenityBuilding[] = [
+  { id: "bldg_1", name: "High Point Apartments & Commercial Block", category: "residential", lat: 12.9853, lon: 77.5870, neighborhood: "High Grounds / Sampangirama Nagar" },
+  { id: "bldg_2", name: "Raheja Towers Commercial Complex", category: "commercial", lat: 12.9716, lon: 77.5946, neighborhood: "MG Road" },
+  { id: "bldg_3", name: "Vidhana Soudha Secretariat", category: "civic", lat: 12.9796, lon: 77.5907, neighborhood: "Sampangirama Nagar" },
+  { id: "bldg_4", name: "UB City Concorde & Canberra Towers", category: "commercial", lat: 12.9719, lon: 77.5960, neighborhood: "Vittal Mallya Road" },
+  { id: "bldg_5", name: "Cauvery Bhavan (BWSSB Head Office)", category: "civic", lat: 12.9824, lon: 77.5824, neighborhood: "KG Road / Gandhinagar" }
+];
+
 /**
  * Validate a single point coordinate before allowing corner placement
  */
 export function validatePointPlacement(
   lat: number,
   lon: number,
-  pickedFeature?: any
+  pickedFeature?: any,
+  elevationAboveGround?: number
 ): PlotValidationResult {
-  // 1. Check for Existing Building Collision (Cesium 3D Tile feature pick)
-  if (pickedFeature) {
-    const isCesiumTile =
-      pickedFeature.constructor?.name === "Cesium3DTileFeature" ||
-      pickedFeature.primitive?.constructor?.name === "Cesium3DTileset" ||
-      pickedFeature.content?.tileset !== undefined;
+  // 1. Check for Existing Building Collision (Cesium 3D Tile feature pick or elevation delta)
+  const isElevated = typeof elevationAboveGround === "number" && elevationAboveGround > 1.8;
+  const isBuildingPicked = pickedFeature && isCesiumBuildingFeature(pickedFeature);
 
-    if (isCesiumTile) {
-      let bldgName = "Existing Building";
+  if (isElevated || isBuildingPicked) {
+    let bldgName = "Existing Building Structure";
+    if (pickedFeature && typeof pickedFeature.getProperty === "function") {
       try {
-        if (typeof pickedFeature.getProperty === "function") {
-          bldgName =
-            pickedFeature.getProperty("name") ||
-            pickedFeature.getProperty("building") ||
-            pickedFeature.getProperty("elementId") ||
-            "OSM 3D Building Structure";
-        }
+        bldgName =
+          pickedFeature.getProperty("name") ||
+          pickedFeature.getProperty("building") ||
+          pickedFeature.getProperty("elementId") ||
+          "OSM 3D Building Structure";
       } catch {
         // fallback
       }
+    }
+    const heightNotice = isElevated ? ` (${Math.round(elevationAboveGround)}m height)` : "";
 
+    return {
+      isValid: false,
+      isVacant: false,
+      conflictType: "BUILDING",
+      conflictEntityName: bldgName,
+      blockedReason: `Plotting Prohibited: Selected coordinate intersects an existing building footprint / structure${heightNotice} (${bldgName}). Building boundaries can only be plotted on vacant / unbuilt land.`,
+      dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+      statutoryRule: "BBMP Building Bye-Laws 2020 §4.1: Building construction boundary delineation prohibited over existing built structures without approved demolition NOC.",
+      recommendation: "Please click on open, vacant ground without existing buildings."
+    };
+  }
+
+  // 1b. Check nearby known building structures / amenities footprint (25m radius)
+  const allBuildings = [...PROMINENT_BUILDINGS, ...(cachedAmenities || [])];
+  for (const bldg of allBuildings) {
+    const dist = haversineDistanceM(lat, lon, bldg.lat, bldg.lon);
+    if (dist <= 22.0) {
       return {
         isValid: false,
         isVacant: false,
         conflictType: "BUILDING",
-        conflictEntityName: bldgName,
-        blockedReason: `Plotting Prohibited: Selected coordinate intersects an existing building footprint (${bldgName}). Building boundaries can only be plotted on vacant / unbuilt land.`,
-        dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+        conflictEntityName: bldg.name,
+        distanceM: Math.round(dist),
+        blockedReason: `Plotting Prohibited: Coordinate is within ${Math.round(dist)}m of existing built structure (${bldg.name}${bldg.neighborhood ? ' in ' + bldg.neighborhood : ''}). Site boundaries can only be placed on vacant land.`,
+        dataSource: "OpenStreetMap Buildings & BBMP Urban Survey",
         statutoryRule: "BBMP Building Bye-Laws 2020: Site boundary delineation prohibited over existing built structures without approved demolition NOC.",
-        recommendation: "Please click on an open, empty plot of land."
+        recommendation: "Click on an open, vacant plot of land."
       };
     }
   }
@@ -408,13 +491,34 @@ export function validatePointPlacement(
 /**
  * Validate an entire 4-corner polygon parcel
  */
-export function validatePolygonPlot(corners: [number, number][]): PlotValidationResult {
+export function validatePolygonPlot(
+  corners: [number, number][],
+  options?: {
+    buildingCountInside?: number;
+    detectedBuildingName?: string;
+  }
+): PlotValidationResult {
   if (corners.length < 3) {
     return {
       isValid: false,
       isVacant: false,
       blockedReason: "Incomplete polygon boundary: At least 3 corners required.",
       dataSource: "Naksha Geometry Engine"
+    };
+  }
+
+  // 0. Check explicit 3D building collision detected from Cesium scene inspection
+  if (options?.buildingCountInside && options.buildingCountInside > 0) {
+    const bldgDesc = options.detectedBuildingName || "OpenStreetMap 3D Buildings";
+    return {
+      isValid: false,
+      isVacant: false,
+      conflictType: "BUILDING",
+      conflictEntityName: bldgDesc,
+      blockedReason: `Plotting Prohibited: The delineated boundary encloses ${options.buildingCountInside} existing 3D building structures (${bldgDesc}). Building boundaries can ONLY be plotted on vacant, empty land.`,
+      dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+      statutoryRule: "BBMP Building Bye-Laws 2020: New building construction boundary cannot encompass or overlap existing permanent building footprints.",
+      recommendation: "Delineate your plot on an open, vacant parcel without existing built structures."
     };
   }
 
@@ -441,7 +545,56 @@ export function validatePolygonPlot(corners: [number, number][]): PlotValidation
     };
   }
 
-  // 3. Check perimeter edges intersecting Namma Metro lines
+  // 3. Check if any known building footprint/amenity falls inside the polygon ring
+  const allBuildings = [...PROMINENT_BUILDINGS, ...(cachedAmenities || [])];
+  for (const bldg of allBuildings) {
+    if (isPointInPolygonRing([bldg.lon, bldg.lat], corners)) {
+      return {
+        isValid: false,
+        isVacant: false,
+        conflictType: "BUILDING",
+        conflictEntityName: bldg.name,
+        blockedReason: `Plotting Prohibited: The delineated plot boundary encloses an existing building (${bldg.name}${bldg.neighborhood ? ' in ' + bldg.neighborhood : ''}). Building boundaries can ONLY be plotted on vacant, unencumbered land.`,
+        dataSource: "OpenStreetMap Buildings & BBMP Urban Survey",
+        statutoryRule: "BBMP Building Bye-Laws 2020 §4.1: Site boundary delineation prohibited over existing built structures.",
+        recommendation: "Please delineate your plot boundary around vacant, empty land."
+      };
+    }
+  }
+
+  // 4. Check if any prominent lake center or lake boundary falls inside the polygon
+  for (const lake of PROMINENT_LAKES) {
+    if (isPointInPolygonRing([lake.lon, lake.lat], corners)) {
+      return {
+        isValid: false,
+        isVacant: false,
+        conflictType: "LAKE",
+        conflictEntityName: lake.name,
+        blockedReason: `Plotting Prohibited: The delineated plot encloses ${lake.name}. Private development inside water bodies is strictly unconstitutional.`,
+        dataSource: "Karnataka Lake Conservation and Development Authority (KLCDA)",
+        statutoryRule: "Supreme Court Directive: Absolute lake bed conservation protection.",
+        recommendation: "Select an upland site away from lake boundaries."
+      };
+    }
+  }
+
+  // 5. Check if any prominent park falls inside the polygon
+  for (const park of PROMINENT_PARKS) {
+    if (isPointInPolygonRing([park.lon, park.lat], corners)) {
+      return {
+        isValid: false,
+        isVacant: false,
+        conflictType: "PARK",
+        conflictEntityName: park.name,
+        blockedReason: `Plotting Prohibited: The delineated plot boundary encompasses ${park.name}. Private development is strictly prohibited on designated public parklands.`,
+        dataSource: "BBMP Parks & Open Spaces Department & Overture Maps",
+        statutoryRule: "Karnataka Parks, Play-fields and Open Spaces (Preservation and Regulation) Act 1985.",
+        recommendation: "Delineate boundaries only in permitted zoning districts."
+      };
+    }
+  }
+
+  // 6. Check perimeter edges intersecting Namma Metro lines
   for (let c = 0; c < corners.length; c++) {
     const c1 = corners[c];
     const c2 = corners[(c + 1) % corners.length];
@@ -467,7 +620,7 @@ export function validatePolygonPlot(corners: [number, number][]): PlotValidation
     }
   }
 
-  // 4. Polygon verified vacant!
+  // 7. Polygon verified vacant!
   return {
     isValid: true,
     isVacant: true,
@@ -475,4 +628,104 @@ export function validatePolygonPlot(corners: [number, number][]): PlotValidation
     statutoryRule: "BBMP Building Bye-Laws 2020 & BDA Revised Master Plan 2031: Vacant site approved for development.",
     recommendation: "Plot boundary validated. 3D building massing and zoning calculations active."
   };
+}
+
+/**
+ * Perform high-density 3D interior scan of a proposed parcel polygon inside Cesium
+ * Verifies that no existing 3D buildings, roofs, or structures exist inside the boundary
+ */
+export function checkCesiumPolygonOccupancy(
+  viewer: any,
+  Cesium: any,
+  corners: [number, number][],
+  osmTileset?: any
+): { hasBuilding: boolean; count: number; name?: string } {
+  if (!viewer || !Cesium || !corners || corners.length < 3) {
+    return { hasBuilding: false, count: 0 };
+  }
+
+  let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+  for (const [cLon, cLat] of corners) {
+    if (cLon < minLon) minLon = cLon;
+    if (cLon > maxLon) maxLon = cLon;
+    if (cLat < minLat) minLat = cLat;
+    if (cLat > maxLat) maxLat = cLat;
+  }
+
+  let sampleHits = 0;
+  let firstBldgName: string | undefined;
+
+  // Grid sampling: 10x10 test points
+  const STEPS = 10;
+  for (let ix = 0; ix <= STEPS; ix++) {
+    const sLon = minLon + (maxLon - minLon) * (ix / STEPS);
+    for (let iy = 0; iy <= STEPS; iy++) {
+      const sLat = minLat + (maxLat - minLat) * (iy / STEPS);
+      if (!isPointInPolygonRing([sLon, sLat], corners)) continue;
+
+      const carto = Cesium.Cartographic.fromDegrees(sLon, sLat);
+      const terrainH = viewer.scene.globe?.getHeight(carto) ?? 920;
+
+      // Check A: sampleHeight from 3D scene geometry
+      let sampledH: number | undefined;
+      try {
+        if (typeof viewer.scene.sampleHeight === "function") {
+          sampledH = viewer.scene.sampleHeight(carto);
+        }
+      } catch {
+        sampledH = undefined;
+      }
+
+      if (sampledH !== undefined && (sampledH - terrainH) > 1.8) {
+        sampleHits++;
+        if (!firstBldgName) {
+          firstBldgName = `OSM 3D Building (${Math.round(sampledH - terrainH)}m structure)`;
+        }
+      }
+
+      // Check B: Screen-space projection & pick
+      try {
+        if (Cesium.SceneTransforms && Cesium.SceneTransforms.wgs84ToWindowCoordinates) {
+          const testCart = Cesium.Cartesian3.fromDegrees(sLon, sLat, terrainH + 2.0);
+          const winPos = Cesium.SceneTransforms.wgs84ToWindowCoordinates(viewer.scene, testCart);
+          if (
+            winPos &&
+            viewer.canvas &&
+            winPos.x >= 0 &&
+            winPos.x <= viewer.canvas.clientWidth &&
+            winPos.y >= 0 &&
+            winPos.y <= viewer.canvas.clientHeight
+          ) {
+            const picked = viewer.scene.pick(winPos);
+            if (isCesiumBuildingFeature(picked, osmTileset)) {
+              sampleHits++;
+              if (!firstBldgName && typeof picked?.getProperty === "function") {
+                try {
+                  firstBldgName = picked.getProperty("name") || picked.getProperty("building");
+                } catch {}
+              }
+            }
+          }
+        }
+      } catch {}
+
+      if (sampleHits >= 3) {
+        return {
+          hasBuilding: true,
+          count: Math.max(1, Math.round(sampleHits / 2)),
+          name: firstBldgName || "OpenStreetMap 3D Buildings"
+        };
+      }
+    }
+  }
+
+  if (sampleHits > 0) {
+    return {
+      hasBuilding: true,
+      count: 1,
+      name: firstBldgName || "OpenStreetMap 3D Building"
+    };
+  }
+
+  return { hasBuilding: false, count: 0 };
 }

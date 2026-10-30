@@ -120,4 +120,48 @@ describe("Plot Placement & Vacant Land Verification Engine", () => {
     assert.ok(res.dataSource.includes("OpenStreetMap"));
     assert.ok(res.recommendation?.includes("Plotting allowed") || res.recommendation?.includes("Proceed"));
   });
+
+  it("8. Blocks plotting when elevation above terrain > 1.8m (clicking on 3D building roof/wall)", () => {
+    // Ground level is 920m, clicked height is 938m (18m building roof)
+    const roofElevationDelta = 18.0;
+    const res = validatePointPlacement(12.9750, 77.5950, undefined, roofElevationDelta);
+    assert.strictEqual(res.isValid, false);
+    assert.strictEqual(res.isVacant, false);
+    assert.strictEqual(res.conflictType, "BUILDING");
+    assert.ok(res.blockedReason?.includes("existing building"));
+    assert.ok(res.blockedReason?.includes("18m"));
+    assert.ok(res.dataSource.includes("OpenStreetMap 3D Buildings"));
+  });
+
+  it("9. Blocks polygon boundary that encloses existing buildings (User's High Grounds scenario)", () => {
+    // Quadrilateral drawn around High Point Apartments / High Grounds enclosing existing buildings
+    const enclosingPolygon: [number, number][] = [
+      [77.5850, 12.9830],
+      [77.5890, 12.9830],
+      [77.5890, 12.9870],
+      [77.5850, 12.9870]
+    ];
+
+    const polyRes = validatePolygonPlot(enclosingPolygon);
+    assert.strictEqual(polyRes.isValid, false);
+    assert.strictEqual(polyRes.isVacant, false);
+    assert.strictEqual(polyRes.conflictType, "BUILDING");
+    assert.ok(polyRes.conflictEntityName?.includes("High Point") || polyRes.conflictEntityName?.includes("Building"));
+    assert.ok(polyRes.blockedReason?.includes("encloses an existing building") || polyRes.blockedReason?.includes("existing building"));
+    assert.ok(polyRes.dataSource.includes("OpenStreetMap Buildings"));
+  });
+
+  it("10. Rejects minified Cesium3DTileFeature in production builds", () => {
+    // Minified class name 'o' with getProperty and primitive
+    const minifiedFeature = {
+      constructor: { name: "o" },
+      primitive: { isCesium3DTileset: true },
+      getProperty: (prop: string) => (prop === "name" ? "Prestige Meridian" : null)
+    };
+
+    const res = validatePointPlacement(12.9750, 77.5950, minifiedFeature);
+    assert.strictEqual(res.isValid, false);
+    assert.strictEqual(res.conflictType, "BUILDING");
+    assert.strictEqual(res.conflictEntityName, "Prestige Meridian");
+  });
 });

@@ -25,7 +25,9 @@ import { PenTool, RotateCcw, Layers, Sparkles, Home, ShieldAlert, X } from "luci
 import {
   validatePointPlacement,
   validatePolygonPlot,
-  initializePlacementDatabases
+  initializePlacementDatabases,
+  isCesiumBuildingFeature,
+  checkCesiumPolygonOccupancy
 } from "@/utils/PlotPlacementValidator";
 import {
   createRectangularCorners,
@@ -1709,17 +1711,41 @@ export default function CesiumMapViewer() {
         let lat = 12.9716;
         let lon = 77.5946;
         let elevation = 920;
+        let elevationAboveGround = 0;
         if (cartesian) {
           const carto = Cesium.Cartographic.fromCartesian(cartesian);
           lat = Cesium.Math.toDegrees(carto.latitude);
           lon = Cesium.Math.toDegrees(carto.longitude);
           elevation = Math.round(carto.height) || 920;
+          const globeH = viewer.scene.globe?.getHeight(carto) ?? 920;
+          elevationAboveGround = Math.max(0, carto.height - globeH);
+        }
+
+        // Multi-sample crosshair drill-pick to catch building rooftops, walls & facades
+        const testOffsets = [
+          { x: 0, y: 0 },
+          { x: -5, y: 0 },
+          { x: 5, y: 0 },
+          { x: 0, y: -5 },
+          { x: 0, y: 5 },
+          { x: -10, y: 0 },
+          { x: 10, y: 0 },
+          { x: 0, y: -10 },
+          { x: 0, y: 10 }
+        ];
+        let pickedBuildingFeature: any = null;
+        for (const off of testOffsets) {
+          const testPos = new Cesium.Cartesian2(movement.position.x + off.x, movement.position.y + off.y);
+          const p = viewer.scene.pick(testPos);
+          if (isCesiumBuildingFeature(p, osmBuildingsRef.current)) {
+            pickedBuildingFeature = p;
+            break;
+          }
         }
 
         // Intercept click if user is drawing 4-point plot boundary
         if (isDrawingPlotRef.current) {
-          const pickedFeature = viewer.scene.pick(movement.position);
-          const validation = validatePointPlacement(lat, lon, pickedFeature);
+          const validation = validatePointPlacement(lat, lon, pickedBuildingFeature, elevationAboveGround);
           if (!validation.isValid) {
             setPlotPlacementAlert({
               type: validation.conflictType || "BUILDING",
@@ -1737,6 +1763,22 @@ export default function CesiumMapViewer() {
           if (current.length < 4) {
             const nextCorners = [...current, [lon, lat] as [number, number]];
             if (nextCorners.length === 4) {
+              // 1. Scan 3D scene occupancy inside the completed polygon
+              const occ = checkCesiumPolygonOccupancy(viewer, Cesium, nextCorners, osmBuildingsRef.current);
+              if (occ.hasBuilding) {
+                setPlotPlacementAlert({
+                  type: "BUILDING",
+                  entityName: occ.name || "OpenStreetMap 3D Buildings",
+                  message: `Plotting Prohibited: The delineated plot boundary encloses existing 3D buildings (${occ.name || 'OpenStreetMap 3D Buildings'}). Building boundaries can ONLY be plotted on vacant, empty land.`,
+                  dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+                  statutoryRule: "BBMP Building Bye-Laws 2020: New building construction boundary cannot encompass or overlap existing permanent building footprints.",
+                  recommendation: "Please delineate your boundary on an open, vacant parcel without existing built structures."
+                });
+                setTimeout(() => setPlotPlacementAlert(null), 8000);
+                return;
+              }
+
+              // 2. Validate polygon against spatial databases (amenities, lakes, parks, metros)
               const polyValidation = validatePolygonPlot(nextCorners);
               if (!polyValidation.isValid) {
                 setPlotPlacementAlert({
@@ -1793,8 +1835,7 @@ export default function CesiumMapViewer() {
 
         // Intercept click if user is in "Pick Site on 3D Map" mode or clicking in Studio mode
         if (isPickingSiteRef.current) {
-          const pickedFeature = viewer.scene.pick(movement.position);
-          const validation = validatePointPlacement(lat, lon, pickedFeature);
+          const validation = validatePointPlacement(lat, lon, pickedBuildingFeature, elevationAboveGround);
           if (!validation.isValid) {
             setPlotPlacementAlert({
               type: validation.conflictType || "BUILDING",
@@ -2717,7 +2758,26 @@ export default function CesiumMapViewer() {
       depthFt
     );
 
-    // Validate that the site is on vacant land (not over existing buildings, parks, lakes, or metros)
+    // 1. Check 3D scene occupancy inside the preset rectangle
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (viewer && Cesium) {
+      const occ = checkCesiumPolygonOccupancy(viewer, Cesium, corners, osmBuildingsRef.current);
+      if (occ.hasBuilding) {
+        setPlotPlacementAlert({
+          type: "BUILDING",
+          entityName: occ.name || "OpenStreetMap 3D Buildings",
+          message: `Cannot place ${name} here: The proposed site overlaps existing 3D buildings (${occ.name || 'OpenStreetMap 3D Buildings'}). Plots can only be placed on vacant land.`,
+          dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+          statutoryRule: "BBMP Building Bye-Laws 2020: Site boundary delineation prohibited over existing built structures.",
+          recommendation: "Relocate the site center to an open, vacant land area."
+        });
+        setTimeout(() => setPlotPlacementAlert(null), 8000);
+        return;
+      }
+    }
+
+    // 2. Validate that the site is on vacant land (not over existing buildings, parks, lakes, or metros)
     const validation = validatePolygonPlot(corners);
     if (!validation.isValid) {
       setPlotPlacementAlert({
