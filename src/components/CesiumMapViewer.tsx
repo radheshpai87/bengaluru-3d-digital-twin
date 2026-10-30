@@ -625,10 +625,12 @@ export default function CesiumMapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "osm" || style === "google-streets") {
-        // OpenFreeMap 3D / OpenStreetMap (Vibrant streets, parks, road networks)
+        // OpenStreetMap / ArcGIS World Street Map (Level 17 is max available in South Asia)
+        // Clamping to maximumLevel: 17 enables Cesium's automatic tile upsampling
+        // so zooming in close never requests missing z=18/19 tiles or displays "Map data not yet available"
         const provider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 19
+          maximumLevel: 17
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
 
@@ -658,10 +660,10 @@ export default function CesiumMapViewer() {
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(satProvider));
 
-        // Transportation reference overlay
+        // Transportation reference overlay (clamped to level 18)
         const transProvider = new Cesium.UrlTemplateImageryProvider({
           url: "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 19
+          maximumLevel: 18
         });
         viewer.imageryLayers.add(new Cesium.ImageryLayer(transProvider));
 
@@ -1321,10 +1323,10 @@ export default function CesiumMapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: OpenFreeMap 3D / OpenStreetMap (Vibrant street cartography, parks, water)
+      // Base imagery provider: ArcGIS World Street Map (clamped to level 17 to prevent "Map data not yet available")
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
         url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
-        maximumLevel: 19
+        maximumLevel: 17
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
