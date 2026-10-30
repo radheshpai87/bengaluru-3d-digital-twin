@@ -36,6 +36,7 @@ import ExplodedDiagramStudio from "@/components/ExplodedDiagramStudio";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES } from "@/utils/planetary-computer";
 import { useAuth } from "@/context/AuthContext";
+import { useSearchParams } from "next/navigation";
 
 // Helper to compute perimeter handle point at circle edge
 const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
@@ -491,6 +492,17 @@ export default function CesiumMapViewer() {
   const [showPlates, setShowPlates] = useState<boolean>(false);
   const [plates, setPlates] = useState<PlateItem[]>(DEFAULT_27_PLATES);
   const [activePlateId, setActivePlateId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    if (!searchParams) return;
+    const mode = searchParams.get("mode");
+    if (mode === "explode") {
+      setShowExplodedStudio(true);
+    } else if (mode === "plates") {
+      setShowPlates(true);
+    }
+  }, [searchParams]);
+
   const [studioMode, setStudioMode] = useState<boolean>(true);
   const studioModeRef = useRef<boolean>(true);
   useEffect(() => {

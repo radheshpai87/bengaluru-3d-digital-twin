@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { Suspense } from "react";
 
 const MapViewer = dynamic(() => import("@/components/MapViewer"), {
   ssr: false,
@@ -18,7 +19,9 @@ const MapViewer = dynamic(() => import("@/components/MapViewer"), {
 export default function MapPage() {
   return (
     <main className="fixed inset-0 h-screen w-screen overflow-hidden bg-[#0d0d12]">
-      <MapViewer />
+      <Suspense fallback={null}>
+        <MapViewer />
+      </Suspense>
     </main>
   );
 }

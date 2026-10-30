@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
-import { X, Sliders, Eye, EyeOff, Layers, RotateCcw, Sparkles, Filter } from "lucide-react";
+import { X, Sliders, Eye, EyeOff, Layers, RotateCcw, Sparkles } from "lucide-react";
 import { Infrastructure3DBuilder, InfrastructureFeature } from "@/utils/Infrastructure3DBuilder";
 
 export interface ExplodedDiagramStudioProps {
@@ -12,9 +12,10 @@ export interface ExplodedDiagramStudioProps {
   centerLat: number;
   siteRadiusM?: number;
   siteName?: string;
+  initialPreset?: "7" | "14" | "27";
 }
 
-interface TierDefinition {
+export interface TierDefinition {
   index: number;
   id: string;
   title: string;
@@ -23,6 +24,18 @@ interface TierDefinition {
   discTint: string;
   visible: boolean;
 }
+
+// 7 Architectural Strata Discs matching user Image 1 reference exactly:
+// Trees (top) -> Site -> Building -> Transport -> Water -> Green -> base (bottom)
+export const ARCHITECTURAL_7_TIERS: TierDefinition[] = [
+  { index: 0, id: "base", title: "base", subtitle: "Geodetic base ground disc & context terrain", color: "#64748b", discTint: "#f8fafc", visible: true },
+  { index: 1, id: "green", title: "Green", subtitle: "Open parklands, lawns & ground flora", color: "#16a34a", discTint: "#f0fdf4", visible: true },
+  { index: 2, id: "water", title: "Water", subtitle: "Kere lakes, SWD storm drains & blue corridors", color: "#0284c7", discTint: "#f0f9ff", visible: true },
+  { index: 3, id: "transport", title: "Transport", subtitle: "Elevated flyovers, roadway grids & metro viaducts", color: "#f59e0b", discTint: "#fffbeb", visible: true },
+  { index: 4, id: "building", title: "Building", subtitle: "Monolithic architectural white clay 3D massing", color: "#94a3b8", discTint: "#f1f5f9", visible: true },
+  { index: 5, id: "site", title: "Site", subtitle: "Cadastral plot parcel & project site boundary", color: "#eab308", discTint: "#fefce8", visible: true },
+  { index: 6, id: "trees", title: "Trees", subtitle: "3D urban tree crowns & canopy foliage matrix", color: "#22c55e", discTint: "#f0fdf4", visible: true },
+];
 
 export const CORE_14_TIERS: TierDefinition[] = [
   { index: 0, id: "basic", title: "basic", subtitle: "Geodetic base ground disc & water bodies", color: "#38bdf8", discTint: "#f8fafc", visible: true },
@@ -58,23 +71,34 @@ export const ALL_27_TIERS: TierDefinition[] = [
   { index: 26, id: "slope", title: "slope", subtitle: "Topographic slope gradient and terrain steepness", color: "#b45309", discTint: "#fffbeb", visible: true }
 ];
 
-const DEFAULT_TIERS = ALL_27_TIERS;
-
 export default function ExplodedDiagramStudio({
   isOpen,
   onClose,
   centerLon,
   centerLat,
   siteRadiusM = 500,
-  siteName = "Selected Bengaluru Site"
+  siteName = "Selected Bengaluru Site",
+  initialPreset = "27"
 }: ExplodedDiagramStudioProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stackGap, setStackGap] = useState<number>(90); // 40m - 250m
-  const [tiers, setTiers] = useState<TierDefinition[]>(DEFAULT_TIERS);
+  const [presetMode, setPresetMode] = useState<"7" | "14" | "27">(initialPreset);
+  const [tiers, setTiers] = useState<TierDefinition[]>(() => {
+    if (initialPreset === "7") return ARCHITECTURAL_7_TIERS;
+    if (initialPreset === "14") return CORE_14_TIERS;
+    return ALL_27_TIERS;
+  });
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [activeTierId, setActiveTierId] = useState<string | null>(null);
   const [autoRotate, setAutoRotate] = useState<boolean>(false);
+
+  const handleSelectPreset = (mode: "7" | "14" | "27") => {
+    setPresetMode(mode);
+    if (mode === "7") setTiers(ARCHITECTURAL_7_TIERS);
+    else if (mode === "14") setTiers(CORE_14_TIERS);
+    else setTiers(ALL_27_TIERS);
+  };
 
   // Three.js runtime references
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -327,6 +351,7 @@ export default function ExplodedDiagramStudio({
       // D. Layer Specific 3D Geometry ("Raise Up in Place")
       // Everything sits at exact local coordinates (x, z) identical on all tiers!
       switch (tier.id) {
+        case "base":
         case "basic": {
           // Water bodies & road texture lines on base disc
           const waterGeo = new THREE.CylinderGeometry(siteRadiusM * 0.32, siteRadiusM * 0.32, 2.0, 32);
@@ -334,6 +359,86 @@ export default function ExplodedDiagramStudio({
           const waterMesh = new THREE.Mesh(waterGeo, waterMat);
           waterMesh.position.set(siteRadiusM * 0.28, 1.0, -siteRadiusM * 0.25);
           tierGroup.add(waterMesh);
+          break;
+        }
+
+        case "water": {
+          // Architectural Water Strata Disc: Kere lake mesh and arterial stormwater drain
+          const waterGeo = new THREE.CylinderGeometry(siteRadiusM * 0.42, siteRadiusM * 0.42, 2.2, 48);
+          const waterMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.15, metalness: 0.2 });
+          const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+          waterMesh.position.set(siteRadiusM * 0.22, 1.0, -siteRadiusM * 0.22);
+          tierGroup.add(waterMesh);
+
+          // Rajakaluve stormwater canal
+          const canalPts = [
+            new THREE.Vector3(-siteRadiusM * 0.8, 1.6, -siteRadiusM * 0.4),
+            new THREE.Vector3(-siteRadiusM * 0.2, 1.6, -siteRadiusM * 0.2),
+            new THREE.Vector3(siteRadiusM * 0.2, 1.6, -siteRadiusM * 0.22),
+            new THREE.Vector3(siteRadiusM * 0.7, 1.6, -siteRadiusM * 0.1)
+          ];
+          const canalCurve = new THREE.CatmullRomCurve3(canalPts);
+          const canalGeo = new THREE.TubeGeometry(canalCurve, 32, 5.0, 8, false);
+          const canalMesh = new THREE.Mesh(canalGeo, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2 }));
+          tierGroup.add(canalMesh);
+          break;
+        }
+
+        case "site": {
+          // Golden Cadastral Site Boundary with Setback Lines
+          const siteLineGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-siteRadiusM * 0.38, 2.0, -siteRadiusM * 0.38),
+            new THREE.Vector3(siteRadiusM * 0.38, 2.0, -siteRadiusM * 0.38),
+            new THREE.Vector3(siteRadiusM * 0.38, 2.0, siteRadiusM * 0.38),
+            new THREE.Vector3(-siteRadiusM * 0.38, 2.0, siteRadiusM * 0.38),
+            new THREE.Vector3(-siteRadiusM * 0.38, 2.0, -siteRadiusM * 0.38),
+          ]);
+          const siteLine = new THREE.Line(siteLineGeo, new THREE.LineBasicMaterial({ color: 0xeab308, linewidth: 3.5 }));
+          tierGroup.add(siteLine);
+
+          // Setback internal offset outline
+          const setbackGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-siteRadiusM * 0.28, 2.2, -siteRadiusM * 0.28),
+            new THREE.Vector3(siteRadiusM * 0.28, 2.2, -siteRadiusM * 0.28),
+            new THREE.Vector3(siteRadiusM * 0.28, 2.2, siteRadiusM * 0.28),
+            new THREE.Vector3(-siteRadiusM * 0.28, 2.2, siteRadiusM * 0.28),
+            new THREE.Vector3(-siteRadiusM * 0.28, 2.2, -siteRadiusM * 0.28),
+          ]);
+          const setbackLine = new THREE.Line(setbackGeo, new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 6, gapSize: 4 }));
+          setbackLine.computeLineDistances();
+          tierGroup.add(setbackLine);
+
+          // Translucent amber highlight plane
+          const sitePlaneGeo = new THREE.PlaneGeometry(siteRadiusM * 0.76, siteRadiusM * 0.76);
+          const sitePlaneMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+          const sitePlane = new THREE.Mesh(sitePlaneGeo, sitePlaneMat);
+          sitePlane.rotation.x = -Math.PI / 2;
+          sitePlane.position.set(0, 1.4, 0);
+          tierGroup.add(sitePlane);
+          break;
+        }
+
+        case "trees": {
+          // Architectural Trees Strata Disc: 3D Tree crown spheres with trunks
+          const treeCrownGeo = new THREE.SphereGeometry(7.0, 14, 14);
+          const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
+          const trunkGeo = new THREE.CylinderGeometry(1.0, 1.4, 7.5, 8);
+          const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+
+          for (let ti = 0; ti < 75; ti++) {
+            const ang = (ti * 137.5 * Math.PI) / 180;
+            const rDist = Math.sqrt((ti + 0.5) / 75) * (siteRadiusM * 0.82);
+            const tx = Math.cos(ang) * rDist;
+            const tz = Math.sin(ang) * rDist;
+
+            const crown = new THREE.Mesh(treeCrownGeo, treeCrownMat);
+            crown.position.set(tx, 10.5, tz);
+            tierGroup.add(crown);
+
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.set(tx, 3.8, tz);
+            tierGroup.add(trunk);
+          }
           break;
         }
 
@@ -474,8 +579,9 @@ export default function ExplodedDiagramStudio({
           break;
         }
 
+        case "transport":
         case "traffic": {
-          // Tier 8: Continuous 3D Box-Girder Flyovers, Coral Ramps & Dual-Track Metro with Hammerhead Bent Caps
+          // Continuous 3D Box-Girder Flyovers, Coral Ramps & Dual-Track Metro with Hammerhead Bent Caps
           const infraBuilder = new Infrastructure3DBuilder({
             centerLon,
             centerLat,
@@ -964,20 +1070,42 @@ export default function ExplodedDiagramStudio({
 
           {/* Quick Action Controls */}
           <div className="flex items-center gap-2 pointer-events-auto">
-            <button
-              onClick={() => {
-                if (tiers.length === 14) {
-                  setTiers(ALL_27_TIERS);
-                } else {
-                  setTiers(CORE_14_TIERS);
-                }
-              }}
-              className="px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-lg bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 border border-white/10"
-              title="Toggle between 14 Core Tiers and 27 Planetary Tiers"
-            >
-              <Filter className="w-3.5 h-3.5 text-amber-400" />
-              <span>{tiers.length === 14 ? "Switch to 27 Tiers" : "Switch to 14 Tiers"}</span>
-            </button>
+            {/* 3 Presets: 7 Strata (Architectural Image 1), 14 Urban Tiers, 27 Planetary Plates (Image 2) */}
+            <div className="flex items-center rounded-xl bg-zinc-900/90 border border-white/10 p-1 gap-1 shadow-lg">
+              <button
+                onClick={() => handleSelectPreset("7")}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  presetMode === "7"
+                    ? "bg-amber-500 text-zinc-950 shadow-md shadow-amber-500/20"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+                title="7 Strata: Trees, Site, Building, Transport, Water, Green, Base (Architectural Isometric)"
+              >
+                7 Strata
+              </button>
+              <button
+                onClick={() => handleSelectPreset("14")}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  presetMode === "14"
+                    ? "bg-amber-500 text-zinc-950 shadow-md shadow-amber-500/20"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+                title="14 Urban Tiers: Swiss Typography Axonometric Stack"
+              >
+                14 Urban
+              </button>
+              <button
+                onClick={() => handleSelectPreset("27")}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  presetMode === "27"
+                    ? "bg-amber-500 text-zinc-950 shadow-md shadow-amber-500/20"
+                    : "text-zinc-400 hover:text-white"
+                }`}
+                title="27 Planetary Computer Plates: Full Microsoft Planetary & Microclimate Matrix"
+              >
+                27 Planetary
+              </button>
+            </div>
 
             <button
               onClick={() => setAutoRotate(!autoRotate)}

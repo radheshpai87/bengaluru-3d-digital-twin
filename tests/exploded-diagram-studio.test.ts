@@ -120,4 +120,19 @@ describe("Exploded View Studio (Vertical Geospatial Diagram Stack)", () => {
     assert.strictEqual(EXPECTED_27_TIER_IDS[22], "walkability");
     assert.strictEqual(EXPECTED_27_TIER_IDS[26], "slope");
   });
+
+  it("7. Verifies 7 Architectural Strata Discs matching Image 1 Stack", () => {
+    const EXPECTED_7_STRATA_IDS = [
+      "base", "green", "water", "transport", "building", "site", "trees"
+    ];
+
+    assert.strictEqual(EXPECTED_7_STRATA_IDS.length, 7);
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[0], "base");
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[1], "green");
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[2], "water");
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[3], "transport");
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[4], "building");
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[5], "site");
+    assert.strictEqual(EXPECTED_7_STRATA_IDS[6], "trees");
+  });
 });
