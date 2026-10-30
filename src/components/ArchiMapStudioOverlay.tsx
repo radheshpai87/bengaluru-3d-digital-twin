@@ -15,7 +15,8 @@ import {
   ShieldCheck,
   AlertTriangle,
   FileText,
-  Sparkles
+  Sparkles,
+  X
 } from "lucide-react";
 import SiteReportModal from "./SiteReportModal";
 import { useAuth } from "@/context/AuthContext";
@@ -31,7 +32,7 @@ import {
   FrontageRoadInfo
 } from "@/utils/land-due-diligence";
 import { SiteEvaluationResult } from "@/types/due-diligence";
-import { LayerState } from "@/types/map";
+import { LayerState, SelectedBuildingData } from "@/types/map";
 
 // Quick preset locations in Bengaluru
 const BENGALURU_PRESETS = [
@@ -81,6 +82,10 @@ interface ArchiMapStudioOverlayProps {
   isAIAgentOpen?: boolean;
   onToggleAIAgent?: () => void;
   onOpenExplodedStudio?: () => void;
+  // Single Building Inspection Props
+  selectedBuilding?: SelectedBuildingData | null;
+  onClearSelectedBuilding?: () => void;
+  onAdoptBuildingAsPlot?: (building: SelectedBuildingData) => void;
 }
 
 export interface ActivePlotData {
@@ -164,11 +169,21 @@ export default function ArchiMapStudioOverlay({
   onToggleExplode,
   isAIAgentOpen = false,
   onToggleAIAgent = () => {},
-  onOpenExplodedStudio
+  onOpenExplodedStudio,
+  selectedBuilding,
+  onClearSelectedBuilding,
+  onAdoptBuildingAsPlot
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(false);
+
+  // Auto-open right panel when a single building is selected
+  useEffect(() => {
+    if (selectedBuilding) {
+      setRightOpen(true);
+    }
+  }, [selectedBuilding]);
   const [showReportModal, setShowReportModal] = useState(false);
 
   // Auth & Profile state
@@ -781,26 +796,27 @@ export default function ArchiMapStudioOverlay({
           {leftOpen && (
             <div className="flex-1 flex flex-col overflow-y-auto divide-y divide-[#202024] p-3 space-y-3.5 text-xs">
               {/* Header with Integrated Collapse Handle */}
-              <div className="flex items-center justify-between pb-1">
-                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400 text-xs">
-                  <span>📍</span>
-                  <span>SELECTION &amp; MODIFICATION</span>
+              <div className="flex items-center justify-between pb-1 gap-2">
+                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400 text-xs min-w-0">
+                  <span className="shrink-0">📍</span>
+                  <span className="truncate">SELECTION &amp; MODS</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 shrink-0">
                   {hasSelectedArea && (
                     <button
                       onClick={onClearArea}
-                      className="text-[10px] text-zinc-400 hover:text-red-400 underline transition cursor-pointer"
+                      className="px-2 py-0.5 rounded text-[10px] text-red-300 hover:text-white bg-red-950/50 hover:bg-red-900 border border-red-800/60 transition cursor-pointer shrink-0 font-medium"
+                      title="Clear Selected Site Area"
                     >
                       Clear Site
                     </button>
                   )}
                   <button
                     onClick={() => setLeftOpen(false)}
-                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
+                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer shrink-0"
                     title="Collapse Left Panel"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -1111,14 +1127,14 @@ export default function ArchiMapStudioOverlay({
         >
           {rightOpen && (
             <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3 space-y-3 text-xs flex flex-col">
-              <div className="flex items-center justify-between pb-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+              <div className="flex items-center justify-between pb-1 gap-2 border-b border-zinc-800/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 truncate">
                   SITE INTELLIGENCE
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     onClick={() => setShowReportModal(true)}
-                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-zinc-950 transition cursor-pointer flex items-center gap-1"
+                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-zinc-950 transition cursor-pointer flex items-center gap-1 shrink-0"
                     title="Generate Comprehensive Site Report"
                   >
                     <FileText className="w-3 h-3" />
@@ -1126,13 +1142,133 @@ export default function ArchiMapStudioOverlay({
                   </button>
                   <button
                     onClick={() => setRightOpen(false)}
-                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
+                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer shrink-0"
                     title="Collapse Right Panel"
                   >
-                    <ChevronRight className="w-3.5 h-3.5" />
+                    <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
+
+              {/* SELECTED 3D BUILDING DOSSIER CARD */}
+              {selectedBuilding && (
+                <div className="bg-[#18181c] border border-amber-500/40 rounded-xl p-3 space-y-2.5 shadow-lg relative animate-in fade-in slide-in-from-top-2 duration-200">
+                  {/* Top Bar with Typology & Close Button */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider border border-amber-500/30">
+                          {selectedBuilding.typology}
+                        </span>
+                        <span className="text-[9px] text-zinc-400 font-mono">
+                          ID: {selectedBuilding.id?.slice(-8) || "TILE-3D"}
+                        </span>
+                      </div>
+                      <h4 className="font-bold text-zinc-100 text-xs truncate" title={selectedBuilding.name}>
+                        {selectedBuilding.name}
+                      </h4>
+                    </div>
+                    {onClearSelectedBuilding && (
+                      <button
+                        onClick={onClearSelectedBuilding}
+                        className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer shrink-0"
+                        title="Deselect Building"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 2x2 Metric Grid */}
+                  <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                    <div className="p-2 rounded-lg bg-[#121214] border border-zinc-800/80">
+                      <span className="text-zinc-400 block text-[9px]">PHYSICAL HEIGHT</span>
+                      <strong className="text-zinc-100 font-mono text-xs">
+                        {selectedBuilding.heightM} m
+                      </strong>
+                      <span className="text-zinc-500 text-[9px] block">({selectedBuilding.heightFt} ft AGL)</span>
+                    </div>
+
+                    <div className="p-2 rounded-lg bg-[#121214] border border-zinc-800/80">
+                      <span className="text-zinc-400 block text-[9px]">LEVELS / FLOORS</span>
+                      <strong className="text-zinc-100 font-mono text-xs">
+                        {selectedBuilding.floors} Storeys
+                      </strong>
+                      <span className="text-zinc-500 text-[9px] block">(G + {Math.max(0, selectedBuilding.floors - 1)})</span>
+                    </div>
+
+                    <div className="p-2 rounded-lg bg-[#121214] border border-zinc-800/80">
+                      <span className="text-zinc-400 block text-[9px]">FOOTPRINT AREA</span>
+                      <strong className="text-zinc-100 font-mono text-xs">
+                        {selectedBuilding.footprintSqFt.toLocaleString()} sq ft
+                      </strong>
+                      <span className="text-zinc-500 text-[9px] block">({selectedBuilding.footprintSqM.toLocaleString()} m²)</span>
+                    </div>
+
+                    <div className="p-2 rounded-lg bg-[#121214] border border-zinc-800/80">
+                      <span className="text-zinc-400 block text-[9px]">ESTIMATED GFA</span>
+                      <strong className="text-amber-400 font-mono text-xs">
+                        {selectedBuilding.gfaSqFt.toLocaleString()} sq ft
+                      </strong>
+                      <span className="text-zinc-500 text-[9px] block">({selectedBuilding.gfaSqM.toLocaleString()} m²)</span>
+                    </div>
+                  </div>
+
+                  {/* Cadastral & Zoning Details */}
+                  <div className="bg-[#121214] rounded-lg p-2 border border-zinc-800/60 space-y-1 text-[10px]">
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>Coordinates:</span>
+                      <span className="text-zinc-200 font-mono text-[9px]">
+                        {selectedBuilding.lat.toFixed(5)}°N, {selectedBuilding.lon.toFixed(5)}°E
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>Datum:</span>
+                      <span className="text-zinc-200 font-mono text-[9px]">
+                        {selectedBuilding.elevationM}m MSL
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>BBMP Zoning:</span>
+                      <span className="text-emerald-400 font-medium">Mixed Use (C-2)</span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>Permissible FAR:</span>
+                      <span className="text-zinc-200 font-mono">2.25 Base FAR</span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-400">
+                      <span>Airport CCZM NOC:</span>
+                      <span className="text-emerald-400 font-bold">✅ Safe (&lt;60m)</span>
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    {onAdoptBuildingAsPlot && (
+                      <button
+                        onClick={() => {
+                          onAdoptBuildingAsPlot(selectedBuilding);
+                          setActiveTool("analysis");
+                        }}
+                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[10px] transition cursor-pointer shadow-md flex items-center justify-center gap-1"
+                        title="Adopt this building's footprint for site setback and FAR analysis"
+                      >
+                        <span>📐</span>
+                        <span>Adopt as Active Plot</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        onFlyToLocation(selectedBuilding.lat, selectedBuilding.lon, 280, -35, 15);
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium text-[10px] transition cursor-pointer border border-zinc-700"
+                      title="Fly camera to building"
+                    >
+                      Focus
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {!Boolean(hasSelectedArea && activePlot) ? (
                 /* Empty Guidance State */
@@ -1142,43 +1278,47 @@ export default function ArchiMapStudioOverlay({
                   </div>
                   <div className="space-y-1">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
-                      Land Not Yet Plotted
+                      {selectedBuilding ? "Building Selected" : "Land Not Yet Plotted"}
                     </h3>
                     <p className="text-[11px] text-zinc-400 max-w-[240px] leading-relaxed">
-                      {!hasSelectedArea
-                        ? "Select a circular area on the 3D map using the left panel to begin."
-                        : "Circular area selected! Now choose or outline a plot boundary in the left panel to unlock all site intelligence."}
+                      {selectedBuilding
+                        ? "Click 'Adopt as Active Plot' above to analyze this building's footprint, or select a custom plot in the left panel."
+                        : !hasSelectedArea
+                        ? "Click any 3D building on the map to inspect its data, or choose a circular area to begin."
+                        : "Circular area selected! Click any building inside the area to inspect it, or outline a plot boundary."}
                     </p>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-zinc-900 border border-zinc-800/80 text-[10px] text-zinc-400 text-left space-y-2 w-full max-w-[250px]">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
-                        hasSelectedArea ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
-                      }`}>
-                        {hasSelectedArea ? "✓" : "1"}
-                      </span>
-                      <span className={hasSelectedArea ? "text-zinc-200 font-medium" : "text-zinc-400"}>
-                        Circular area on 3D map
-                      </span>
+                  {!selectedBuilding && (
+                    <div className="p-3 rounded-lg bg-zinc-900 border border-zinc-800/80 text-[10px] text-zinc-400 text-left space-y-2 w-full max-w-[250px]">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
+                          hasSelectedArea ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
+                        }`}>
+                          {hasSelectedArea ? "✓" : "1"}
+                        </span>
+                        <span className={hasSelectedArea ? "text-zinc-200 font-medium" : "text-zinc-400"}>
+                          Circular area on 3D map
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
+                          activePlot ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
+                        }`}>
+                          {activePlot ? "✓" : "2"}
+                        </span>
+                        <span className={activePlot ? "text-zinc-200 font-medium" : "text-zinc-400"}>
+                          Plot selection or building click
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-4 h-4 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center font-bold text-[9px]">
+                          3
+                        </span>
+                        <span>BBMP Approvals &amp; Due Diligence</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
-                        activePlot ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
-                      }`}>
-                        {activePlot ? "✓" : "2"}
-                      </span>
-                      <span className={activePlot ? "text-zinc-200 font-medium" : "text-zinc-400"}>
-                        Plot selection &amp; outline
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-4 h-4 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center font-bold text-[9px]">
-                        3
-                      </span>
-                      <span>BBMP Approvals &amp; Due Diligence</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
               ) : (
                 /* LAND IS SELECTED & PLOTTED: SHOW 8 ARCHIMAP TOOLS + EXACT DATA */

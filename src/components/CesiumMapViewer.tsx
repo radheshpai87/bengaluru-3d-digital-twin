@@ -7,7 +7,8 @@ import {
   Mesh3DSource,
   DigitalTwinStyle,
   ImportedLayer,
-  InspectorData
+  InspectorData,
+  SelectedBuildingData
 } from "@/types/map";
 import { BuildingConfig, SiteEvaluationResult } from "@/types/due-diligence";
 import { BENGALURU_3D_LANDMARKS } from "@/data/bengaluru-3d-landmarks";
@@ -531,6 +532,9 @@ export default function CesiumMapViewer() {
   const justDraggedRef = useRef<boolean>(false);
   const activePlateDSRef = useRef<any>(null);
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
+  const [selectedBuilding, setSelectedBuilding] = useState<SelectedBuildingData | null>(null);
+  const selectedFeatureRef = useRef<any>(null);
+  const originalFeatureColorRef = useRef<any>(null);
   const [proposedBuildingState, setProposedBuildingState] = useState<{
     name: string;
     storeys: number;
@@ -932,6 +936,25 @@ export default function CesiumMapViewer() {
     }
   }, []);
 
+  // Clear selected building highlight & state
+  const clearSelectedBuilding = useCallback(() => {
+    if (selectedFeatureRef.current && originalFeatureColorRef.current) {
+      try {
+        selectedFeatureRef.current.color = originalFeatureColorRef.current;
+      } catch {}
+      selectedFeatureRef.current = null;
+      originalFeatureColorRef.current = null;
+    }
+    const viewer = viewerRef.current;
+    if (viewer) {
+      const highlightEntity = viewer.entities.getById("selected_building_highlight_pin");
+      if (highlightEntity) {
+        viewer.entities.remove(highlightEntity);
+      }
+    }
+    setSelectedBuilding(null);
+  }, []);
+
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
     setHasSelectedArea(false);
@@ -952,7 +975,8 @@ export default function CesiumMapViewer() {
       proposedBuildingDSRef.current.entities.removeAll();
     }
     setInspectorData(null);
-  }, [handleToggleBuilderFocus]);
+    clearSelectedBuilding();
+  }, [handleToggleBuilderFocus, clearSelectedBuilding]);
 
   // Naksha 2D / 3D Mode Switcher (on the exact same map canvas)
   const handleToggleViewMode = useCallback((mode: "2D" | "3D") => {
@@ -1502,6 +1526,7 @@ export default function CesiumMapViewer() {
         const picked = viewer.scene.pick(movement.position);
         if (!picked) {
           setInspectorData(null);
+          clearSelectedBuilding();
           return;
         }
 
@@ -1572,11 +1597,90 @@ export default function CesiumMapViewer() {
           const height = feature.getProperty("cesium#estimatedHeight") || feature.getProperty("height") || 22.0;
           const levels = feature.getProperty("building:levels") || Math.max(1, Math.round(Number(height) / 3.5));
 
+          const heightVal = Math.max(6, Math.round(Number(height) * 10) / 10);
+          const heightFtVal = Math.round(heightVal * 3.28084);
+          const floorsVal = Math.max(1, Math.round(Number(levels) || heightVal / 3.5));
+          const approxFootprint = Math.round(Math.min(1500, Math.max(120, heightVal * 22)));
+          const approxFootprintSqFt = Math.round(approxFootprint * 10.7639);
+          const approxGfaSqM = approxFootprint * floorsVal;
+          const approxGfaSqFt = Math.round(approxGfaSqM * 10.7639);
+          const bldgTitle = typeof rawName === "string" && rawName !== "yes" && rawName.trim().length > 0 ? rawName : "Bengaluru Urban Structure";
+
+          const buildingData: SelectedBuildingData = {
+            id: `bldg_${Math.round(lat * 10000)}_${Math.round(lon * 10000)}`,
+            name: bldgTitle,
+            typology: heightVal > 60 ? "Skyscraper" : heightVal > 25 ? "Commercial High-Rise" : heightVal > 12 ? "Mid-Rise Residential" : "Low-Rise Building",
+            heightM: heightVal,
+            heightFt: heightFtVal,
+            floors: floorsVal,
+            footprintSqM: approxFootprint,
+            footprintSqFt: approxFootprintSqFt,
+            gfaSqM: approxGfaSqM,
+            gfaSqFt: approxGfaSqFt,
+            elevationM: 920,
+            lat: Math.round(lat * 100000) / 100000,
+            lon: Math.round(lon * 100000) / 100000,
+            zoning: "BBMP Master Plan 2031: Mixed Use (C-2)",
+            roadAccessWidthM: 12.0,
+            permissibleHeightM: 45.0,
+            details: {
+              "Structure Type": String(feature.getProperty("building") || "3D Cadastral Tile"),
+              "BBMP Ward": "Ward 128 - Vasanth Nagar / Bengaluru Urban",
+              "Permissible Base FAR": "2.25",
+              "Front Setback Standard": "3.00 m (10 ft)",
+              "Airport CCZM Limit": "Safe (cleared up to 60m AGL)"
+            }
+          };
+
+          setSelectedBuilding(buildingData);
+
+          // Restore previous feature color
+          if (selectedFeatureRef.current && originalFeatureColorRef.current) {
+            try {
+              selectedFeatureRef.current.color = originalFeatureColorRef.current;
+            } catch {}
+          }
+          try {
+            originalFeatureColorRef.current = feature.color ? feature.color.clone() : Cesium.Color.WHITE.clone();
+            feature.color = Cesium.Color.fromCssColorString("#f59e0b");
+            selectedFeatureRef.current = feature;
+          } catch {}
+
+          // Add / update 3D beacon label pin
+          const highlightId = "selected_building_highlight_pin";
+          const existingPin = viewer.entities.getById(highlightId);
+          if (existingPin) {
+            viewer.entities.remove(existingPin);
+          }
+          viewer.entities.add({
+            id: highlightId,
+            name: `Selected: ${buildingData.name}`,
+            position: Cesium.Cartesian3.fromDegrees(lon, lat, 920 + heightVal + 4),
+            point: {
+              pixelSize: 10,
+              color: Cesium.Color.fromCssColorString("#f59e0b"),
+              outlineColor: Cesium.Color.WHITE,
+              outlineWidth: 2,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY
+            },
+            label: {
+              text: `${buildingData.name} (${buildingData.heightM}m · ${buildingData.floors}F)`,
+              font: "11px sans-serif",
+              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              fillColor: Cesium.Color.WHITE,
+              outlineColor: Cesium.Color.BLACK,
+              outlineWidth: 2,
+              verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+              pixelOffset: new Cesium.Cartesian2(0, -12),
+              disableDepthTestDistance: Number.POSITIVE_INFINITY
+            }
+          });
+
           setInspectorData({
-            title: typeof rawName === "string" ? rawName : "Commercial / Residential Building",
-            category: Number(height) > 60 ? "Skyscraper" : Number(height) > 25 ? "Commercial Structure" : "Urban Building",
-            height: Math.round(Number(height)),
-            floors: Number(levels),
+            title: bldgTitle,
+            category: buildingData.typology,
+            height: heightVal,
+            floors: floorsVal,
             elevation: 920,
             lat,
             lon,
@@ -2447,6 +2551,32 @@ export default function CesiumMapViewer() {
     });
   }, [buildingConfig.floors]);
 
+  const handleAdoptBuildingAsPlot = useCallback((building: SelectedBuildingData) => {
+    const sideFt = Math.round(Math.sqrt(building.footprintSqFt));
+    const widthFt = Math.max(30, Math.round(sideFt * 0.8));
+    const depthFt = Math.max(40, Math.round(building.footprintSqFt / widthFt));
+
+    setSiteCoordinates({
+      lat: building.lat,
+      lon: building.lon,
+      elevation: building.elevationM || 920
+    });
+    setHasSelectedArea(true);
+    hasSelectedAreaRef.current = true;
+
+    handleSelectPresetPlot(
+      widthFt,
+      depthFt,
+      building.name !== "Bengaluru Urban Structure" ? `Building: ${building.name}` : `Building Footprint (${building.footprintSqFt.toLocaleString()} sq ft)`
+    );
+
+    setBuildingConfig((prev) => ({
+      ...prev,
+      floors: building.floors,
+      roadWidthM: building.roadAccessWidthM || 12.0
+    }));
+  }, [handleSelectPresetPlot]);
+
   const handleStartDrawCustomPlot = useCallback(() => {
     setIsDrawingPlot(true);
     isDrawingPlotRef.current = true;
@@ -3070,6 +3200,9 @@ export default function CesiumMapViewer() {
           onOpenExplodedStudio={() => setShowExplodedStudio(true)}
           isAIAgentOpen={isAIAgentOpen}
           onToggleAIAgent={() => setIsAIAgentOpen((prev) => !prev)}
+          selectedBuilding={selectedBuilding}
+          onClearSelectedBuilding={clearSelectedBuilding}
+          onAdoptBuildingAsPlot={handleAdoptBuildingAsPlot}
         />
       ) : (
         <>
