@@ -21,7 +21,7 @@ import PlatesManagerPanel from "@/components/PlatesManagerPanel";
 import ExpandableAIAgent from "@/components/ExpandableAIAgent";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES, generateStrataPlatesGeoJSON } from "@/utils/planetary-computer";
-import { PenTool, RotateCcw } from "lucide-react";
+import { PenTool, RotateCcw, Sparkles } from "lucide-react";
 import {
   createRectangularCorners,
   calculatePolygonAreaAndLengths,
@@ -1024,6 +1024,11 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         onSwitchBaseMap={applyBaseMap}
         onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
         onStartDrawCustomPlot={handleStartDrawCustomPlot}
+        onToggleLayer={(layer) => {
+          if (layer === "metro") setLayers((prev) => ({ ...prev, metro: !prev.metro }));
+          else if (layer === "lakes") setLayers((prev) => ({ ...prev, lakes: !prev.lakes }));
+          else if (layer === "wards") setLayers((prev) => ({ ...prev, wards: !prev.wards }));
+        }}
       />
 
       {/* 27 Plates & Microsoft Planetary Computer Panel */}
@@ -1081,6 +1086,21 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
           </div>
         </div>
       )}
+
+      {/* Floating Action Pill on Right Edge (Copilot Quick Toggle) */}
+      <div className="absolute right-4 top-20 z-30 flex flex-col items-center gap-2 bg-[#121214]/90 backdrop-blur-md p-1.5 rounded-xl border border-zinc-700/60 shadow-xl">
+        <button
+          onClick={() => setIsAIAgentOpen((prev) => !prev)}
+          className={`p-2.5 rounded-lg transition-all ${
+            isAIAgentOpen
+              ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 scale-105"
+              : "text-zinc-300 hover:text-white hover:bg-zinc-800"
+          }`}
+          title="Toggle Naksha AI Copilot (Chat & Map Pilot)"
+        >
+          <Sparkles className="w-5 h-5 text-emerald-400" />
+        </button>
+      </div>
 
       {/* Navigation Controls */}
       <div className="absolute right-4 bottom-12 z-30">

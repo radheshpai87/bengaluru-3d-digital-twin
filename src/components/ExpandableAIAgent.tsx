@@ -37,6 +37,7 @@ interface ExpandableAIAgentProps {
   onSwitchBaseMap?: (style: any) => void;
   onUpdateBuildingConfig?: (cfg: any) => void;
   onStartDrawCustomPlot?: () => void;
+  onToggleLayer?: (layer: string) => void;
 }
 
 interface Message {
@@ -60,29 +61,29 @@ interface Message {
 
 const QUICK_PROMPTS = [
   {
-    icon: "💬",
-    label: "Hello!",
-    query: "Hi! Can you introduce yourself and tell me what you can do?"
+    icon: "📍",
+    label: "Best Areas to Buy in Bangalore",
+    query: "I want to buy land or property in Bangalore. Where can I go, which areas do you recommend, and what are the price ranges and FAR bylaws?"
   },
   {
     icon: "🏙️",
-    label: "Go to Whitefield",
-    query: "Take me to Whitefield on the 3D map and tell me about the IT corridor there."
+    label: "Go to Whitefield ITPL",
+    query: "Take me to Whitefield on the 3D map and tell me about the IT corridor and properties there."
+  },
+  {
+    icon: "✈️",
+    label: "Devanahalli Airport Hub",
+    query: "Fly to Devanahalli Airport corridor and explain why it is a top investment zone."
   },
   {
     icon: "📐",
-    label: "Explain FAR & Compare",
+    label: "Explain FAR & Road Matrix",
     query: "Can you explain what FAR is and create a comparison table for road widths (6m, 9m, 12m, 18m) and permissible FAR in Bangalore?"
   },
   {
     icon: "🌊",
-    label: "Lake Buffer Rules",
+    label: "Lake Buffer Rules (75m)",
     query: "What is the Supreme Court 75m lake buffer rule and does my plot violate any protected catchment?"
-  },
-  {
-    icon: "🏗️",
-    label: "Soil & Foundation",
-    query: "What is the safe bearing capacity (SBC) and recommended foundation for this location in Bangalore?"
   },
   {
     icon: "🛰️",
@@ -105,7 +106,8 @@ export default function ExpandableAIAgent({
   onToggleViewMode,
   onSwitchBaseMap,
   onUpdateBuildingConfig,
-  onStartDrawCustomPlot
+  onStartDrawCustomPlot,
+  onToggleLayer
 }: ExpandableAIAgentProps) {
   // Screen expansion state: 'half' = ~48% width, 'wide' = 72% width, 'full' = 100% width
   const [expandMode, setExpandMode] = useState<"half" | "wide" | "full">("half");
@@ -126,15 +128,17 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
 - **Casual & General Talk:** Chat normally about any topic, question, or technical query.
 - **Urban Planning & Regulations:** Ask about BBMP Building Bye-Laws, Floor Area Ratio (FAR), setbacks, or land records.
 - **3D Map Pilot:** Say *"Go to Whitefield"*, *"Switch to 3D"*, *"Compare G+2 and G+4"*, or *"Show metro corridors"*.
-- **Site Due Diligence:** Mark any plot and ask *"Can I build here?"* or *"How should I adjust my boundary?"*.`,
+- **Site & Area Guidance:** Ask *"Where can I buy land in Bangalore?"*, *"Where can I go near my area?"*, or mark a plot to ask *"Can I build here?"*.`,
       engine: "Naksha Conversational AI",
       timestamp: "Just now",
       suggestions: [
-        "Ask a general question, programming problem, or greeting",
-        "Say 'Go to Whitefield' or 'Fly to Indiranagar' to steer the 3D map"
+        "Ask 'Where can I buy area in Bangalore and where should I go?'",
+        "Say 'Take me to Whitefield' or 'Fly to Devanahalli' to steer the 3D map",
+        "Ask a general question, programming problem, or greeting"
       ],
       actions: [
         { type: "fly_to", label: "Fly to Vidhana Soudha", lat: 12.9791, lon: 77.5856, height: 800 },
+        { type: "fly_to", label: "Fly to Devanahalli Airport Corridor", lat: 13.1986, lon: 77.7066, height: 1800 },
         { type: "fly_to", label: "Fly to Whitefield ITPL", lat: 12.9854, lon: 77.7289, height: 1100 },
         { type: "fly_to", label: "Fly to Indiranagar 100ft", lat: 12.9719, lon: 77.6412, height: 1000 }
       ]
@@ -161,6 +165,8 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
       onUpdateBuildingConfig({ floors: action.floors });
     } else if (action.type === "analyze_plot" && onStartDrawCustomPlot) {
       onStartDrawCustomPlot();
+    } else if (action.type === "toggle_layer" && action.layer && onToggleLayer) {
+      onToggleLayer(action.layer);
     }
   };
 
