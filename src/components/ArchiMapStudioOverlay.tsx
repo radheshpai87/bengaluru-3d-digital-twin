@@ -1179,7 +1179,7 @@ export default function ArchiMapStudioOverlay({
                             if (tool.id === "export") {
                               onOpen3DModeling();
                             } else if (tool.id === "explode") {
-                              if (onToggleExplode) onToggleExplode(true);
+                              if (onOpenExplodedStudio) onOpenExplodedStudio();
                             }
                           }}
                           className={`p-1.5 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer text-center group border ${
@@ -1327,7 +1327,6 @@ export default function ArchiMapStudioOverlay({
                             onClick={() => {
                               setExplodeMode("explode");
                               if (onOpenExplodedStudio) onOpenExplodedStudio();
-                              if (onToggleExplode) onToggleExplode(true);
                             }}
                             className={`py-1.5 px-1 text-[10px] font-extrabold uppercase rounded-lg border transition cursor-pointer text-center ${
                               explodeMode === "explode"

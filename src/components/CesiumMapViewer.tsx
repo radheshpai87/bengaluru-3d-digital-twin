@@ -21,7 +21,7 @@ import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import Link from "next/link";
-import { PenTool, RotateCcw, Layers, Sparkles, Home, ShieldAlert, X } from "lucide-react";
+import { PenTool, RotateCcw, Layers, Home, ShieldAlert, X } from "lucide-react";
 import {
   validatePointPlacement,
   validatePolygonPlot,
@@ -903,319 +903,32 @@ export default function CesiumMapViewer() {
     }
   }, [baseMap, viewMode]);
 
-  // Archimaps Exploded Axonometric View: 7 suspended circular disc plates matching Image 0 reference
+  // Archimaps Exploded View: Exclusively managed inside ExplodedDiagramStudio modal
   const handleToggleExplode = useCallback((forcedState?: boolean) => {
-    const Cesium = cesiumRef.current;
     const viewer = viewerRef.current;
     const osmBuildings = osmBuildingsRef.current;
-    if (!Cesium || !viewer) return;
+    const Cesium = cesiumRef.current;
 
     const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
     isExplodedRef.current = nextState;
     setIsExploded(nextState);
 
-    // When exploding, launch the full 14-Plate Three.js Exploded Diagram Studio
-    if (nextState) {
-      setShowExplodedStudio(true);
-    }
-
-    const lat = siteCoordinatesRef.current.lat;
-    const lon = siteCoordinatesRef.current.lon;
-    const groundZ = siteCoordinatesRef.current.elevation || 920;
-    const r = focusRadiusMRef.current;
-    const cosLat = Math.cos((lat * Math.PI) / 180);
-
-    const center = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
-    const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
-
-    // Dynamic, generous vertical gap scaling with boundary radius so plates NEVER compress
-    const step = Math.max(160, Math.round(r * 0.35));
-
-    // 1. Shift 3D Buildings Layer vertically to sit on Plate 1 (Building massing)
-    if (osmBuildings) {
-      if (nextState) {
-        const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
-          upVector,
-          step * 1.0,
-          new Cesium.Cartesian3()
-        );
-        osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
-      } else {
-        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
-      }
-    }
-
-    // 2. Strata layer exploded state & plumb lines
-    if (explodePlumbLinesDSRef.current) {
+    // Clean up any legacy Cesium in-map strata entities
+    if (viewer && explodePlumbLinesDSRef.current) {
       viewer.dataSources.remove(explodePlumbLinesDSRef.current);
       explodePlumbLinesDSRef.current = null;
     }
-
-    if (nextState) {
-      const strataDS = new Cesium.CustomDataSource("archimap-explode-strata-plates");
-
-      // The 14 Functional Plates matching the reference diagram stack:
-      const STRATA_TIERS_CESIUM = [
-        { index: 0, name: "Plate 0 · basic", label: "basic", sub: "streetmap & site footprint", color: "#38bdf8" },
-        { index: 1, name: "Plate 1 · building", label: "building", sub: "monolithic massing", color: "#94a3b8" },
-        { index: 2, name: "Plate 2 · city block", label: "city block", sub: "cadastral parcel & block boundaries", color: "#f59e0b" },
-        { index: 3, name: "Plate 3 · building use", label: "building use", sub: "tech office · commercial · residential", color: "#3b82f6" },
-        { index: 4, name: "Plate 4 · building height", label: "building height", sub: "height gradient 4m – 147m", color: "#ec4899" },
-        { index: 5, name: "Plate 5 · building floor", label: "building floor", sub: "3.4m architectural floor slabs & landmark tower", color: "#8b5cf6" },
-        { index: 6, name: "Plate 6 · floor area", label: "floor area", sub: "gross floor area envelopes (55%)", color: "#10b981" },
-        { index: 7, name: "Plate 7 · green", label: "green", sub: "parks & boulevard tree canopy", color: "#22c55e" },
-        { index: 8, name: "Plate 8 · traffic", label: "traffic", sub: "BETL expressway (+13.5m) · Metro (+16.5m)", color: "#eab308" },
-        { index: 9, name: "Plate 9 · contour line", label: "contour line", sub: "topographic contour rings", color: "#d97706" },
-        { index: 10, name: "Plate 10 · business", label: "business", sub: "enterprise POIs & corporate nodes", color: "#6366f1" },
-        { index: 11, name: "Plate 11 · facility", label: "facility", sub: "public civic amenities & emergency infrastructure", color: "#06b6d4" },
-        { index: 12, name: "Plate 12 · wind", label: "wind", sub: "aerodynamic wind flow & vector streamlines", color: "#0ea5e9" },
-        { index: 13, name: "Plate 13 · sunpath", label: "sunpath", sub: "Bengaluru solar trajectory arc & daylight angles", color: "#f97316" }
-      ];
-
-      // A. Add Suspended Circular Discs with Perimeter Rings & Callout Labels
-      STRATA_TIERS_CESIUM.forEach((tier) => {
-        const plateRadius = r;
-        const plateHeight = groundZ + tier.index * step;
-        const plateCenter = Cesium.Cartesian3.fromDegrees(lon, lat, plateHeight);
-
-        // Clean transparent architectural drafting disc (NOT muddy pancake)
-        strataDS.entities.add({
-          name: tier.name,
-          position: plateCenter,
-          ellipse: {
-            semiMajorAxis: plateRadius,
-            semiMinorAxis: plateRadius,
-            height: plateHeight,
-            material: Cesium.Color.WHITE.withAlpha(0.08),
-            outline: true,
-            outlineColor: Cesium.Color.fromCssColorString("#18181b").withAlpha(0.75),
-            outlineWidth: 2
-          }
-        });
-
-        // Callout text label on the right (+X / East edge) matching Screenshot 1 diagram
-        const labelLon = lon + (plateRadius * 1.05) / (111320 * cosLat);
-        strataDS.entities.add({
-          name: `${tier.label} Callout`,
-          position: Cesium.Cartesian3.fromDegrees(labelLon, lat, plateHeight),
-          point: {
-            pixelSize: 6,
-            color: Cesium.Color.fromCssColorString("#18181b"),
-            outlineColor: Cesium.Color.WHITE,
-            outlineWidth: 2,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          },
-          label: {
-            text: `── ${tier.label}\n   ${tier.sub}`,
-            font: "bold 12px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif",
-            fillColor: Cesium.Color.WHITE,
-            showBackground: true,
-            backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.85),
-            backgroundPadding: new Cesium.Cartesian2(8, 4),
-            pixelOffset: new Cesium.Cartesian2(16, 0),
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          }
-        });
-      });
-
-      // A1. Plate 6 (Trees): Scattered Green Canopy Points matching Image 0
-      const treeElev = groundZ + 226;
-      const treeRadius = r * 0.84;
-      for (let i = 0; i < 85; i++) {
-        const ang = (i * 137.508 * Math.PI) / 180;
-        const dist = Math.sqrt((i + 0.5) / 85) * treeRadius;
-        const pX = Math.cos(ang) * dist;
-        const pY = Math.sin(ang) * dist;
-        const pLon = lon + pX / (111320 * cosLat);
-        const pLat = lat + pY / 111320;
-        strataDS.entities.add({
-          name: `Strata Canopy Dot ${i + 1}`,
-          position: Cesium.Cartesian3.fromDegrees(pLon, pLat, treeElev + 1.2),
-          point: {
-            pixelSize: 6 + (i % 4) * 2,
-            color: Cesium.Color.fromCssColorString(i % 3 === 0 ? "#15803d" : i % 2 === 0 ? "#22c55e" : "#16a34a").withAlpha(0.85),
-            outlineColor: Cesium.Color.fromCssColorString("#14532d"),
-            outlineWidth: 1,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          }
-        });
-      }
-
-      // A2. Plate 5 (Site): Cadastral Site Plot Boundary & Setback Footprint
-      const siteElev = groundZ + 186;
-      const halfPlotM = Math.min(r * 0.24, 75);
-      const siteRectPositions = [
-        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon + halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon + halfPlotM / (111320 * cosLat), lat + halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat + halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2)
-      ];
-      strataDS.entities.add({
-        name: "Strata Site Cadastral Boundary",
-        polyline: {
-          positions: siteRectPositions,
-          width: 3.0,
-          material: Cesium.Color.fromCssColorString("#eab308")
-        }
-      });
-      // Inner setback line
-      const innerPlotM = halfPlotM * 0.78;
-      strataDS.entities.add({
-        name: "Strata Site Setback Zone",
-        polyline: {
-          positions: [
-            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon + innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon + innerPlotM / (111320 * cosLat), lat + innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat + innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2)
-          ],
-          width: 1.8,
-          material: new Cesium.PolylineDashMaterialProperty({
-            color: Cesium.Color.fromCssColorString("#fbbf24"),
-            dashLength: 8.0
-          })
-        }
-      });
-
-      // A3. Plate 3 (Transport): Road Network & Metro Viaduct
-      const transElev = groundZ + 110;
-      const roadAngles = [0.15, 0.78, 1.45, 2.12, 2.85, 3.52, 4.25, 5.05];
-      roadAngles.forEach((ang, idx) => {
-        strataDS.entities.add({
-          name: `Strata Arterial Road ${idx + 1}`,
-          polyline: {
-            positions: [
-              Cesium.Cartesian3.fromDegrees(lon, lat, transElev + 1.2),
-              Cesium.Cartesian3.fromDegrees(
-                lon + (Math.cos(ang) * r * 0.88) / (111320 * cosLat),
-                lat + (Math.sin(ang) * r * 0.88) / 111320,
-                transElev + 1.2
-              )
-            ],
-            width: 2.5,
-            material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.9)
-          }
-        });
-      });
-      // Metro elevated line across the plate
-      strataDS.entities.add({
-        name: "Strata Metro Viaduct Corridor",
-        polyline: {
-          positions: [
-            Cesium.Cartesian3.fromDegrees(lon - (r * 0.82) / (111320 * cosLat), lat - (r * 0.35) / 111320, transElev + 2.5),
-            Cesium.Cartesian3.fromDegrees(lon + (r * 0.82) / (111320 * cosLat), lat + (r * 0.45) / 111320, transElev + 2.5)
-          ],
-          width: 4.0,
-          material: Cesium.Color.fromCssColorString("#9333ea")
-        }
-      });
-
-      // A4. Plate 2 (Water): Water bodies & lakes
-      const waterElev = groundZ + 74;
-      strataDS.entities.add({
-        name: "Strata Water Catchment Lake",
-        position: Cesium.Cartesian3.fromDegrees(
-          lon + (r * 0.28) / (111320 * cosLat),
-          lat - (r * 0.22) / 111320,
-          waterElev + 1.2
-        ),
-        ellipse: {
-          semiMajorAxis: r * 0.26,
-          semiMinorAxis: r * 0.17,
-          rotation: Cesium.Math.toRadians(35),
-          height: waterElev + 1.2,
-          material: Cesium.Color.fromCssColorString("#06b6d4").withAlpha(0.65),
-          outline: true,
-          outlineColor: Cesium.Color.fromCssColorString("#0891b2"),
-          outlineWidth: 2
-        }
-      });
-
-      // A5. Plate 1 (Green): Parks & Urban Vegetation
-      const greenElev = groundZ + 38;
-      strataDS.entities.add({
-        name: "Strata Botanical Reserve",
-        position: Cesium.Cartesian3.fromDegrees(
-          lon - (r * 0.28) / (111320 * cosLat),
-          lat + (r * 0.24) / 111320,
-          greenElev + 1.2
-        ),
-        ellipse: {
-          semiMajorAxis: r * 0.32,
-          semiMinorAxis: r * 0.22,
-          rotation: Cesium.Math.toRadians(-25),
-          height: greenElev + 1.2,
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.60),
-          outline: true,
-          outlineColor: Cesium.Color.fromCssColorString("#059669"),
-          outlineWidth: 2
-        }
-      });
-
-      // B. 8 Vertical Plumb Guide Lines connecting all discs coaxially from Ground to +235m
-      const cardinalAngles = [
-        0,
-        Math.PI / 4,
-        Math.PI / 2,
-        (3 * Math.PI) / 4,
-        Math.PI,
-        (5 * Math.PI) / 4,
-        (3 * Math.PI) / 2,
-        (7 * Math.PI) / 4
-      ];
-
-      cardinalAngles.forEach((ang, idx) => {
-        const pX = Math.cos(ang) * (r * 0.96);
-        const pY = Math.sin(ang) * (r * 0.96);
-        const pLon = lon + pX / (111320 * cosLat);
-        const pLat = lat + pY / 111320;
-
-        strataDS.entities.add({
-          name: `Strata Guide Post ${idx + 1}`,
-          polyline: {
-            positions: [
-              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ),
-              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + 235)
-            ],
-            width: 2.0,
-            material: new Cesium.PolylineDashMaterialProperty({
-              color: Cesium.Color.fromCssColorString("#e2e8f0").withAlpha(0.85),
-              dashLength: 12.0
-            })
-          }
-        });
-      });
-
-      viewer.dataSources.add(strataDS);
-      explodePlumbLinesDSRef.current = strataDS;
-
-      // C. Pitch camera into architectural axonometric view
-      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ + 115);
-      const bSphere = new Cesium.BoundingSphere(targetCartesian, r * 1.5);
-      viewer.camera.flyToBoundingSphere(bSphere, {
-        offset: new Cesium.HeadingPitchRange(
-          Cesium.Math.toRadians(42.0),
-          Cesium.Math.toRadians(-28.0),
-          r * 2.7
-        ),
-        duration: 1.6
-      });
-    } else {
-      // Restore camera to default perspective looking down at site
-      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
-      const bSphere = new Cesium.BoundingSphere(targetCartesian, r * 0.4);
-      viewer.camera.flyToBoundingSphere(bSphere, {
-        offset: new Cesium.HeadingPitchRange(
-          Cesium.Math.toRadians(0.0),
-          Cesium.Math.toRadians(-45.0),
-          r * 1.8
-        ),
-        duration: 1.2
-      });
+    if (osmBuildings && Cesium) {
+      osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
     }
-  }, [viewMode]);
+
+    // Launch the dedicated 14-Plate Exploded Diagram Studio
+    if (nextState) {
+      setShowExplodedStudio(true);
+    } else {
+      setShowExplodedStudio(false);
+    }
+  }, []);
 
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
@@ -3406,7 +3119,8 @@ export default function CesiumMapViewer() {
           focusRadiusM={focusRadiusM}
           onSetFocusRadiusM={(radiusM) => {
             setFocusRadiusM(radiusM);
-            handleToggleBuilderFocus(true, radiusM);
+            focusRadiusMRef.current = radiusM;
+            handleToggleBuilderFocus(true, radiusM, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
           }}
           onFlyToLocation={(lat, lon, height, pitch, heading) => {
             setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
@@ -3631,20 +3345,6 @@ export default function CesiumMapViewer() {
             <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-zinc-900 text-amber-400 font-semibold">
               27
             </span>
-          </button>
-
-          {/* 3D Exploded Axonometric Strata Discs */}
-          <button
-            onClick={() => handleToggleExplode()}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
-              isExploded
-                ? "bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 ring-2 ring-amber-300 font-extrabold"
-                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
-            }`}
-            title="Toggle 7-Plate 3D Exploded Axonometric Strata Discs"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>{isExploded ? "Exploded" : "Explode 3D"}</span>
           </button>
 
           {/* 14-Tier Exploded Diagram Studio Modal Trigger */}

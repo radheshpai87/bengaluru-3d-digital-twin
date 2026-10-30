@@ -81,13 +81,13 @@ describe("Exploded Plate Stack Engine: Dynamic Clipping & earcut Triangulation",
     assert.strictEqual(count, 7 * 4 * 2);
   });
 
-  it("5. Verifies cylindrical helical wireframe cage generation matching reference image", () => {
+  it("5. Verifies clean vertical guide plumb lines matching architectural reference stack", () => {
     const cage = createHelicalCylindricalCage(500, 1100, true);
     assert.ok(cage instanceof THREE.Group);
     assert.strictEqual(cage.name, "cylindrical-helical-cage");
 
-    // Must have vertical plumb lines, helical spirals, and boundary rims
-    assert.ok(cage.children.length >= 20, "Cage must have vertical lines, helices and rims");
+    // Must have clean vertical plumb lines connecting the left and right rims
+    assert.ok(cage.children.length >= 2, "Must have vertical guide plumb lines");
   });
 
   it("6. Verifies procedural construction of all 14 functional plates without throwing", async () => {

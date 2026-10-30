@@ -89,12 +89,12 @@ export default function ExplodedDiagramStudio({
 }: ExplodedDiagramStudioProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const defaultGap = Math.max(220, Math.round(siteRadiusM * 0.48));
+  const defaultGap = Math.max(340, Math.round(siteRadiusM * 0.85));
   const [stackGap, setStackGap] = useState<number>(defaultGap);
 
   // Automatically recalculate gap when user adjusts site radius to guarantee ample vertical space
   useEffect(() => {
-    setStackGap(Math.max(220, Math.round(siteRadiusM * 0.48)));
+    setStackGap(Math.max(340, Math.round(siteRadiusM * 0.85)));
   }, [siteRadiusM]);
   const [presetMode, setPresetMode] = useState<"7" | "14" | "27">(initialPreset);
   const [isWhiteTheme, setIsWhiteTheme] = useState<boolean>(true); // Drafting White matching Image 2
@@ -193,9 +193,9 @@ export default function ExplodedDiagramStudio({
   const isMouseDownRef = useRef<boolean>(false);
   const mousePosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const cameraAngleRef = useRef<{ theta: number; phi: number; radius: number }>({
-    theta: Math.PI / 4,
-    phi: Math.PI / 5,
-    radius: siteRadiusM * 3.4
+    theta: Math.PI * 0.20,
+    phi: Math.PI * 0.36,
+    radius: siteRadiusM * 3.8
   });
 
   // Toggle single tier visibility
@@ -371,7 +371,7 @@ export default function ExplodedDiagramStudio({
 
     // 5. Camera Framing Target at [0, totalHeight * 0.5, 0]
     const targetY = totalHeight * 0.5;
-    const camDist = Math.max(siteRadiusM * 2.9, totalHeight * 1.35);
+    const camDist = Math.max(siteRadiusM * 3.4, totalHeight * 1.55);
     cameraAngleRef.current.radius = camDist;
 
     const updateCameraPosition = () => {

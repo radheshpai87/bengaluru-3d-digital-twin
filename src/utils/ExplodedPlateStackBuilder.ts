@@ -213,14 +213,42 @@ export async function getClippedBuildings(
           bHeight = 10 + ((hash * 4) % 24);
         }
 
-        const hw = 12 + (hash % 14);
-        const hd = 10 + ((hash * 3) % 12);
-        const coords: [number, number][] = [
-          [bx - hw, bz - hd],
-          [bx + hw, bz - hd],
-          [bx + hw, bz + hd],
-          [bx - hw, bz + hd]
-        ];
+        const hw = 12 + (hash % 16);
+        const hd = 10 + ((hash * 3) % 14);
+        const rot = ((hash * 23) % 180) * (Math.PI / 180);
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+
+        let coords: [number, number][];
+        if (hash % 4 === 0) {
+          // L-shaped architectural massing matching Screenshot reference
+          const cutW = hw * 0.5;
+          const cutD = hd * 0.5;
+          const rawPts: [number, number][] = [
+            [-hw, -hd],
+            [hw, -hd],
+            [hw, cutD],
+            [cutW, cutD],
+            [cutW, hd],
+            [-hw, hd]
+          ];
+          coords = rawPts.map(([lx, lz]) => [
+            bx + (lx * cosR - lz * sinR),
+            bz + (lx * sinR + lz * cosR)
+          ]);
+        } else {
+          // Rotated organic street-oriented massing
+          const rawPts: [number, number][] = [
+            [-hw, -hd],
+            [hw, -hd],
+            [hw, hd],
+            [-hw, hd]
+          ];
+          coords = rawPts.map(([lx, lz]) => [
+            bx + (lx * cosR - lz * sinR),
+            bz + (lx * sinR + lz * cosR)
+          ]);
+        }
 
         clippedBuildings.push({
           id: `infill-${k + 1}`,
@@ -405,24 +433,21 @@ export function createHelicalCylindricalCage(
   const group = new THREE.Group();
   group.name = "cylindrical-helical-cage";
 
-  const lineColor = isWhiteTheme ? 0x27272a : 0x64748b;
-  const lineOpacity = isWhiteTheme ? 0.45 : 0.40;
+  const lineColor = isWhiteTheme ? 0x18181b : 0x94a3b8;
+  const lineOpacity = isWhiteTheme ? 0.70 : 0.60;
 
-  // 1. Vertical boundary plumb lines at 16 cardinal angles
-  const numVerticals = 16;
-  for (let i = 0; i < numVerticals; i++) {
-    const ang = (i / numVerticals) * Math.PI * 2;
-    const px = Math.cos(ang) * radiusM;
-    const pz = Math.sin(ang) * radiusM;
-
+  // Clean vertical dashed guide lines connecting left (-X) and right (+X) plate rims
+  // Exactly matching the architectural exploded stack reference drawing (no messy helices or cages)
+  const xOffsets = [-radiusM, radiusM];
+  for (const px of xOffsets) {
     const plumbGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(px, 0, pz),
-      new THREE.Vector3(px, totalHeight * 1.05, pz)
+      new THREE.Vector3(px, -6, 0),
+      new THREE.Vector3(px, totalHeight + 6, 0)
     ]);
     const plumbMat = new THREE.LineDashedMaterial({
       color: lineColor,
-      dashSize: 6,
-      gapSize: 4,
+      dashSize: Math.max(8, radiusM * 0.035),
+      gapSize: Math.max(6, radiusM * 0.025),
       transparent: true,
       opacity: lineOpacity
     });
@@ -430,55 +455,6 @@ export function createHelicalCylindricalCage(
     plumbLine.computeLineDistances();
     group.add(plumbLine);
   }
-
-  // 2. Helical / spiraling criss-cross curves looping around the cylinder surface
-  const numHelices = 6;
-  const turns = 1.25; // 1.25 rotations from bottom to top
-  const samples = 120;
-
-  for (let h = 0; h < numHelices; h++) {
-    const startAng = (h / numHelices) * Math.PI * 2;
-
-    // Clockwise helix
-    const ptsCW: THREE.Vector3[] = [];
-    // Counter-clockwise helix
-    const ptsCCW: THREE.Vector3[] = [];
-
-    for (let s = 0; s <= samples; s++) {
-      const t = s / samples;
-      const y = t * totalHeight * 1.05;
-
-      const angCW = startAng + t * Math.PI * 2 * turns;
-      ptsCW.push(new THREE.Vector3(Math.cos(angCW) * radiusM, y, Math.sin(angCW) * radiusM));
-
-      const angCCW = startAng - t * Math.PI * 2 * turns;
-      ptsCCW.push(new THREE.Vector3(Math.cos(angCCW) * radiusM, y, Math.sin(angCCW) * radiusM));
-    }
-
-    const mat = new THREE.LineBasicMaterial({
-      color: lineColor,
-      transparent: true,
-      opacity: isWhiteTheme ? 0.35 : 0.28
-    });
-
-    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ptsCW), mat));
-    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ptsCCW), mat));
-  }
-
-  // 3. Top and bottom circular boundary rims
-  const rimSegments = 96;
-  [0, totalHeight * 1.05].forEach((y) => {
-    const rimPts: THREE.Vector3[] = [];
-    for (let s = 0; s <= rimSegments; s++) {
-      const th = (s / rimSegments) * Math.PI * 2;
-      rimPts.push(new THREE.Vector3(Math.cos(th) * radiusM, y, Math.sin(th) * radiusM));
-    }
-    const rimLine = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(rimPts),
-      new THREE.LineBasicMaterial({ color: lineColor, transparent: true, opacity: 0.75 })
-    );
-    group.add(rimLine);
-  });
 
   return group;
 }
