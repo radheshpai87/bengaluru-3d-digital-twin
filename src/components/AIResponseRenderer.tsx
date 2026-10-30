@@ -15,7 +15,7 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
   const sanitizedContent = sanitizeAnswer(content || "");
 
   return (
-    <div className="ai-markdown-renderer text-xs text-zinc-200 leading-relaxed font-sans max-w-none break-words">
+    <div className="ai-markdown-renderer text-sm sm:text-[15px] text-zinc-100 leading-relaxed font-sans max-w-none break-words">
       <ReactMarkdown
         skipHtml
         disallowedElements={["img", "iframe", "script", "object", "embed"]}
@@ -24,29 +24,29 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
         components={{
           // Headings
           h1: ({ children }) => (
-            <h1 className="text-sm font-bold text-white mt-3.5 mb-2 pb-1 border-b border-white/10 flex items-center gap-1.5">
+            <h1 className="text-base sm:text-lg font-bold text-white mt-4 mb-2 pb-1.5 border-b border-white/10 flex items-center gap-1.5">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="text-xs font-bold text-emerald-400 mt-3 mb-1.5 flex items-center gap-1.5 tracking-tight">
+            <h2 className="text-sm sm:text-base font-bold text-emerald-400 mt-3.5 mb-2 flex items-center gap-1.5 tracking-tight">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="text-xs font-semibold text-zinc-100 mt-2.5 mb-1 tracking-tight">
+            <h3 className="text-sm sm:text-[15px] font-semibold text-zinc-100 mt-3 mb-1.5 tracking-tight">
               {children}
             </h3>
           ),
           h4: ({ children }) => (
-            <h4 className="text-xs font-semibold text-zinc-300 mt-2 mb-1">
+            <h4 className="text-sm font-semibold text-zinc-300 mt-2 mb-1">
               {children}
             </h4>
           ),
 
           // Paragraphs
           p: ({ children }) => (
-            <p className="mb-2.5 last:mb-0 leading-relaxed text-zinc-200">
+            <p className="mb-3 last:mb-0 leading-relaxed text-zinc-200 text-sm sm:text-[15px]">
               {children}
             </p>
           ),
@@ -65,17 +65,17 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
 
           // Lists
           ul: ({ children }) => (
-            <ul className="list-disc list-outside ml-4 mb-2.5 space-y-1 text-zinc-200">
+            <ul className="list-disc list-outside ml-5 mb-3 space-y-1.5 text-zinc-200 text-sm sm:text-[15px]">
               {children}
             </ul>
           ),
           ol: ({ children }) => (
-            <ol className="list-decimal list-outside ml-4 mb-2.5 space-y-1 text-zinc-200">
+            <ol className="list-decimal list-outside ml-5 mb-3 space-y-1.5 text-zinc-200 text-sm sm:text-[15px]">
               {children}
             </ol>
           ),
           li: ({ children }) => (
-            <li className="leading-relaxed pl-0.5">
+            <li className="leading-relaxed pl-1 text-sm sm:text-[15px]">
               {children}
             </li>
           ),
@@ -83,13 +83,13 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
           // Responsive GFM Tables
           table: ({ children }) => (
             <div className="my-3 overflow-x-auto rounded-xl border border-white/15 bg-zinc-950/90 shadow-md">
-              <table className="w-full text-left text-xs border-collapse min-w-[320px]">
+              <table className="w-full text-left text-xs sm:text-sm border-collapse min-w-[320px]">
                 {children}
               </table>
             </div>
           ),
           thead: ({ children }) => (
-            <thead className="bg-[#181a20] border-b border-white/15 text-zinc-300 font-semibold uppercase tracking-wider text-[10px]">
+            <thead className="bg-[#181a20] border-b border-white/15 text-zinc-300 font-semibold uppercase tracking-wider text-[11px] sm:text-xs">
               {children}
             </thead>
           ),
@@ -109,14 +109,14 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
             </th>
           ),
           td: ({ children }) => (
-            <td className="py-2 px-3 text-zinc-300 leading-normal align-top">
+            <td className="py-2.5 px-3 text-zinc-300 leading-relaxed align-top">
               {children}
             </td>
           ),
 
           // Blockquotes
           blockquote: ({ children }) => (
-            <blockquote className="my-2.5 pl-3 border-l-2 border-emerald-500 bg-emerald-950/20 py-1.5 pr-2.5 rounded-r-lg text-xs italic text-zinc-300">
+            <blockquote className="my-2.5 pl-3 border-l-2 border-emerald-500 bg-emerald-950/20 py-2 pr-3 rounded-r-lg text-xs sm:text-sm italic text-zinc-300">
               {children}
             </blockquote>
           ),
@@ -130,7 +130,7 @@ export default function AIResponseRenderer({ content }: AIResponseRendererProps)
             if (isInline) {
               return (
                 <code
-                  className="px-1.5 py-0.5 rounded bg-zinc-800/90 text-emerald-300 font-mono text-[11px] border border-white/10"
+                  className="px-1.5 py-0.5 rounded bg-zinc-800/90 text-emerald-300 font-mono text-xs sm:text-sm border border-white/10"
                   {...props}
                 >
                   {children}

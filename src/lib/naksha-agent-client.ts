@@ -109,9 +109,8 @@ export async function runAgentTurn(options: {
     }
     throw new Error("Operation limit reached. Please continue with a smaller request.");
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "The AI request failed.";
-    const completed = operations.filter(operation => operation.ok).map(operation => operation.name.replaceAll("_", " "));
-    const reply = `${reason}${completed.length ? `\n\nCompleted operations: ${completed.join(", ")}. Changes already applied remain on the map.` : " No map changes were confirmed."}`;
+    const reason = error instanceof Error ? error.message : "The AI request could not be completed. Please try again.";
+    const reply = reason;
     // Keep partial work in context so retry does not silently repeat side effects.
     messages.push({ role: "assistant", content: reply });
     return { reply, engine, messages, operations };

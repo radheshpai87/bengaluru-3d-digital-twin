@@ -407,7 +407,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
             className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
           >
             <div
-              className={`max-w-[94%] rounded-2xl px-4 py-3.5 text-xs leading-relaxed ${
+              className={`max-w-[94%] rounded-2xl px-5 py-4 text-sm sm:text-[15px] leading-relaxed ${
                 m.role === "user"
                   ? "bg-emerald-600 text-white shadow-lg shadow-emerald-900/30 rounded-tr-sm"
                   : "bg-[#171920] text-zinc-200 border border-white/10 shadow-lg rounded-tl-sm w-full"
@@ -417,29 +417,29 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
               {m.role === "assistant" ? (
                 <AIResponseRenderer content={m.content} />
               ) : (
-                <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                <div className="whitespace-pre-wrap leading-relaxed text-sm sm:text-[15px]">{m.content}</div>
               )}
 
               {/* Compact Structured Analysis Card if parcel data returned */}
               {m.snapshot && m.snapshot.areaSqFt && (
-                <div className="mt-3 p-3 bg-zinc-950/80 rounded-xl border border-emerald-500/30 shadow-md">
+                <div className="mt-3 p-3.5 bg-zinc-950/80 rounded-xl border border-emerald-500/30 shadow-md">
                   <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-white/10">
-                    <span className="text-[10px] font-bold text-emerald-400 tracking-wider uppercase flex items-center gap-1.5">
-                      <ShieldCheck className="w-3.5 h-3.5" /> Structured Due Diligence Metrics
+                    <span className="text-xs font-bold text-emerald-400 tracking-wider uppercase flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4" /> Structured Due Diligence Metrics
                     </span>
-                    <span className="text-[9px] font-mono text-zinc-400">Validated</span>
+                    <span className="text-[10px] font-mono text-zinc-400">Validated</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-[10px] font-mono">
-                    <div className="bg-white/5 p-2 rounded-lg">
-                      <span className="text-zinc-500 block text-[9px]">Plot Area</span>
+                  <div className="grid grid-cols-3 gap-2.5 text-xs font-mono">
+                    <div className="bg-white/5 p-2.5 rounded-lg">
+                      <span className="text-zinc-500 block text-[10px]">Plot Area</span>
                       <span className="text-white font-bold">{m.snapshot.areaSqFt.toLocaleString()} sq.ft</span>
                     </div>
-                    <div className="bg-white/5 p-2 rounded-lg">
-                      <span className="text-zinc-500 block text-[9px]">Base FAR</span>
+                    <div className="bg-white/5 p-2.5 rounded-lg">
+                      <span className="text-zinc-500 block text-[10px]">Base FAR</span>
                       <span className="text-emerald-400 font-bold">{m.snapshot.far}</span>
                     </div>
-                    <div className="bg-white/5 p-2 rounded-lg">
-                      <span className="text-zinc-500 block text-[9px]">Frontage</span>
+                    <div className="bg-white/5 p-2.5 rounded-lg">
+                      <span className="text-zinc-500 block text-[10px]">Frontage</span>
                       <span className="text-white font-bold">{m.snapshot.roadWidthM}m Road</span>
                     </div>
                   </div>
@@ -449,17 +449,17 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
               {/* Action Badges / Executed Directives */}
               {m.actions && m.actions.length > 0 && (
                 <div className="mt-3 pt-2.5 border-t border-white/10 space-y-1.5">
-                  <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
-                    <Navigation className="w-3 h-3" /> Map shortcuts
+                  <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1">
+                    <Navigation className="w-3.5 h-3.5" /> Map shortcuts
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {m.actions.map((act, i) => (
                       <button
                         key={i}
                         onClick={() => executeMapAction(act)}
-                        className="text-[11px] bg-emerald-950/50 hover:bg-emerald-900/70 border border-emerald-500/30 text-emerald-300 px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 transition"
+                        className="text-xs bg-emerald-950/50 hover:bg-emerald-900/70 border border-emerald-500/30 text-emerald-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer"
                       >
-                        <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                         <span>{act.label}</span>
                       </button>
                     ))}
@@ -467,85 +467,74 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
                 </div>
               )}
 
-              {m.operations && m.operations.length > 0 && (
-                <details className="mt-3 text-[11px] text-zinc-400">
-                  <summary className="cursor-pointer">Operations: {m.operations.filter(op => op.ok).length} completed, {m.operations.filter(op => !op.ok).length} failed</summary>
-                  <ul className="mt-2 space-y-1">
-                    {m.operations.map((op, index) => <li key={index} className={op.ok ? "text-emerald-300" : "text-amber-300"}>
-                      {op.ok ? "✓" : "!"} {op.name.replaceAll("_", " ")}{op.error ? ": " + op.error : ""}
-                    </li>)}
-                  </ul>
-                </details>
-              )}
-
               {/* Spatial Suggestions if provided */}
               {m.suggestions && m.suggestions.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-white/10 space-y-1.5">
-                  <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                    <Sliders className="w-3 h-3 text-emerald-400" /> Interactive Follow-ups & Directives
+                <div className="mt-3 pt-2.5 border-t border-white/10 space-y-1.5">
+                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
+                    <Sliders className="w-3.5 h-3.5 text-emerald-400" /> Interactive Follow-ups & Directives
                   </span>
                   <div className="flex flex-col gap-1.5">
                     {m.suggestions.map((s, idx) => (
                       <button
                         key={idx}
                         onClick={() => handleSendMessage(s.replace(/^[^a-zA-Z0-9]+/, "").split(":")[0] || s)}
-                        className="text-left text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-emerald-950/40 border border-white/5 hover:border-emerald-500/30 px-3 py-1.5 rounded-lg transition flex items-center justify-between group cursor-pointer"
+                        className="text-left text-xs sm:text-[13px] text-zinc-300 hover:text-white bg-white/5 hover:bg-emerald-950/40 border border-white/5 hover:border-emerald-500/30 px-3.5 py-2 rounded-lg transition flex items-center justify-between group cursor-pointer"
                       >
                         <span className="line-clamp-2">{s}</span>
-                        <Sparkles className="w-3 h-3 text-emerald-400 opacity-0 group-hover:opacity-100 transition shrink-0 ml-2" />
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-400 opacity-0 group-hover:opacity-100 transition shrink-0 ml-2" />
                       </button>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Timestamp & Engine footer with Copy & Retry buttons */}
-              <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-between text-[9px] text-zinc-400 select-none">
-                <span>{m.engine || (m.role === "user" ? "You" : "Naksha AI")} · {m.timestamp}</span>
+              {/* Timestamp & Clean Footer (No Model/Groq branding) with Copy & Retry buttons */}
+              <div className="mt-3 pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-zinc-400 select-none">
+                <span className="font-medium text-zinc-400">{m.role === "user" ? "You" : "Naksha AI"} · {m.timestamp}</span>
                 {m.role === "assistant" && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <button
                       onClick={() => handleToggleSpeech(m.id, m.content)}
-                      className={`hover:text-white transition flex items-center gap-1 text-[10px] ${
+                      className={`hover:text-white transition flex items-center gap-1 text-xs cursor-pointer ${
                         speakingId === m.id ? "text-emerald-400 font-bold" : ""
                       }`}
                       title={speakingId === m.id ? "Stop audio briefing" : "Read aloud (Audio briefing)"}
                     >
                       {speakingId === m.id ? (
                         <>
-                          <VolumeX className="w-3 h-3 text-emerald-400 animate-pulse" />
+                          <VolumeX className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
                           <span>Stop</span>
                         </>
                       ) : (
                         <>
-                          <Volume2 className="w-3 h-3" />
+                          <Volume2 className="w-3.5 h-3.5" />
                           <span>Listen</span>
                         </>
                       )}
                     </button>
                     <button
                       onClick={() => handleCopyMessage(m.id, m.content)}
-                      className="hover:text-white transition flex items-center gap-1 text-[10px]"
+                      className="hover:text-white transition flex items-center gap-1 text-xs cursor-pointer"
                       title="Copy response text"
                     >
                       {copiedId === m.id ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
                           <span className="text-emerald-400">Copied</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3 h-3" />
+                          <Copy className="w-3.5 h-3.5" />
                           <span>Copy</span>
                         </>
                       )}
                     </button>
                     <button
                       onClick={handleRetryLastMessage}
-                      className="hover:text-white transition flex items-center gap-1 text-[10px]"
+                      className="hover:text-white transition flex items-center gap-1 text-xs cursor-pointer"
                       title="Regenerate response"
                     >
-                      <RotateCcw className="w-3 h-3" />
+                      <RotateCcw className="w-3.5 h-3.5" />
                       <span>Retry</span>
                     </button>
                   </div>
@@ -556,7 +545,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         ))}
 
         {loading && (
-          <div className="flex items-center gap-2.5 text-zinc-400 text-xs bg-[#1a1c24] border border-white/10 px-4 py-3 rounded-2xl w-fit animate-pulse">
+          <div className="flex items-center gap-3 text-zinc-300 text-sm bg-[#1a1c24] border border-white/10 px-4 py-3 rounded-2xl w-fit animate-pulse">
             <Cpu className="w-4 h-4 text-emerald-400 animate-spin" />
             <span role="status" aria-live="polite">{progress}</span>
           </div>
@@ -565,12 +554,12 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
       </div>
 
       {/* 4. Quick Prompts Strip */}
-      <div className="px-4 py-2 border-t border-white/5 bg-[#14151a]/90 flex items-center gap-1.5 overflow-x-auto shrink-0 no-scrollbar">
+      <div className="px-4 py-2.5 border-t border-white/5 bg-[#14151a]/90 flex items-center gap-2 overflow-x-auto shrink-0 no-scrollbar">
         {QUICK_PROMPTS.map((p, idx) => (
           <button
             key={idx}
             onClick={() => handleSendMessage(p.query)}
-            className="text-[11px] bg-[#1d1f27] hover:bg-[#252834] text-zinc-300 hover:text-white px-3 py-1.5 rounded-full border border-white/5 transition shrink-0 flex items-center gap-1.5 select-none"
+            className="text-xs sm:text-[13px] bg-[#1d1f27] hover:bg-[#252834] text-zinc-300 hover:text-white px-3.5 py-2 rounded-full border border-white/5 transition shrink-0 flex items-center gap-1.5 select-none cursor-pointer"
           >
             <span>{p.icon}</span>
             <span>{p.label}</span>
@@ -579,7 +568,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
       </div>
 
       {/* 5. Input Composer */}
-      <div className="p-3 border-t border-white/10 bg-[#16181f] shrink-0">
+      <div className="p-3.5 border-t border-white/10 bg-[#16181f] shrink-0">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -592,7 +581,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask anything, talk normally, or give map commands like 'Go to Whitefield'..."
-            className="w-full bg-[#0d0e12] border border-white/15 focus:border-emerald-500 rounded-xl px-4 py-3 pr-20 text-xs text-white placeholder-zinc-500 focus:outline-none transition shadow-inner"
+            className="w-full bg-[#0d0e12] border border-white/15 focus:border-emerald-500 rounded-xl px-4 py-3 pr-24 text-sm sm:text-[15px] text-white placeholder-zinc-500 focus:outline-none transition shadow-inner"
           />
           <div className="absolute right-2 flex items-center gap-1.5">
             <button
