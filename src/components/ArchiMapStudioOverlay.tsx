@@ -1540,17 +1540,6 @@ export default function ArchiMapStudioOverlay({
           </div>
         </div>
 
-        {/* Sun Dial & Attribution Widget (Bottom Right of Map) */}
-        <div
-          className="absolute bottom-3 z-20 flex items-center gap-3 text-[10px] text-zinc-400 bg-black/60 backdrop-blur px-2.5 py-1 rounded-md border border-white/10 pointer-events-auto transition-all duration-300"
-          style={{ right: rightOpen ? "21rem" : "1.5rem" }}
-        >
-          <span>MapLibre | © OpenStreetMap · Overture Maps Foundation | OpenFreeMap © OpenMapTiles Data from OpenStreetMap</span>
-          <div className="w-4 h-4 rounded-full border border-zinc-500 flex items-center justify-center text-[8px] font-mono">
-            Φ
-          </div>
-        </div>
-
         {/* -------------------------------------------------------- */}
         {/* RIGHT ANALYSIS RAIL: 15-MINUTE NEIGHBORHOOD & CLIMATE */}
         {/* -------------------------------------------------------- */}

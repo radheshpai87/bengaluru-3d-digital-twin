@@ -42,15 +42,32 @@ function loadCesium(): Promise<any> {
     document.head.appendChild(link);
   }
 
-  if (window.Cesium) return Promise.resolve(window.Cesium);
+  const ensurePrototypes = (C: any) => {
+    if (!C) return;
+    if (C.CesiumWidget && C.CesiumWidget.prototype) {
+      C.CesiumWidget.prototype.showErrorPanel = function () {};
+    }
+    if (C.Viewer && C.Viewer.prototype) {
+      C.Viewer.prototype.showErrorPanel = function () {};
+    }
+  };
+
+  if (window.Cesium) {
+    ensurePrototypes(window.Cesium);
+    return Promise.resolve(window.Cesium);
+  }
 
   return new Promise((resolve, reject) => {
     const existing = document.querySelector('script[src="/cesium/Cesium.js"]');
     if (existing) {
       if (window.Cesium) {
+        ensurePrototypes(window.Cesium);
         resolve(window.Cesium);
       } else {
-        existing.addEventListener("load", () => resolve(window.Cesium));
+        existing.addEventListener("load", () => {
+          ensurePrototypes(window.Cesium);
+          resolve(window.Cesium);
+        });
         existing.addEventListener("error", reject);
       }
       return;
@@ -60,6 +77,7 @@ function loadCesium(): Promise<any> {
     script.src = "/cesium/Cesium.js";
     script.async = true;
     script.onload = () => {
+      ensurePrototypes(window.Cesium);
       resolve(window.Cesium);
     };
     script.onerror = (err) => {
@@ -145,6 +163,7 @@ function createArchitecturalShader(
         vec3 finalColor = mix(surfaceColor, edgeTone, isEdge * 0.38 * u_inkEnabled);
 
         material.diffuse = finalColor;
+        material.baseColor = vec4(finalColor, 1.0);
         material.roughness = 0.90;
         material.specular = vec3(0.02);
       }
@@ -246,6 +265,7 @@ function createGeoLibreTypologyShader(
         vec3 finalColor = mix(surfaceColor, edgeTone, isEdge * 0.40 * u_inkEnabled);
 
         material.diffuse = finalColor;
+        material.baseColor = vec4(finalColor, 1.0);
         material.roughness = 0.85;
         material.specular = vec3(0.04);
       }
@@ -738,7 +758,7 @@ export default function MapViewer() {
           treePrimitivesRef.current = null;
         }
         const isolatedTrees = generateBengaluruUrbanTrees(lat, lon, r);
-        const newTreeColl = create3DTreePrimitives(Cesium, isolatedTrees);
+        const newTreeColl = create3DTreePrimitives(Cesium, isolatedTrees, viewer.scene);
         newTreeColl.show = viewMode === "3D";
         viewer.scene.primitives.add(newTreeColl);
         treePrimitivesRef.current = newTreeColl;
@@ -753,7 +773,7 @@ export default function MapViewer() {
           treePrimitivesRef.current = null;
         }
         const allTrees = generateBengaluruUrbanTrees();
-        const treeColl = create3DTreePrimitives(Cesium, allTrees);
+        const treeColl = create3DTreePrimitives(Cesium, allTrees, viewer.scene);
         treeColl.show = viewMode === "3D";
         viewer.scene.primitives.add(treeColl);
         treePrimitivesRef.current = treeColl;
@@ -809,7 +829,7 @@ export default function MapViewer() {
         t.elevation = (t.elevation || 920) + 45.0;
       });
     }
-    const newTreeColl = create3DTreePrimitives(Cesium, trees);
+    const newTreeColl = create3DTreePrimitives(Cesium, trees, nextState ? undefined : viewer.scene);
     newTreeColl.show = viewMode === "3D";
     viewer.scene.primitives.add(newTreeColl);
     treePrimitivesRef.current = newTreeColl;
@@ -1024,11 +1044,14 @@ export default function MapViewer() {
       if ((viewer as any).showErrorPanel) {
         (viewer as any).showErrorPanel = function () {};
       }
+      viewer.scene.renderError.addEventListener((_scene: any, error: any) => {
+        console.warn("Cesium scene renderError suppressed:", error);
+      });
 
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = false; // 2x faster fragment shading
-      viewer.scene.globe.depthTestAgainstTerrain = true;
+      viewer.scene.globe.depthTestAgainstTerrain = false;
       viewer.scene.globe.maximumScreenSpaceError = 3.5; // Optimal terrain streaming (prevents CPU choking)
       viewer.scene.globe.tileCacheSize = 100;
       viewer.scene.globe.preloadAncestors = false;
@@ -1190,7 +1213,7 @@ export default function MapViewer() {
       // 6. Add 3D Procedural Trees across Precinct (High-Speed Batched Primitives)
       setLoadingMessage("Spawning 3D procedural tree canopies across precinct...");
       const initialTrees = generateBengaluruUrbanTrees(12.9791, 77.5856, 1000);
-      const treesCollection = create3DTreePrimitives(Cesium, initialTrees);
+      const treesCollection = create3DTreePrimitives(Cesium, initialTrees, viewer.scene);
       // In 3D mode, tree canopies render directly
       treesCollection.show = true;
       viewer.scene.primitives.add(treesCollection);

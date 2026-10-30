@@ -362,7 +362,8 @@ function getArchitecturalTreeSvgTemplates(): string[] {
  */
 export function create3DTreePrimitives(
   Cesium: any,
-  trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number; elevation?: number }>
+  trees: Array<{ lon: number; lat: number; height?: number; canopyRadius?: number; elevation?: number }>,
+  scene?: any
 ) {
   try {
     const compositeCollection = new Cesium.PrimitiveCollection();
@@ -420,7 +421,7 @@ export function create3DTreePrimitives(
     }
 
     // 2. Batched Billboard Trees (Camera-facing organic architectural cutouts)
-    const billboards = new Cesium.BillboardCollection();
+    const billboards = new Cesium.BillboardCollection(scene ? { scene } : undefined);
 
     for (let i = 0; i < count; i++) {
       const tree = trees[i];
@@ -432,7 +433,7 @@ export function create3DTreePrimitives(
         position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, tree.elevation || 920),
         image: treeTemplates[templateIdx],
         verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        heightReference: scene ? Cesium.HeightReference.CLAMP_TO_GROUND : Cesium.HeightReference.NONE,
         sizeInMeters: true,
         width: r * 2.3,
         height: h
@@ -444,7 +445,7 @@ export function create3DTreePrimitives(
   } catch (err) {
     console.warn("Cutout tree primitive generation fallback:", err);
     // Point fallback if needed
-    const collection = new Cesium.PointPrimitiveCollection();
+    const collection = new Cesium.PointPrimitiveCollection(scene ? { scene } : undefined);
     for (let i = 0; i < Math.min(trees.length, 500); i++) {
       const tree = trees[i];
       collection.add({
@@ -453,7 +454,7 @@ export function create3DTreePrimitives(
         pixelSize: 16,
         outlineColor: Cesium.Color.fromCssColorString("#3d3229"),
         outlineWidth: 2.0,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        heightReference: scene ? Cesium.HeightReference.CLAMP_TO_GROUND : Cesium.HeightReference.NONE
       });
     }
     return collection;
