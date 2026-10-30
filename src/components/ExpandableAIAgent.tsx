@@ -16,7 +16,12 @@ import {
   Copy,
   Check,
   ShieldCheck,
-  RotateCcw
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Download,
+  Mic,
+  MicOff
 } from "lucide-react";
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { MapAction } from "@/app/api/ai-chat/route";
@@ -114,6 +119,8 @@ export default function ExpandableAIAgent({
   const [input, setInput] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [isListening, setIsListening] = useState<boolean>(false);
 
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -180,6 +187,71 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
     const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
     if (lastUserMsg) {
       handleSendMessage(lastUserMsg.content);
+    }
+  };
+
+  const handleToggleSpeech = (id: string, text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    if (speakingId === id) {
+      window.speechSynthesis.cancel();
+      setSpeakingId(null);
+    } else {
+      window.speechSynthesis.cancel();
+      const cleanText = text.replace(/[*#_`$|]/g, "").replace(/\n+/g, " ");
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.rate = 1.05;
+      utterance.pitch = 1.0;
+      utterance.onend = () => setSpeakingId(null);
+      utterance.onerror = () => setSpeakingId(null);
+      setSpeakingId(id);
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  const handleExportReport = () => {
+    const markdownText = messages
+      .map(
+        (m) =>
+          `### ${m.role === "user" ? "USER" : m.engine || "NAKSHA AI"}\n*${m.timestamp}*\n\n${m.content}\n\n---\n`
+      )
+      .join("\n");
+    const blob = new Blob([markdownText], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `naksha-due-diligence-report-${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleToggleVoiceInput = () => {
+    if (typeof window === "undefined") return;
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert("Speech recognition is supported in Google Chrome, Microsoft Edge, and Safari.");
+      return;
+    }
+    if (isListening) {
+      setIsListening(false);
+      return;
+    }
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = "en-IN";
+      recognition.onstart = () => setIsListening(true);
+      recognition.onresult = (event: any) => {
+        const transcript = event.results[0][0].transcript;
+        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        setIsListening(false);
+      };
+      recognition.onerror = () => setIsListening(false);
+      recognition.onend = () => setIsListening(false);
+      recognition.start();
+    } catch {
+      setIsListening(false);
     }
   };
 
@@ -325,7 +397,14 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Expand / Minimize Controls */}
+          {/* Export / Minimize Controls */}
+          <button
+            onClick={handleExportReport}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition"
+            title="Export Report to Markdown (.md)"
+          >
+            <Download className="w-4 h-4" />
+          </button>
           <button
             onClick={() => setExpandMode(expandMode === "half" ? "wide" : expandMode === "wide" ? "full" : "half")}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 transition"
@@ -446,16 +525,20 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
               {m.suggestions && m.suggestions.length > 0 && (
                 <div className="mt-2.5 pt-2 border-t border-white/10 space-y-1.5">
                   <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-                    <Sliders className="w-3 h-3 text-emerald-400" /> Spatial Insights
+                    <Sliders className="w-3 h-3 text-emerald-400" /> Interactive Follow-ups & Directives
                   </span>
-                  {m.suggestions.map((s, idx) => (
-                    <div
-                      key={idx}
-                      className="text-[11px] text-zinc-300 bg-white/5 border border-white/5 px-2.5 py-1.5 rounded-lg"
-                    >
-                      <span>{s}</span>
-                    </div>
-                  ))}
+                  <div className="flex flex-col gap-1.5">
+                    {m.suggestions.map((s, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleSendMessage(s.replace(/^[^a-zA-Z0-9]+/, "").split(":")[0] || s)}
+                        className="text-left text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-emerald-950/40 border border-white/5 hover:border-emerald-500/30 px-3 py-1.5 rounded-lg transition flex items-center justify-between group cursor-pointer"
+                      >
+                        <span className="line-clamp-2">{s}</span>
+                        <Sparkles className="w-3 h-3 text-emerald-400 opacity-0 group-hover:opacity-100 transition shrink-0 ml-2" />
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -464,6 +547,25 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
                 <span>{m.engine || (m.role === "user" ? "You" : "Naksha AI")} · {m.timestamp}</span>
                 {m.role === "assistant" && (
                   <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleToggleSpeech(m.id, m.content)}
+                      className={`hover:text-white transition flex items-center gap-1 text-[10px] ${
+                        speakingId === m.id ? "text-emerald-400 font-bold" : ""
+                      }`}
+                      title={speakingId === m.id ? "Stop audio briefing" : "Read aloud (Audio briefing)"}
+                    >
+                      {speakingId === m.id ? (
+                        <>
+                          <VolumeX className="w-3 h-3 text-emerald-400 animate-pulse" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 className="w-3 h-3" />
+                          <span>Listen</span>
+                        </>
+                      )}
+                    </button>
                     <button
                       onClick={() => handleCopyMessage(m.id, m.content)}
                       className="hover:text-white transition flex items-center gap-1 text-[10px]"
@@ -533,16 +635,30 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask anything, talk normally, or give map commands like 'Go to Whitefield'..."
-            className="w-full bg-[#0d0e12] border border-white/15 focus:border-emerald-500 rounded-xl px-4 py-3 pr-12 text-xs text-white placeholder-zinc-500 focus:outline-none transition shadow-inner"
+            className="w-full bg-[#0d0e12] border border-white/15 focus:border-emerald-500 rounded-xl px-4 py-3 pr-20 text-xs text-white placeholder-zinc-500 focus:outline-none transition shadow-inner"
           />
-          <button
-            type="submit"
-            disabled={!input.trim() || loading}
-            className="absolute right-2 p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:hover:bg-emerald-600 text-white transition shadow-md"
-            title="Send query"
-          >
-            <Send className="w-3.5 h-3.5" />
-          </button>
+          <div className="absolute right-2 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleVoiceInput}
+              className={`p-2 rounded-lg transition ${
+                isListening
+                  ? "bg-red-500 text-white animate-pulse"
+                  : "text-zinc-400 hover:text-white hover:bg-white/10"
+              }`}
+              title={isListening ? "Listening... Click to stop" : "Voice input (Speak to Copilot)"}
+            >
+              {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="submit"
+              disabled={!input.trim() || loading}
+              className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:hover:bg-emerald-600 text-white transition shadow-md"
+              title="Send query"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </form>
       </div>
     </div>
