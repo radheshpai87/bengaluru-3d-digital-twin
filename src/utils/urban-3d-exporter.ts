@@ -4,6 +4,8 @@
  * Formats: Wavefront OBJ (.obj + .mtl), Stereolithography (.stl), glTF 2.0, GeoJSON.
  */
 
+import earcut from "earcut";
+
 export interface UrbanBuildingMesh {
   id: string;
   name: string;
@@ -50,18 +52,29 @@ export function toLocalMeters(
 }
 
 /**
- * Simple 2D polygon triangulation using ear clipping / convex fan
+ * Robust 2D polygon triangulation using earcut with convex fan fallback
  */
 function triangulatePolygon(coords: [number, number][]): number[][] {
   const n = coords.length;
   if (n < 3) return [];
   if (n === 3) return [[0, 1, 2]];
-  if (n === 4) {
-    return [
-      [0, 1, 2],
-      [0, 2, 3]
-    ];
+  try {
+    const flat: number[] = [];
+    for (const [x, y] of coords) {
+      flat.push(x, y);
+    }
+    const indices = earcut(flat, undefined, 2);
+    if (indices.length >= 3) {
+      const triangles: number[][] = [];
+      for (let i = 0; i < indices.length; i += 3) {
+        triangles.push([indices[i], indices[i + 1], indices[i + 2]]);
+      }
+      return triangles;
+    }
+  } catch {
+    // Fall back to fan below
   }
+
   // Convex fan fallback
   const triangles: number[][] = [];
   for (let i = 1; i < n - 1; i++) {
@@ -182,7 +195,7 @@ export function generateWavefrontOBJ(scene: UrbanExportScene): {
   return {
     objContent: obj,
     mtlContent: mtl,
-    filename: `bengaluru_urban3d_export_${dateStr}`
+    filename: `bengaluru_urban3d_export_${dateStr}.obj`
   };
 }
 
@@ -466,6 +479,19 @@ export function generateAutoCADDXF(scene: UrbanExportScene): {
     }
     w(0, "SEQEND");
     w(8, layer);
+
+    // 3DFACE Solid Wall Quads
+    for (let i = 0; i < localPts.length; i++) {
+      const next = (i + 1) % localPts.length;
+      const p1 = localPts[i];
+      const p2 = localPts[next];
+      w(0, "3DFACE");
+      w(8, layer);
+      w(10, p1[0]); w(20, p1[1]); w(30, b.baseHeight);
+      w(11, p2[0]); w(21, p2[1]); w(31, b.baseHeight);
+      w(12, p2[0]); w(22, p2[1]); w(32, b.baseHeight + b.height);
+      w(13, p1[0]); w(23, p1[1]); w(33, b.baseHeight + b.height);
+    }
   }
 
   // 3D Trees as POINT entities
@@ -579,34 +605,104 @@ export function generateIllustratorSVG(scene: UrbanExportScene): {
 }
 
 /**
- * 6. Export Scene to SketchUp COLLADA DAE (.dae)
+ * 6. Export Scene to SketchUp COLLADA DAE (.dae) with standard geometry meshes
  */
 export function generateSketchUpDAE(scene: UrbanExportScene): {
   daeContent: string;
   filename: string;
 } {
-  const { objContent } = generateWavefrontOBJ(scene);
-  // COLLADA 1.4 wrapper
+  const { center, buildings, proposedBuilding } = scene;
+  const [centerLon, centerLat] = center;
+
+  const allBuildings = [...buildings];
+  if (proposedBuilding) {
+    allBuildings.push({
+      id: "proposed",
+      name: proposedBuilding.name,
+      type: "proposed",
+      baseHeight: 0,
+      height: proposedBuilding.height,
+      coordinates: proposedBuilding.coordinates
+    });
+  }
+
+  const positions: number[] = [];
+  const indices: number[] = [];
+  let vOffset = 0;
+
+  for (const b of allBuildings) {
+    const local = b.coordinates.map(([lon, lat]) => toLocalMeters(lon, lat, centerLon, centerLat));
+    const n = local.length;
+    if (n < 3) continue;
+
+    const baseZ = b.baseHeight;
+    const topZ = b.baseHeight + b.height;
+
+    for (const [x, y] of local) {
+      positions.push(x, y, baseZ);
+    }
+    for (const [x, y] of local) {
+      positions.push(x, y, topZ);
+    }
+
+    // Wall quads as triangles
+    for (let i = 0; i < n; i++) {
+      const next = (i + 1) % n;
+      indices.push(vOffset + i, vOffset + next, vOffset + n + next);
+      indices.push(vOffset + i, vOffset + n + next, vOffset + n + i);
+    }
+
+    // Roof triangles
+    const roofTris = triangulatePolygon(local);
+    for (const [t0, t1, t2] of roofTris) {
+      indices.push(vOffset + n + t0, vOffset + n + t1, vOffset + n + t2);
+    }
+
+    vOffset += n * 2;
+  }
+
+  const posCount = positions.length / 3;
+  const triCount = indices.length / 3;
+
   const dae = `<?xml version="1.0" encoding="utf-8"?>
 <COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
   <asset>
     <contributor>
       <author>Bengaluru 3D Digital Twin</author>
-      <authoring_tool>UrbanExport Generator</authoring_tool>
+      <authoring_tool>UrbanExport &amp; GeoLibre Engine</authoring_tool>
     </contributor>
     <created>${new Date().toISOString()}</created>
     <unit name="meter" meter="1.0"/>
     <up_axis>Z_UP</up_axis>
   </asset>
-  <!-- Generated via OBJ-compatible pipeline -->
+  <library_geometries>
+    <geometry id="UrbanTwin-mesh" name="UrbanTwin">
+      <mesh>
+        <source id="UrbanTwin-mesh-positions">
+          <float_array id="UrbanTwin-mesh-positions-array" count="${positions.length}">${positions.map((p) => p.toFixed(2)).join(" ")}</float_array>
+          <technique_common>
+            <accessor source="#UrbanTwin-mesh-positions-array" count="${posCount}" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="UrbanTwin-mesh-vertices">
+          <input semantic="POSITION" source="#UrbanTwin-mesh-positions"/>
+        </vertices>
+        <polylist count="${triCount}">
+          <input semantic="VERTEX" source="#UrbanTwin-mesh-vertices" offset="0"/>
+          <vcount>${Array(triCount).fill(3).join(" ")}</vcount>
+          <p>${indices.join(" ")}</p>
+        </polylist>
+      </mesh>
+    </geometry>
+  </library_geometries>
   <library_visual_scenes>
     <visual_scene id="Scene" name="Scene">
       <node id="UrbanTwin" name="UrbanTwin">
-        <extra>
-          <technique profile="OpenCollada">
-            <source_obj><![CDATA[${objContent.slice(0, 1000)}]]></source_obj>
-          </technique>
-        </extra>
+        <instance_geometry url="#UrbanTwin-mesh"/>
       </node>
     </visual_scene>
   </library_visual_scenes>

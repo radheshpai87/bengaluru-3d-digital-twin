@@ -98,6 +98,7 @@ interface ArchiMapStudioOverlayProps {
   onToggleShowPlates?: () => void;
   isExploded?: boolean;
   onToggleExplode?: (exploded: boolean) => void;
+  onOpenExplodedStudio?: () => void;
 }
 
 export interface ActivePlotData {
@@ -318,7 +319,8 @@ export default function ArchiMapStudioOverlay({
   showPlates = false,
   onToggleShowPlates,
   isExploded = false,
-  onToggleExplode
+  onToggleExplode,
+  onOpenExplodedStudio
 }: ArchiMapStudioOverlayProps) {
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
@@ -599,6 +601,17 @@ export default function ArchiMapStudioOverlay({
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
               <span>{isExploded ? "EXPLODED ON" : "EXPLODE 3D"}</span>
             </button>
+            {onOpenExplodedStudio && (
+              <button
+                onClick={onOpenExplodedStudio}
+                className="transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30 cursor-pointer"
+                title="Open 14-Tier Exploded Diagram Studio (Three.js & Swiss Typography Stack)"
+              >
+                <span>🥞</span>
+                <span>EXPLODED STUDIO</span>
+                <span className="text-[9px] px-1 rounded bg-black/40 text-amber-300 font-mono">14</span>
+              </button>
+            )}
             <button
               onClick={onOpen3DModeling}
               className="hover:text-amber-400 text-amber-500/90 transition flex items-center gap-1 cursor-pointer"

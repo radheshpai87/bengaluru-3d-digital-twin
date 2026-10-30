@@ -31,6 +31,7 @@ import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapStudioOverlay, { ActivePlotData, ActiveBuildingConfig } from "@/components/ArchiMapStudioOverlay";
 import PlatesManagerPanel from "@/components/PlatesManagerPanel";
+import ExplodedDiagramStudio from "@/components/ExplodedDiagramStudio";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES } from "@/utils/planetary-computer";
 import { useAuth } from "@/context/AuthContext";
@@ -484,6 +485,7 @@ export default function CesiumMapViewer() {
   const [showArchiInspector, setShowArchiInspector] = useState(false);
   const [isExploded, setIsExploded] = useState(false);
   const isExplodedRef = useRef(false);
+  const [showExplodedStudio, setShowExplodedStudio] = useState<boolean>(false);
   const explodePlumbLinesDSRef = useRef<any>(null);
   const [showPlates, setShowPlates] = useState<boolean>(false);
   const [plates, setPlates] = useState<PlateItem[]>(DEFAULT_27_PLATES);
@@ -3270,6 +3272,7 @@ export default function CesiumMapViewer() {
           onToggleShowPlates={() => setShowPlates(!showPlates)}
           isExploded={isExploded}
           onToggleExplode={handleToggleExplode}
+          onOpenExplodedStudio={() => setShowExplodedStudio(true)}
         />
       ) : (
         <>
@@ -3454,6 +3457,19 @@ export default function CesiumMapViewer() {
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>{isExploded ? "Exploded" : "Explode 3D"}</span>
+          </button>
+
+          {/* 14-Tier Exploded Diagram Studio Modal Trigger */}
+          <button
+            onClick={() => setShowExplodedStudio(true)}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-xs transition shadow cursor-pointer"
+            title="Open 14-Tier Exploded Diagram Studio (Three.js & Swiss Typography Stack)"
+          >
+            <span>🥞</span>
+            <span>Exploded Studio</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-black/40 text-amber-300 font-semibold">
+              14 Tiers
+            </span>
           </button>
 
           {/* Naksha Site Environmental & Climate Analysis Trigger */}
@@ -3682,6 +3698,16 @@ export default function CesiumMapViewer() {
         }}
         activePlateId={activePlateId}
         siteCoordinates={siteCoordinates}
+      />
+
+      {/* 14-Tier Exploded Diagram Studio (Three.js & earcut) */}
+      <ExplodedDiagramStudio
+        isOpen={showExplodedStudio}
+        onClose={() => setShowExplodedStudio(false)}
+        centerLon={siteCoordinates.lon}
+        centerLat={siteCoordinates.lat}
+        siteRadiusM={focusRadiusM}
+        siteName="Bengaluru Urban Core"
       />
     </div>
   );
