@@ -17,7 +17,7 @@ const MapViewer = dynamic(() => import("@/components/MapViewer"), {
 
 export default function MapPage() {
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#0d0d12]">
+    <main className="fixed inset-0 h-screen w-screen overflow-hidden bg-[#0d0d12]">
       <MapViewer />
     </main>
   );
