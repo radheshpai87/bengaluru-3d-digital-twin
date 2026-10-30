@@ -1020,6 +1020,10 @@ export default function OpenFreeMapViewer({ onSwitchToCesiumBackup }: OpenFreeMa
         plotCorners={plotCorners}
         evaluation={siteEvaluation}
         onFlyToLocation={flyToLocation}
+        onToggleViewMode={handleToggleViewMode}
+        onSwitchBaseMap={applyBaseMap}
+        onUpdateBuildingConfig={(cfg) => setBuildingConfig((prev) => ({ ...prev, ...cfg }))}
+        onStartDrawCustomPlot={handleStartDrawCustomPlot}
       />
 
       {/* 27 Plates & Microsoft Planetary Computer Panel */}

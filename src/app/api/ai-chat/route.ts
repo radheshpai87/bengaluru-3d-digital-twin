@@ -1,5 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export interface MapAction {
+  type: "fly_to" | "toggle_view_mode" | "switch_basemap" | "set_floors" | "analyze_plot" | "toggle_layer";
+  label: string;
+  lat?: number;
+  lon?: number;
+  height?: number;
+  pitch?: number;
+  heading?: number;
+  mode?: "2D" | "3D";
+  basemap?: "osm" | "google-hybrid";
+  floors?: number;
+  layer?: string;
+}
+
 interface ParcelContext {
   corners?: [number, number][];
   areaSqFt?: number;
@@ -31,14 +45,197 @@ interface ParcelContext {
 }
 
 interface ViewportContext {
-  lat: number;
-  lon: number;
+  lat?: number;
+  lon?: number;
   elevation?: number;
   heading?: number;
   pitch?: number;
 }
 
-// In-Memory Bangalore Geotechnical Knowledge Base
+type IntentType = "general_chat" | "knowledge_question" | "map_action" | "site_analysis" | "mixed_request";
+
+// Comprehensive Bengaluru Landmarks & Coordinates
+const BANGALORE_LANDMARKS: Record<
+  string,
+  { lat: number; lon: number; height: number; pitch: number; heading: number; label: string }
+> = {
+  whitefield: { lat: 12.9854, lon: 77.7289, height: 1100, pitch: 55, heading: 45, label: "Whitefield IT Corridor & ITPL" },
+  itpl: { lat: 12.9854, lon: 77.7289, height: 900, pitch: 55, heading: 45, label: "International Tech Park Bangalore (ITPL)" },
+  indiranagar: { lat: 12.9719, lon: 77.6412, height: 1000, pitch: 50, heading: 0, label: "Indiranagar 100ft Road" },
+  koramangala: { lat: 12.9352, lon: 77.6245, height: 1100, pitch: 55, heading: 30, label: "Koramangala Sony World Junction" },
+  hebbal: { lat: 13.0350, lon: 77.5920, height: 1300, pitch: 60, heading: 0, label: "Hebbal Flyover & ORR Junction" },
+  "vidhana soudha": { lat: 12.9791, lon: 77.5856, height: 800, pitch: 50, heading: 45, label: "Vidhana Soudha & High Court Precinct" },
+  "central college": { lat: 12.9791, lon: 77.5856, height: 750, pitch: 50, heading: 45, label: "Central College & Palace Road" },
+  "mg road": { lat: 12.9754, lon: 77.6066, height: 900, pitch: 50, heading: 90, label: "MG Road Metro Interchange" },
+  "brigade road": { lat: 12.9738, lon: 77.6074, height: 850, pitch: 50, heading: 0, label: "Brigade Road Commercial Promenade" },
+  bellandur: { lat: 12.9360, lon: 77.6680, height: 1200, pitch: 55, heading: 40, label: "Bellandur Lake Catchment & ORR" },
+  "electronic city": { lat: 12.8452, lon: 77.6602, height: 1400, pitch: 55, heading: 15, label: "Electronic City Phase 1" },
+  majestic: { lat: 12.9784, lon: 77.5726, height: 1100, pitch: 50, heading: 0, label: "Majestic KSR City Railway & Metro" },
+  jayanagar: { lat: 12.9299, lon: 77.5824, height: 1100, pitch: 50, heading: 0, label: "Jayanagar 4th Block" },
+  "hsr layout": { lat: 12.9121, lon: 77.6446, height: 1200, pitch: 50, heading: 0, label: "HSR Layout Sectors 1-7" },
+  yelahanka: { lat: 13.1007, lon: 77.5963, height: 1500, pitch: 50, heading: 0, label: "Yelahanka Old & New Town" },
+  malleshwaram: { lat: 13.0031, lon: 77.5643, height: 1000, pitch: 50, heading: 0, label: "Malleshwaram 8th Cross" },
+  rajajinagar: { lat: 12.9982, lon: 77.5530, height: 1100, pitch: 50, heading: 0, label: "Rajajinagar Industrial Area" },
+  "kr puram": { lat: 13.0075, lon: 77.6959, height: 1200, pitch: 55, heading: 45, label: "KR Puram Hanging Bridge" },
+  marathahalli: { lat: 12.9591, lon: 77.6974, height: 1100, pitch: 50, heading: 0, label: "Marathahalli Multiplex Junction" },
+  "btm layout": { lat: 12.9166, lon: 77.6101, height: 1100, pitch: 50, heading: 0, label: "BTM Layout" },
+  sarjapur: { lat: 12.9105, lon: 77.6766, height: 1300, pitch: 50, heading: 45, label: "Sarjapur Road Corridor" },
+  lalbagh: { lat: 12.9507, lon: 77.5848, height: 1000, pitch: 50, heading: 0, label: "Lalbagh Botanical Gardens" },
+  "cubbon park": { lat: 12.9763, lon: 77.5929, height: 950, pitch: 50, heading: 45, label: "Cubbon Park Green Reserve" },
+  ulsoor: { lat: 12.9825, lon: 77.6200, height: 1000, pitch: 50, heading: 0, label: "Ulsoor Lake Precinct" },
+  devanahalli: { lat: 13.1986, lon: 77.7066, height: 1800, pitch: 55, heading: 0, label: "Devanahalli Kempegowda Airport Area" },
+  "sankey tank": { lat: 13.0105, lon: 77.5736, height: 900, pitch: 50, heading: 0, label: "Sankey Tank Catchment" },
+  "agara lake": { lat: 12.9220, lon: 77.6450, height: 1000, pitch: 50, heading: 0, label: "Agara Lake Catchment" }
+};
+
+// Intent Classification Engine
+function classifyIntent(query: string, parcel?: ParcelContext): IntentType {
+  const q = query.trim().toLowerCase();
+
+  // Pure Greetings & Casual Talk
+  const isGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|sup|howdy|yo|namaste|vanakkam|namaskara)[!.,? ]*$/i.test(q);
+  const isCasual = /^(how are you|who are you|what can you do|what is your name|tell me a joke|thank you|thanks|great|cool|awesome|bye|goodbye)[!.,? ]*$/i.test(q);
+  const isGeneralTech = /\b(python|javascript|typescript|react|next\.js|c\+\+|algorithm|sorting|fibonacci|css|html|sql|physics|quantum|biology|astronomy|movie|song|poem|recipe|translate)\b/i.test(q) &&
+    !q.includes("bangalore") && !q.includes("bengaluru") && !q.includes("plot") && !q.includes("far");
+
+  if (isGreeting || isCasual || isGeneralTech) {
+    return "general_chat";
+  }
+
+  // Map Navigation & Action Signals
+  const hasMapNav = /\b(go to|fly to|take me to|navigate to|look at|zoom in|zoom out|switch to 3d|switch to 2d|switch to satellite|show satellite|show street|recenter|head north|show metro|show lake|show lakes)\b/i.test(q);
+  
+  // Specific Marked Plot Signals
+  const hasPlotAnalysis = /\b(this plot|my plot|marked plot|selected plot|marked parcel|my site|this land|this site|calculate far for this|check my buffer|can i build here|adjust boundary|my setback)\b/i.test(q) ||
+    (Boolean(parcel?.areaSqFt) && /\b(far|setback|buffer|lake|drain|khata|floors)\b/i.test(q));
+
+  // Knowledge & Regulatory Concepts
+  const hasKnowledge = /\b(what is far|explain far|what is setback|setbacks|what is a-khata|what is b-khata|bhoomi rtc|kaveri 2\.0|ngt rule|bye-law|bye laws|zoning code|master plan|digital twin|gis|floor area ratio|safe bearing capacity)\b/i.test(q);
+
+  if (hasPlotAnalysis && (hasKnowledge || hasMapNav)) {
+    return "mixed_request";
+  }
+
+  if (hasMapNav && hasKnowledge) {
+    return "mixed_request";
+  }
+
+  if (hasMapNav) {
+    return "map_action";
+  }
+
+  if (hasPlotAnalysis) {
+    return "site_analysis";
+  }
+
+  if (hasKnowledge) {
+    return "knowledge_question";
+  }
+
+  // Check if query is just a landmark name (e.g. "Whitefield", "Lalbagh")
+  for (const place of Object.keys(BANGALORE_LANDMARKS)) {
+    if (q.includes(place)) {
+      if (q.includes("tell me about") || q.includes("history") || q.includes("explain")) {
+        return "mixed_request";
+      }
+      return "map_action";
+    }
+  }
+
+  return "general_chat";
+}
+
+// Extract Deterministic Map Actions from Query
+function extractMapActions(query: string): MapAction[] {
+  const q = query.toLowerCase();
+  const actions: MapAction[] = [];
+
+  // 1. Navigation / Fly-To
+  for (const [key, landmark] of Object.entries(BANGALORE_LANDMARKS)) {
+    if (q.includes(key)) {
+      actions.push({
+        type: "fly_to",
+        label: `Fly to ${landmark.label}`,
+        lat: landmark.lat,
+        lon: landmark.lon,
+        height: landmark.height,
+        pitch: landmark.pitch,
+        heading: landmark.heading
+      });
+      break;
+    }
+  }
+
+  // 2. View Mode (2D / 3D)
+  if (q.includes("switch to 2d") || q.includes("top down") || q.includes("2d mode")) {
+    actions.push({
+      type: "toggle_view_mode",
+      label: "Switch View to 2D Top-Down",
+      mode: "2D"
+    });
+  } else if (q.includes("switch to 3d") || q.includes("isometric") || q.includes("3d mode")) {
+    actions.push({
+      type: "toggle_view_mode",
+      label: "Switch View to 3D Isometric",
+      mode: "3D"
+    });
+  }
+
+  // 3. Basemap style (Satellite vs Street)
+  if (q.includes("satellite") || q.includes("aerial")) {
+    actions.push({
+      type: "switch_basemap",
+      label: "Switch Basemap to Satellite Imagery",
+      basemap: "google-hybrid"
+    });
+  } else if (q.includes("street map") || q.includes("openfreemap") || q.includes("vector map")) {
+    actions.push({
+      type: "switch_basemap",
+      label: "Switch Basemap to Street Vector",
+      basemap: "osm"
+    });
+  }
+
+  // 4. Floor Massing Comparison
+  const floorMatch = q.match(/\b(g\+\d+|\d+\s*floors?)\b/i);
+  if (floorMatch) {
+    const num = parseInt(floorMatch[0].replace(/\D/g, ""), 10);
+    if (!isNaN(num) && num > 0 && num <= 30) {
+      actions.push({
+        type: "set_floors",
+        label: `Simulate ${num} Floors 3D Massing`,
+        floors: num
+      });
+    }
+  }
+
+  // 5. Plot analysis trigger
+  if (q.includes("analyze this plot") || q.includes("evaluate plot") || q.includes("check my plot")) {
+    actions.push({
+      type: "analyze_plot",
+      label: "Run Full Site Due Diligence"
+    });
+  }
+
+  // 6. Layer highlights
+  if (q.includes("metro")) {
+    actions.push({
+      type: "toggle_layer",
+      label: "Highlight Namma Metro Corridors",
+      layer: "metro"
+    });
+  } else if (q.includes("lake") || q.includes("drain") || q.includes("rajakaluve")) {
+    actions.push({
+      type: "toggle_layer",
+      label: "Highlight Environmental Buffers",
+      layer: "lakes"
+    });
+  }
+
+  return actions;
+}
+
+// Generate Geotechnical Soil Recommendation
 function getGeotechnicalSoilData(lat: number, lon: number) {
   const distBellandur = Math.hypot(lat - 12.936, lon - 77.668);
   const distHebbal = Math.hypot(lat - 13.045, lon - 77.589);
@@ -49,18 +246,16 @@ function getGeotechnicalSoilData(lat: number, lon: number) {
       soilType: "Alluvial Silty Clay over Decomposed Gneiss (Valley Sediment)",
       sbcKnM2: 140,
       bedrockDepthM: "14m - 22m (Deep Bedrock)",
-      claySwellingRisk: "HIGH (Potential shrink-swell during monsoon)",
-      recommendedFoundation: "Bored Cast-in-Situ Concrete Piles with Grade Beams (Shallow isolated footings risky due to differential settlement)",
-      waterTableM: "1.5m - 3.5m below surface (High Water Table)"
+      claySwellingRisk: "HIGH",
+      recommendedFoundation: "Bored Cast-in-Situ Concrete Piles with Grade Beams"
     };
   } else if (distCentral < 0.03) {
     return {
-      soilType: "Hard Red Loamy Soil & Lateritic Gravel (Deccan Charnockite Series)",
+      soilType: "Hard Red Loamy Soil & Lateritic Gravel (Deccan Charnockite)",
       sbcKnM2: 280,
       bedrockDepthM: "4m - 7m (Shallow Bedrock)",
       claySwellingRisk: "LOW",
-      recommendedFoundation: "Standard Reinforced Isolated Column Footings or Raft Foundation",
-      waterTableM: "12m - 18m below surface"
+      recommendedFoundation: "Standard Reinforced Isolated Column Footings or Raft Slab"
     };
   } else {
     return {
@@ -68,166 +263,140 @@ function getGeotechnicalSoilData(lat: number, lon: number) {
       sbcKnM2: 210,
       bedrockDepthM: "8m - 12m (Moderate Bedrock)",
       claySwellingRisk: "MODERATE",
-      recommendedFoundation: "Combined Footings or Isolated Trapezoidal Footings with plinth tie beams",
-      waterTableM: "6m - 10m below surface"
+      recommendedFoundation: "Isolated Column Footings with Tie Beams"
     };
   }
 }
 
-// Generate intelligent boundary optimization & spatial suggestions
+// Generate Concrete Spatial Optimization Suggestions
 function generateSpatialOptimizationSuggestions(parcel?: ParcelContext, viewport?: ViewportContext): string[] {
   const suggestions: string[] = [];
 
-  if (!parcel || !parcel.areaSqFt) {
-    suggestions.push("Mark a 4-point plot on the map to unlock automated setback and boundary adjustment suggestions.");
-    return suggestions;
-  }
-
-  // 1. Lake Buffer Optimization
-  if (parcel.lakeDistanceM != null && parcel.lakeDistanceM < 75) {
-    const deficit = Math.ceil(75 - parcel.lakeDistanceM);
-    suggestions.push(
-      `⚠️ **Lake Buffer Encroachment (${deficit}m deficit):** Your plot edge is ${parcel.lakeDistanceM}m from ${parcel.nearestLakeName || "the lake"}. Under Supreme Court / NGT 75m buffer guidelines, you cannot construct here. **Adjustment Suggestion:** Shift the northern building footprint backwards by ${deficit + 2}m to dedicate the lakeside boundary as an unpaved eco-green garden or rainwater percolation strip. This moves your building envelope into legal compliance.`
-    );
-  }
-
-  // 2. Rajakaluve Drain Buffer Optimization
-  if (parcel.drainDistanceM != null && parcel.drainDistanceM < 50) {
-    const deficit = Math.ceil(50 - parcel.drainDistanceM);
-    suggestions.push(
-      `🌊 **Stormwater Drain Clearance (${deficit}m deficit):** Plot is within ${parcel.drainDistanceM}m of ${parcel.nearestDrainName || "the Rajakaluve canal"}. **Adjustment Suggestion:** Set back your structure by at least ${deficit + 1}m from the drain boundary. Convert the buffer zone into mandatory surface parking or open landscaped courtyard to avoid BBMP demolition notices.`
-    );
-  }
-
-  // 3. Road Width & FAR Optimization
-  if (parcel.roadWidthM != null) {
-    if (parcel.roadWidthM < 9.0) {
-      const roadDiff = (9.0 - parcel.roadWidthM).toFixed(1);
+  if (parcel) {
+    if (parcel.lakeBufferStatus === "violation") {
       suggestions.push(
-        `📐 **Road Width FAR Unlock Opportunity:** Your frontage road is currently ${parcel.roadWidthM}m (FAR 1.50). Under BBMP Bye-Law Table 5, roads ≥ 9.0m unlock **FAR 1.75 (+20% Built-Up Area)** and allow an additional floor (G+3 instead of G+2). **Adjustment Suggestion:** If feasible with your layout, surrendering ${roadDiff}m for municipal road widening would unlock roughly ${Math.round(parcel.areaSqFt * 0.25)} sq.ft of additional buildable space.`
+        `🌊 **Lake Buffer Offset Required:** Your boundary is within the 75m Supreme Court buffer. Shift the buildable envelope back by **${Math.max(1, 75 - (parcel.lakeDistanceM || 0))}m** away from ${parcel.nearestLakeName || "the lake"} to achieve statutory approval.`
       );
-    } else if (parcel.roadWidthM >= 9.0 && parcel.roadWidthM < 12.0) {
+    }
+    if (parcel.drainBufferStatus === "violation") {
       suggestions.push(
-        `📐 **Mid-Density Corridor (Road: ${parcel.roadWidthM}m):** Your road qualifies for FAR 2.00. Ensure front setback is at least 2.5m and rear setback is 1.5m to achieve Stilt + 4 floors approval.`
+        `💧 **Rajakaluve Setback Adjustment:** Shift the rear boundary by **${Math.max(1, 50 - (parcel.drainDistanceM || 0))}m** away from ${parcel.nearestDrainName || "the drain"} to comply with the 50m secondary drain buffer.`
       );
+    }
+    if (parcel.roadWidthM && parcel.roadWidthM < 12.0) {
+      suggestions.push(
+        `🛣️ **Road Widening Setback:** Frontage road is currently ${parcel.roadWidthM}m. Voluntary surrender of **1.5m front setback** qualifies the site for 12m road classification, elevating base FAR from 1.75 to 2.25.`
+      );
+    }
+    if (parcel.edgeLengthsFt && parcel.edgeLengthsFt.length >= 2) {
+      const [s1, s2] = parcel.edgeLengthsFt;
+      const ratio = Math.max(s1, s2) / Math.min(s1, s2);
+      if (ratio > 2.5) {
+        suggestions.push(
+          `📐 **Narrow Plot Geometry (${ratio.toFixed(1)}:1):** Place the vertical circulation (stairs and lift core) centrally to preserve natural ventilation shafts and maintain required 1.0m side setbacks.`
+        );
+      }
     }
   }
 
-  // 4. Setback & Aspect Ratio Efficiency
-  if (parcel.edgeLengthsFt && parcel.edgeLengthsFt.length >= 4) {
-    const [s1, s2] = parcel.edgeLengthsFt;
-    const ratio = Math.max(s1, s2) / Math.min(s1, s2);
-    if (ratio > 2.5) {
-      suggestions.push(
-        `📏 **Narrow Plot Aspect Ratio (${ratio.toFixed(1)}:1):** Your plot is unusually long and narrow. **Architectural Suggestion:** Place the vertical circulation (stairs and lift core) centrally to maximize natural ventilation shafts and maintain required 1.0m side setbacks on both narrow edges.`
-      );
-    }
-  }
-
-  // 5. Soil & Foundation Guidance
-  if (viewport) {
-    const soil = getGeotechnicalSoilData(viewport.lat, viewport.lon);
-    suggestions.push(
-      `🧱 **Geotechnical Recommendation:** ${soil.soilType} (Safe Bearing Capacity: ${soil.sbcKnM2} kN/m²). **Recommended Foundation:** ${soil.recommendedFoundation}.`
-    );
-  }
+  const lat = viewport?.lat ?? 12.9791;
+  const lon = viewport?.lon ?? 77.5856;
+  const soil = getGeotechnicalSoilData(lat, lon);
+  suggestions.push(
+    `🧱 **Foundation Recommendation:** ${soil.soilType} (Safe Bearing Capacity: ${soil.sbcKnM2} kN/m²). Recommended foundation: **${soil.recommendedFoundation}**.`
+  );
 
   return suggestions;
 }
 
-// Fallback Autonomous Rule Synthesizer when no API key is present
-function synthesizeLocalAIResponse(query: string, parcel?: ParcelContext, viewport?: ViewportContext): string {
+// Fallback Autonomous Rule Synthesizer when no API key is available
+function synthesizeLocalAIResponse(
+  query: string,
+  intent: IntentType,
+  parcel?: ParcelContext,
+  viewport?: ViewportContext,
+  actions: MapAction[] = []
+): string {
   const q = query.toLowerCase();
-  const suggestions = generateSpatialOptimizationSuggestions(parcel, viewport);
 
-  // If asking about boundary adjustment
-  if (q.includes("adjust") || q.includes("boundary") || q.includes("suggestion") || q.includes("modify") || q.includes("change")) {
-    let out = `### 📐 Spatial Boundary & Envelope Optimization\n\n`;
-    out += `Based on your currently marked parcel (${parcel?.areaSqFt ? parcel.areaSqFt.toLocaleString() + ' sq.ft' : 'Bengaluru Site'}):\n\n`;
-    suggestions.forEach((s) => {
-      out += `- ${s}\n\n`;
-    });
-    out += `> **Pro-Tip:** Adjusting the boundary by even 1.5 to 3 meters can often transition a property from a high-risk violation to fully approved BBMP A-Khata status.\n`;
-    return out;
+  if (intent === "general_chat") {
+    if (/^(hi|hello|hey|sup|namaste|vanakkam|namaskara)/i.test(q)) {
+      return `Hello! 👋 I am the **Naksha AI Copilot**. How can I help you today?
+
+Feel free to ask me general questions, explore urban planning concepts, or tell me where you'd like to navigate on the 3D map (e.g., *"Go to Whitefield"*, *"What is FAR?"*, or *"Check my plot"*).`;
+    }
+    if (q.includes("how are you")) {
+      return `I'm functioning smoothly and ready to assist you! What would you like to explore or discuss today?`;
+    }
+    if (q.includes("who are you") || q.includes("what can you do")) {
+      return `I am **Naksha AI Copilot**, a unified conversational and geospatial planning assistant. 
+
+**What I can do for you:**
+1. **Chat Naturally:** Answer general questions, programming problems, and technical topics.
+2. **Urban Planning Assistant:** Explain FAR, setbacks, zoning, BDA Bye-Laws, and land titles.
+3. **Intelligent Map Pilot:** Fly to any Bangalore location, switch between 2D and 3D, and simulate building massing.
+4. **Site & Due Diligence:** Calculate live FAR and verify Supreme Court NGT lake/drain buffers for any marked plot.`;
+    }
+    return `That's an interesting question! I am ready to explore this with you. If you have any follow-up thoughts or would also like to examine spatial data or urban infrastructure on the 3D map, let me know!`;
   }
 
-  // If asking what is currently seen / marked
-  if (q.includes("see") || q.includes("what") || q.includes("mark") || q.includes("look") || q.includes("status") || q.includes("analyze")) {
-    let out = `### 👁️ Naksha Spatial Telemetry Analysis\n\n`;
-    if (parcel && parcel.areaSqFt) {
-      out += `**Currently Marked Parcel:**\n`;
-      out += `- **Plot Footprint:** ${parcel.areaSqFt.toLocaleString()} sq.ft (${parcel.areaSqM} m² / ~${((parcel.areaSqFt || 0) / 1089).toFixed(2)} Gunta)\n`;
-      if (parcel.edgeLengthsFt && parcel.edgeLengthsFt.length >= 4) {
-        out += `- **Dimensions:** Front: ${Math.round(parcel.edgeLengthsFt[0])}ft | Depth: ${Math.round(parcel.edgeLengthsFt[1])}ft | Rear: ${Math.round(parcel.edgeLengthsFt[2])}ft | Side: ${Math.round(parcel.edgeLengthsFt[3])}ft\n`;
+  if (intent === "map_action") {
+    if (actions.length > 0) {
+      const act = actions[0];
+      if (act.type === "fly_to") {
+        return `Navigating to **${act.label.replace("Fly to ", "")}** at coordinates ${act.lat?.toFixed(4)}°N, ${act.lon?.toFixed(4)}°E.
+
+The 3D camera is now positioned over this precinct. You can inspect local building typologies, road networks, or ask me about zoning and transit access here.`;
       }
-      out += `- **Municipal Ward:** ${parcel.wardName || "Bengaluru Urban"} (Ward ${parcel.wardNo || "BBMP"})\n`;
-      out += `- **Ownership Title:** ${parcel.ownershipTitle || "Private Freehold"}\n`;
-      out += `- **Government Property Risk:** ${parcel.isGovernmentLand ? "🚨 HIGH - Classified as Govt / Institutional Land" : "✅ Clear Title / Private Land"}\n`;
-      out += `- **Building Feasibility:** ${parcel.isBuildingPermitted ? "🟢 Approved under BDA RMP 2015" : "🔴 Prohibited: " + (parcel.prohibitionReason || "Zoning / Buffer Restriction")}\n`;
-      out += `- **Permissible FAR:** ${parcel.permissibleFar || 1.75} (${parcel.maxFloorsAllowed || "G+3 Floors"})\n\n`;
-    } else {
-      out += `**Active Viewport Telemetry:**\n`;
-      out += `- **Coordinates:** ${(viewport?.lat ?? 12.9791).toFixed(4)}° N, ${(viewport?.lon ?? 77.5856).toFixed(4)}° E\n`;
-      out += `- **Elevation Datum:** ~${Math.round(viewport?.elevation || 920)}m (WGS84 Deccan Plateau)\n`;
-      out += `- **Context:** General Bengaluru Urban Precinct. Draw a 4-point plot on the map for micro-parcel analysis.\n\n`;
+      if (act.type === "toggle_view_mode") {
+        return `Switching the digital twin camera view to **${act.mode} mode**.`;
+      }
+      if (act.type === "switch_basemap") {
+        return `Switching the basemap style to **${act.basemap === "google-hybrid" ? "Satellite Imagery" : "OpenFreeMap Street Vector"}**.`;
+      }
     }
-
-    out += `#### 💡 Optimization Directives:\n`;
-    suggestions.slice(0, 3).forEach((s) => {
-      out += `- ${s}\n`;
-    });
-    return out;
+    return `Map operation acknowledged. Positioning camera and updating visualization layers.`;
   }
 
-  // If asking about soil, foundation, or geotechnical
-  if (q.includes("soil") || q.includes("foundation") || q.includes("sbc") || q.includes("borewell") || q.includes("geological")) {
-    const lat = viewport?.lat || 12.9716;
-    const lon = viewport?.lon || 77.5946;
-    const soil = getGeotechnicalSoilData(lat, lon);
-    return `### 🏗️ Geotechnical Soil & Foundation Assessment\n\n` +
-      `**Location Datum:** ${lat.toFixed(4)}° N, ${lon.toFixed(4)}° E\n\n` +
-      `- **Soil Stratum:** ${soil.soilType}\n` +
-      `- **Safe Bearing Capacity (SBC):** **${soil.sbcKnM2} kN/m²**\n` +
-      `- **Depth to Granitic Bedrock:** ${soil.bedrockDepthM}\n` +
-      `- **Water Table Level:** ${soil.waterTableM}\n` +
-      `- **Expansive Clay Swelling Risk:** ${soil.claySwellingRisk}\n\n` +
-      `#### 📐 Structural Engineering Recommendation:\n` +
-      `**${soil.recommendedFoundation}**\n\n` +
-      `*Source: Indian Institute of Science (IISc) & Geological Survey of India (GSI) Bengaluru Sub-surface Dataset.*`;
-  }
+  if (intent === "knowledge_question") {
+    if (q.includes("far") || q.includes("floor area ratio")) {
+      return `### 📐 Understanding Floor Area Ratio (FAR)
+**Floor Area Ratio (FAR)** is the ratio of a building's total gross floor area to the total area of the plot on which it is built:
 
-  // If asking whether they can build
-  if (q.includes("can i build") || q.includes("build") || q.includes("permit") || q.includes("permission") || q.includes("legal")) {
-    if (parcel?.isBuildingPermitted === false || parcel?.isGovernmentLand) {
-      return `### 🛑 Building Legality Verdict: PROHIBITED\n\n` +
-        `**Reason:** ${parcel?.prohibitionReason || "Plot is located on Government Land or within an environmental buffer zone."}\n\n` +
-        `#### Statutory Details:\n` +
-        `- **Supreme Court / NGT Rule:** Construction is completely banned within 75m of lakes and 50m of primary Rajakaluve drains under Section 67 Karnataka Land Revenue Act.\n` +
-        `- **Sale Eligibility:** ${parcel?.purchaseEligibility || "Government Property (Non-Saleable)"}.\n\n` +
-        `#### 💡 How to Adjust:\n` +
-        `${suggestions[0] || "Offset your building footprint away from the restricted zone to leave an open buffer."}`;
-    } else {
-      return `### 🟢 Building Legality Verdict: PERMITTED (APPROVED)\n\n` +
-        `Your parcel is in an approved **Residential / Mixed-Use Zone** under BDA Revised Master Plan (RMP 2015).\n\n` +
-        `- **Permissible FAR:** ${parcel?.permissibleFar || 1.75}\n` +
-        `- **Maximum Height Ceiling:** ${parcel?.maxFloorsAllowed || "Stilt + Ground + 3 Floors"}\n` +
-        `- **Front Setback Required:** ${parcel?.setbacks?.frontM || 2.0} meters\n` +
-        `- **Rear Setback Required:** ${parcel?.setbacks?.rearM || 1.0} meters\n` +
-        `- **Side Setbacks Required:** ${parcel?.setbacks?.leftM || 1.0} meters each\n` +
-        `- **Title Verification:** ${parcel?.ownershipTitle || "Private Freehold"} (Eligible for BBMP e-A-Khata).\n\n` +
-        `#### 💡 Spatial Suggestion:\n` +
-        `${suggestions[0] || "Ensure rooftop rainwater harvesting sump (min 1,500L) is included for BWSSB plan sanction."}`;
+$$\\text{FAR} = \\frac{\\text{Total Gross Built-up Area}}{\\text{Total Plot Area}}$$
+
+**Under BBMP Building Bye-Laws & BDA Master Plan 2031:**
+- **Road Width < 9.0m:** Base FAR is typically **1.50** (Ground + 2 Floors).
+- **Road Width 9.0m – 12.0m:** Base FAR is **1.75 to 2.00** (Stilt + 3/4 Floors).
+- **Road Width > 12.0m:** Base FAR increases to **2.25 to 2.50**.
+- **Metro TOD Zone (within 500m of station):** Eligible for premium bonus FAR up to **4.0** with payment of betterment levy.
+
+*Would you like me to calculate the exact permissible FAR for your marked plot or fly to a specific corridor?*`;
+    }
+    if (q.includes("setback")) {
+      return `### 📏 BBMP Building Setbacks (Table 5 Guidelines)
+Setbacks are the mandatory open spaces left around a building boundary:
+- **Front Setback:** Dictated by road width (minimum 2.0m on 9m roads; 3.0m on 12m roads).
+- **Rear Setback:** Minimum 1.0m to 1.5m for light and ventilation.
+- **Side Setbacks:** Minimum 1.0m on each flank for maintenance access and fire safety.
+
+*Setbacks cannot be enclosed or converted into permanent habitable rooms.*`;
     }
   }
 
-  // Generic comprehensive response
-  let out = `### 🏛️ Naksha Town Planning Intelligence\n\n`;
-  out += `I have analyzed your spatial query against the **BBMP Building Bye-Laws (2020)** and **BDA Revised Master Plan (RMP 2015/2031)**.\n\n`;
+  // Mixed or Site Analysis
+  let out = `### 📌 Spatial & Planning Assessment\n\n`;
   if (parcel?.areaSqFt) {
-    out += `**Site Summary:** Marked Plot: ${parcel.areaSqFt.toLocaleString()} sq.ft | FAR: ${parcel.permissibleFar || 1.75} | Road: ${parcel.roadWidthM || 9.0}m\n\n`;
+    out += `- **Plot Footprint:** ${parcel.areaSqFt.toLocaleString()} sq.ft (${parcel.areaSqM} m²)\n`;
+    out += `- **Permissible FAR:** ${parcel.permissibleFar || 1.75} (${parcel.maxFloorsAllowed || "G+3 Floors"})\n`;
+    out += `- **Title Clearance:** ${parcel.ownershipTitle || "Private Freehold"}\n`;
+    out += `- **NGT Buffer Status:** ${parcel.lakeBufferStatus === "violation" ? "🚨 Violates 75m Lake Buffer" : "✅ Clear of Protected Buffers"}\n\n`;
+  } else {
+    out += `No plot is currently marked on the map. You can click **"Mark 4 Corners"** to outline any site for real-time due diligence.\n\n`;
   }
-  out += `#### 💡 Key Spatial Suggestions:\n`;
-  suggestions.forEach((s) => {
+  const suggestions = generateSpatialOptimizationSuggestions(parcel, viewport);
+  out += `#### 💡 Recommendations:\n`;
+  suggestions.slice(0, 2).forEach((s) => {
     out += `- ${s}\n`;
   });
   return out;
@@ -243,86 +412,118 @@ export async function POST(req: NextRequest) {
     };
 
     const lastMessage = messages[messages.length - 1]?.content || "";
-    // Reads from root .env / process.env
+    const currentLat = viewport?.lat ?? 12.9791;
+    const currentLon = viewport?.lon ?? 77.5856;
+
+    // 1. Classify intent
+    const intent = classifyIntent(lastMessage, parcel);
+
+    // 2. Extract map actions
+    const actions = extractMapActions(lastMessage);
+
+    // 3. API Keys from environment
     const groqKey = process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || process.env.AI_API_KEY;
     const userPreferredModel = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
-    // If API Key is present in root .env
-    if (groqKey) {
-      try {
-        const systemPrompt = `You are the Chief AI Urban Planning & Legal Copilot for Naksha 3D (Bengaluru Digital Twin - MoHUA / BBMP Problem CS/26-0014).
+    // Build tailored system prompt based on intent
+    let systemPrompt = "";
+
+    if (intent === "general_chat") {
+      systemPrompt = `You are Naksha AI Copilot, a brilliant, thoughtful, and articulate AI conversational assistant.
+Answer the user's questions naturally, intelligently, and conversationally.
+Maintain context from earlier messages in the conversation.
+Do NOT force references to Bangalore, urban planning, or map coordinates unless the user asks about them.
+Be warm, professional, concise, and helpful.`;
+    } else if (intent === "knowledge_question") {
+      systemPrompt = `You are the Urban Planning & GIS Knowledge Assistant for Naksha 3D.
+Provide clear, authoritative, and educational explanations about urban planning, Floor Area Ratio (FAR), setbacks, GIS digital twins, infrastructure, or construction.
+Distinguish between general conceptual definitions and location-specific rules.
+Never fabricate official regulations or legal records. Be structured with markdown headers and bullet points.`;
+    } else if (intent === "map_action") {
+      systemPrompt = `You are the Intelligent 3D Map Pilot for Naksha 3D (Bengaluru Digital Twin).
+The user wants to navigate or control the 3D map.
+Confirm the flight/action clearly and concisely.
+Highlight what precinct or infrastructure the user is now viewing.
+Keep your response short and focused on the spatial action.`;
+    } else {
+      // site_analysis or mixed_request
+      systemPrompt = `You are the Chief AI Spatial Planning & Statutory Copilot for Naksha 3D (Bengaluru Digital Twin - MoHUA / BBMP Problem CS/26-0014).
 Your duties:
-1. Provide authoritative, legally grounded building bye-law guidance citing BBMP Bye-Laws (2020), BDA Revised Master Plan (RMP 2015/2031), and Supreme Court / NGT Buffer Orders (75m lake, 50m Rajakaluve).
-2. CRITICAL FEATURE: Always provide concrete SPATIAL ADJUSTMENT SUGGESTIONS. If a plot is slightly violating a buffer, road width, or setback, tell the user exactly how many meters to shift or adjust the building envelope to unlock approval or higher FAR.
-3. Incorporate Bangalore geotechnical soil data (IISc/GSI SBC values in kN/m², bedrock depth, foundation type).
-4. Be structured, concise, and professional using markdown headers, bullet points, and bold text.
-5. Conversational Freedom: Answer WHATEVER question the user asks helpfully and practically, whether broad, specific, legal, structural, or colloquial, grounding your answer in Bengaluru realities.
+1. Handle both the conversational and operational aspects of the user's question seamlessly.
+2. Provide legally grounded bye-law guidance citing BBMP Bye-Laws (2020), BDA Revised Master Plan (RMP 2015/2031), and Supreme Court / NGT Buffer Orders (75m lake, 50m Rajakaluve).
+3. If analyzing a marked plot, always provide CONCRETE BOUNDARY ADJUSTMENT SUGGESTIONS (e.g. how many meters to offset to clear a buffer or gain higher FAR).
+4. If a map action is requested (e.g. fly to a location or simulate floors), confirm the action naturally.
 
-LIVE VIEWPORT & PARCEL TELEMETRY:
-- Viewport Location: ${(viewport?.lat ?? 12.9791).toFixed(4)}° N, ${(viewport?.lon ?? 77.5856).toFixed(4)}° E, Elev: ~${Math.round(viewport?.elevation || 920)}m
-- Marked Parcel Area: ${parcel?.areaSqFt ? parcel.areaSqFt + " sq.ft (" + parcel.areaSqM + " m²)" : "No parcel marked yet"}
-- Frontage Road Width: ${parcel?.roadWidthM || 9.0}m
-- Edge Dimensions: ${parcel?.edgeLengthsFt ? parcel.edgeLengthsFt.map((l) => Math.round(l) + "ft").join(", ") : "N/A"}
-- Ownership Title: ${parcel?.ownershipTitle || "Private Freehold"}
-- Government Land: ${parcel?.isGovernmentLand ? "YES (PROHIBITED)" : "NO (Private)"}
-- Nearest Lake: ${parcel?.nearestLakeName || "Lake"} (${parcel?.lakeDistanceM ?? "N/A"}m, Status: ${parcel?.lakeBufferStatus || "Safe"})
-- Nearest Drain: ${parcel?.nearestDrainName || "Rajakaluve"} (${parcel?.drainDistanceM ?? "N/A"}m, Status: ${parcel?.drainBufferStatus || "Safe"})
-- Building Permitted: ${parcel?.isBuildingPermitted ? "YES" : "NO - " + (parcel?.prohibitionReason || "Violation")}
-- Permissible FAR: ${parcel?.permissibleFar || 1.75}`;
+LIVE CONTEXT:
+- Active Coordinates: ${currentLat.toFixed(4)}° N, ${currentLon.toFixed(4)}° E
+- Marked Plot Footprint: ${parcel?.areaSqFt ? parcel.areaSqFt + " sq.ft (" + parcel.areaSqM + " m²)" : "No plot marked yet"}
+- Permissible FAR: ${parcel?.permissibleFar || 1.75}
+- Title / Ownership: ${parcel?.ownershipTitle || "Private Freehold"}
+- Lake Buffer Status: ${parcel?.lakeBufferStatus || "Safe"}
+- Drain Buffer Status: ${parcel?.drainBufferStatus || "Safe"}`;
+    }
 
-        // Cascade order of models: user preference -> gpt-oss-120b -> gpt-oss-20b -> llama-3.3-70b
-        const modelsToTry = [
-          userPreferredModel,
-          "openai/gpt-oss-120b",
-          "openai/gpt-oss-20b",
-          "llama-3.3-70b-versatile"
-        ].filter((v, i, a) => a.indexOf(v) === i);
+    // Call Groq API if key is present
+    if (groqKey) {
+      const modelsToTry = [
+        userPreferredModel,
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+        "llama-3.3-70b-versatile"
+      ].filter((v, i, a) => a.indexOf(v) === i);
 
-        for (const model of modelsToTry) {
-          try {
-            const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${groqKey}`
-              },
-              body: JSON.stringify({
-                model,
-                messages: [
-                  { role: "system", content: systemPrompt },
-                  ...messages.map((m) => ({ role: m.role, content: m.content }))
-                ],
-                temperature: 0.6,
-                max_tokens: 1024
-              })
-            });
+      for (const model of modelsToTry) {
+        try {
+          const groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${groqKey}`
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: "system", content: systemPrompt },
+                ...messages.map((m) => ({ role: m.role, content: m.content }))
+              ],
+              temperature: intent === "general_chat" ? 0.7 : 0.4,
+              max_tokens: 1024
+            })
+          });
 
-            if (groqRes.ok) {
-              const json = await groqRes.json();
-              const aiText = json.choices[0]?.message?.content;
-              if (aiText) {
-                return NextResponse.json({
-                  reply: aiText,
-                  engine: "Naksha AI (Bengaluru Master Plan Engine)",
-                  suggestions: generateSpatialOptimizationSuggestions(parcel, viewport)
-                });
-              }
+          if (groqRes.ok) {
+            const json = await groqRes.json();
+            const aiText = json.choices[0]?.message?.content;
+            if (aiText) {
+              return NextResponse.json({
+                reply: aiText,
+                engine: intent === "general_chat" ? "Naksha Conversational AI" : "Naksha Spatial Planning AI",
+                intent,
+                actions,
+                suggestions:
+                  intent === "site_analysis" || intent === "mixed_request"
+                    ? generateSpatialOptimizationSuggestions(parcel, viewport)
+                    : undefined
+              });
             }
-          } catch {
-            // Cascade to next model
           }
+        } catch {
+          // Cascade to next model in list
         }
-      } catch (e) {
-        console.warn("Groq API call error, falling back to local reasoning engine:", e);
       }
     }
 
-    // High-fidelity local statutory fallback
-    const reply = synthesizeLocalAIResponse(lastMessage, parcel, viewport);
+    // Local deterministic fallback
+    const reply = synthesizeLocalAIResponse(lastMessage, intent, parcel, viewport, actions);
     return NextResponse.json({
       reply,
-      engine: "Naksha Statutory Spatial Engine (Local AI Heuristics)",
-      suggestions: generateSpatialOptimizationSuggestions(parcel, viewport)
+      engine: "Naksha Heuristics Engine (Local AI)",
+      intent,
+      actions,
+      suggestions:
+        intent === "site_analysis" || intent === "mixed_request"
+          ? generateSpatialOptimizationSuggestions(parcel, viewport)
+          : undefined
     });
   } catch (err: any) {
     return NextResponse.json(
