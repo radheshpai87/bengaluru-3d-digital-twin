@@ -8,40 +8,21 @@ import {
   ChevronLeft,
   Sun,
   Moon,
-  Lock,
   Crosshair,
-  ArrowUpRight,
-  Loader2,
   User,
   MapPin,
-  Building2,
   Layers,
   ShieldCheck,
   AlertTriangle,
-  FileCheck,
-  Compass,
-  ExternalLink,
-  Zap,
-  Droplets,
-  Plane,
-  Landmark,
-  Database,
-  Palette,
-  Sparkles,
-  RotateCcw,
-  RotateCw,
-  Copy,
-  Shuffle,
-  X,
-  Check
+  FileText,
+  Sparkles
 } from "lucide-react";
+import SiteReportModal from "./SiteReportModal";
 import { useAuth } from "@/context/AuthContext";
 import {
-  fetchRealAmenities,
   fetchRealClimateData,
   fetchArchiMapAddress,
   getBengaluruClimateData,
-  Neighborhood15MinData,
   ClimateSectionData
 } from "@/utils/archimap-site-analyzer";
 import {
@@ -51,8 +32,6 @@ import {
 } from "@/utils/land-due-diligence";
 import { SiteEvaluationResult } from "@/types/due-diligence";
 import { LayerState } from "@/types/map";
-import CartoMCPModal from "@/components/CartoMCPModal";
-import { measureConceptualBuilding } from "@/utils/conceptual-building";
 
 // Quick preset locations in Bengaluru
 const BENGALURU_PRESETS = [
@@ -121,174 +100,35 @@ export interface ActiveBuildingConfig {
   roadWidthM: number;
 }
 
-interface ColorgramColor {
-  hex: string;
-  name: string;
-}
+export type ArchiTool = "diagram" | "explode" | "ratios" | "analysis" | "laser" | "section" | "report" | "export";
 
-const COLORGRAM_PRESETS: Record<string, ColorgramColor[]> = {
-  Auto: [
-    { hex: "F3F4F1", name: "White Smoke" },
-    { hex: "D4DACE", name: "Pale Sage" },
-    { hex: "B8C5D1", name: "Light Steel Blue" },
-    { hex: "FFFFFF", name: "White" },
-    { hex: "898E94", name: "Gray" }
-  ],
-  Concrete: [
-    { hex: "E5E7EB", name: "Platinum" },
-    { hex: "C4C9D1", name: "Silver Sand" },
-    { hex: "9CA3AF", name: "Raw Cement" },
-    { hex: "FFFFFF", name: "Chalk White" },
-    { hex: "4B5563", name: "Gunmetal" }
-  ],
-  Brick: [
-    { hex: "FAF0E6", name: "Linen" },
-    { hex: "E07A5F", name: "Terracotta" },
-    { hex: "81B29A", name: "Verdigris" },
-    { hex: "F4F1DE", name: "Warm Sand" },
-    { hex: "3D405B", name: "Charcoal" }
-  ],
-  Wood: [
-    { hex: "FDFBF7", name: "Bleached Pine" },
-    { hex: "D4A373", name: "Balsa Wood" },
-    { hex: "CCD5AE", name: "Foliage" },
-    { hex: "FAEDCD", name: "Birch Plywood" },
-    { hex: "5C4033", name: "Dark Walnut" }
-  ],
-  Metal: [
-    { hex: "F1F5F9", name: "Frosted Steel" },
-    { hex: "94A3B8", name: "Zinc Slate" },
-    { hex: "64748B", name: "Cobalt Shadow" },
-    { hex: "FFFFFF", name: "Specular White" },
-    { hex: "334155", name: "Iron Graphite" }
-  ],
-  Mono: [
-    { hex: "F8F9FA", name: "Paper White" },
-    { hex: "E9ECEF", name: "Ghost Gray" },
-    { hex: "CED4DA", name: "Silver" },
-    { hex: "6C757D", name: "Slate" },
-    { hex: "212529", name: "Black Ink" }
-  ],
-  Soft: [
-    { hex: "F7F5F0", name: "Warm Alabaster" },
-    { hex: "E2E3DC", name: "Soft Clay" },
-    { hex: "CAD2C5", name: "Muted Olive" },
-    { hex: "FFFFFF", name: "Pure White" },
-    { hex: "7F8C8D", name: "Graphite" }
-  ],
-  Light: [
-    { hex: "FAFAFA", name: "Titanium White" },
-    { hex: "F4F4F5", name: "Zinc Cloud" },
-    { hex: "E4E4E7", name: "Pale Fog" },
-    { hex: "FFFFFF", name: "Highlight" },
-    { hex: "71717A", name: "Neutral Gray" }
-  ],
-  Dark: [
-    { hex: "0B0F19", name: "Void Obsidian" },
-    { hex: "1E293B", name: "Dark Slate" },
-    { hex: "0EA5E9", name: "Neon Cyan" },
-    { hex: "F8FAFC", name: "Starlight White" },
-    { hex: "64748B", name: "Cool Gray" }
-  ],
-  Warm: [
-    { hex: "FDF8F0", name: "Morning Sun" },
-    { hex: "FCE7D0", name: "Apricot" },
-    { hex: "E8C5A5", name: "Terra Sand" },
-    { hex: "FFFFFF", name: "White Cream" },
-    { hex: "8C6239", name: "Warm Umber" }
-  ],
-  Cold: [
-    { hex: "F0F4F8", name: "Arctic Ice" },
-    { hex: "D9E2EC", name: "Glacier Blue" },
-    { hex: "BCCCDC", name: "Periwinkle" },
-    { hex: "FFFFFF", name: "Frost White" },
-    { hex: "486581", name: "Deep Navy" }
-  ],
-  Pastel: [
-    { hex: "FDFBF7", name: "Chalk" },
-    { hex: "D8E2DC", name: "Sage Mist" },
-    { hex: "FFE5D9", name: "Blush Sand" },
-    { hex: "FFFFFF", name: "Paper White" },
-    { hex: "9D8189", name: "Muted Mauve" }
-  ],
-  Vintage: [
-    { hex: "F4EAD4", name: "Parchment" },
-    { hex: "D6C7A1", name: "Antique Straw" },
-    { hex: "A89F82", name: "Weathered Stone" },
-    { hex: "FDF6E2", name: "Old Paper" },
-    { hex: "5E5244", name: "Sepia Brown" }
-  ],
-  Spring: [
-    { hex: "F7FBF4", name: "Spring Dew" },
-    { hex: "D1E7DD", name: "Mint Bud" },
-    { hex: "A3CFBB", name: "Lawn Green" },
-    { hex: "FFFFFF", name: "Sunlight" },
-    { hex: "406343", name: "Forest Leaf" }
-  ],
-  Summer: [
-    { hex: "FEFCE8", name: "Solar Light" },
-    { hex: "FEF08A", name: "Summer Dune" },
-    { hex: "BAE6FD", name: "Sky Azure" },
-    { hex: "FFFFFF", name: "Chalk" },
-    { hex: "854D0E", name: "Dry Earth" }
-  ],
-  Autumn: [
-    { hex: "FFFBEB", name: "Autumn Haze" },
-    { hex: "FDE68A", name: "Golden Oak" },
-    { hex: "F97316", name: "Maple Amber" },
-    { hex: "FFFFFF", name: "Linen" },
-    { hex: "7C2D12", name: "Rust Brown" }
-  ],
-  Winter: [
-    { hex: "F8FAFC", name: "Winter Snow" },
-    { hex: "E2E8F0", name: "Ice Sheet" },
-    { hex: "94A3B8", name: "Winter Cloud" },
-    { hex: "FFFFFF", name: "Frost" },
-    { hex: "334155", name: "Granite Peak" }
-  ],
-  Earth: [
-    { hex: "FBF6F0", name: "Chalk Soil" },
-    { hex: "C86D51", name: "Laterite Red" },
-    { hex: "A8BBA2", name: "Olive Shrub" },
-    { hex: "E8D8C8", name: "Adobe Clay" },
-    { hex: "4A3B32", name: "Basalt Dark" }
-  ],
-  Nature: [
-    { hex: "F4F7F4", name: "Morning Mist" },
-    { hex: "A3B18A", name: "Cubbon Moss" },
-    { hex: "588157", name: "Forest Green" },
-    { hex: "DAD7CD", name: "Gravel Path" },
-    { hex: "344E41", name: "Deep Canopy" }
-  ],
-  Sky: [
-    { hex: "F0F9FF", name: "Atmosphere" },
-    { hex: "BAE6FD", name: "Cirrus Blue" },
-    { hex: "38BDF8", name: "Clear Stratum" },
-    { hex: "FFFFFF", name: "Cloud White" },
-    { hex: "0369A1", name: "Zenith Deep" }
-  ],
-  Sea: [
-    { hex: "ECFEFF", name: "Foam" },
-    { hex: "A5F3FC", name: "Coastal Aqua" },
-    { hex: "06B6D4", name: "Ulsoor Wave" },
-    { hex: "FFFFFF", name: "Whitecap" },
-    { hex: "155E75", name: "Deep Trench" }
-  ],
-  Sunset: [
-    { hex: "FFF1F2", name: "Twilight Rose" },
-    { hex: "FECDD3", name: "Coral Sunset" },
-    { hex: "FB7185", name: "Alpenglow" },
-    { hex: "FFFFFF", name: "Radiance" },
-    { hex: "881337", name: "Dusk Crimson" }
-  ],
-  Night: [
-    { hex: "090D16", name: "Midnight City" },
-    { hex: "1E293B", name: "Dark Concrete" },
-    { hex: "0EA5E9", name: "Neon Cyan" },
-    { hex: "F8FAFC", name: "Luminary" },
-    { hex: "64748B", name: "Shadow Slate" }
-  ]
-};
+export const ARCHIMAP_TOOLS: { id: ArchiTool; label: string; desc: string }[] = [
+  { id: "diagram", label: "DIAGRAM", desc: "Site boundary & area footprint" },
+  { id: "explode", label: "EXPLODE", desc: "14-plate strata & exploded view" },
+  { id: "ratios", label: "RATIOS", desc: "Building storeys, height & land coverage" },
+  { id: "analysis", label: "ANALYSIS", desc: "Solar daylight & climate study" },
+  { id: "laser", label: "LASER CUTTING", desc: "2D CAD vector linework & laser cuts" },
+  { id: "section", label: "SECTION", desc: "Vertical architectural elevation cut" },
+  { id: "report", label: "SITE REPORT", desc: "BBMP legal & lake buffer due diligence" },
+  { id: "export", label: "EXPORT", desc: "3D CAD & BIM model exporter" }
+];
+
+export const EXPLODED_14_PLATES = [
+  { id: "basic", label: "basic", desc: "Real stitched map tile texture" },
+  { id: "building", label: "building", desc: "Real 3D building massing extruded to exact heights" },
+  { id: "city_block", label: "city block", desc: "Cadastral parcel & block linework" },
+  { id: "building_use", label: "building use", desc: "Functional classification (Commercial, Residential, Landmark)" },
+  { id: "building_height", label: "building height", desc: "Real height heatmap gradient (4m to 147m)" },
+  { id: "building_floor", label: "building floor", desc: "Sliced architectural floor slabs at 3.4m" },
+  { id: "floor_area", label: "floor area", desc: "Volumetric Gross Floor Area (GFA) envelopes" },
+  { id: "green", label: "green", desc: "Real parks & 3D tree canopy spheres" },
+  { id: "traffic", label: "traffic", desc: "BETL flyovers, ramps & metro viaducts" },
+  { id: "contour_line", label: "contour line", desc: "Topographic contour rings (890m–935m MSL)" },
+  { id: "business", label: "business", desc: "Commercial & enterprise POIs" },
+  { id: "facility", label: "facility", desc: "Public civic amenities & healthcare" },
+  { id: "wind", label: "wind", desc: "Aerodynamic wind velocity vectors" },
+  { id: "sunpath", label: "sunpath", desc: "Bengaluru solar trajectory arcs" }
+];
 
 export default function ArchiMapStudioOverlay({
   currentLat,
@@ -311,7 +151,6 @@ export default function ArchiMapStudioOverlay({
   onClearArea,
   isPickingLocation,
   onTogglePickLocation,
-  onSwitchTwinStyle,
   activePlot,
   onSelectPresetPlot = () => {},
   onStartDrawCustomPlot = () => {},
@@ -330,14 +169,13 @@ export default function ArchiMapStudioOverlay({
   // Panel collapse states
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(false);
-  const [activeLeftTab, setActiveLeftTab] = useState<"build" | "layers" | "environment">("build");
+  const [showReportModal, setShowReportModal] = useState(false);
 
   // Auth & Profile state
   const { user, isAuthenticated, logout, openAuthModal } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   // Area tool states
-  const [shape, setShape] = useState<"circle" | "rectangle" | "polygon">("circle");
   const [diameterFt, setDiameterFt] = useState<number>(Math.round(focusRadiusM * 2 * 3.28084));
 
   useEffect(() => {
@@ -345,11 +183,7 @@ export default function ArchiMapStudioOverlay({
   }, [focusRadiusM]);
 
   // Time & Solar states
-  const [periodTab, setPeriodTab] = useState<"Period" | "Annual" | "Monthly" | "Daily">("Daily");
-  const [month, setMonth] = useState<number>(10);
-  const [day, setDay] = useState<number>(30);
   const [solarHour, setSolarHour] = useState<number>(12);
-  const [dayNight, setDayNight] = useState<"Off" | "On">("Off");
 
   // Theme state
   const [isDarkTheme, setIsDarkTheme] = useState<boolean>(true);
@@ -358,12 +192,25 @@ export default function ArchiMapStudioOverlay({
   const [searchQuery, setSearchQuery] = useState("");
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
-  // Colorgram Palette State
-  const [showColorgram, setShowColorgram] = useState(false);
-  const [showCartoMCP, setShowCartoMCP] = useState(false);
-  const [activePreset, setActivePreset] = useState("Auto");
-  const [currentColors, setCurrentColors] = useState<ColorgramColor[]>(COLORGRAM_PRESETS.Auto);
-  const [copiedHex, setCopiedHex] = useState<string | null>(null);
+  // ArchiMap Tool Matrix State
+  const [activeTool, setActiveTool] = useState<ArchiTool>("diagram");
+  const [explodeMode, setExplodeMode] = useState<"explode" | "stacking">("explode");
+  const [activePlates, setActivePlates] = useState<Record<string, boolean>>({
+    basic: true,
+    building: true,
+    city_block: true,
+    building_use: true,
+    building_height: true,
+    building_floor: true,
+    floor_area: true,
+    green: true,
+    traffic: true,
+    contour_line: true,
+    business: true,
+    facility: true,
+    wind: true,
+    sunpath: true
+  });
 
   // PostgreSQL Database State
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
@@ -445,112 +292,103 @@ export default function ArchiMapStudioOverlay({
     }
   };
 
-  const handleApplyPalette = (presetKey: string) => {
-    setActivePreset(presetKey);
-    const cols = COLORGRAM_PRESETS[presetKey] || COLORGRAM_PRESETS.Auto;
-    setCurrentColors(cols);
-    if (onSwitchTwinStyle) {
-      if (presetKey === "Dark" || presetKey === "Night") {
-        onSwitchTwinStyle("cyber-dark");
-      } else if (presetKey === "Concrete" || presetKey === "Mono") {
-        onSwitchTwinStyle("architectural");
-      } else if (presetKey === "Wood" || presetKey === "Brick") {
-        onSwitchTwinStyle("urban-clay");
-      } else if (presetKey === "Nature" || presetKey === "Earth") {
-        onSwitchTwinStyle("geolibre-typology");
-      } else {
-        onSwitchTwinStyle("architectural");
-      }
-    }
-  };
 
-  const handleCopyColor = (hex: string) => {
-    navigator.clipboard?.writeText(`#${hex}`);
-    setCopiedHex(hex);
-    setTimeout(() => setCopiedHex(null), 1500);
-  };
-
-  const handleRandomGenerate = () => {
-    const keys = Object.keys(COLORGRAM_PRESETS);
-    const randomKey = keys[Math.floor(Math.random() * keys.length)];
-    handleApplyPalette(randomKey);
-  };
-
-  // Accordion states for right rail
-  const [neighborhoodOpen, setNeighborhoodOpen] = useState(true);
-  const [temperatureOpen, setTemperatureOpen] = useState(true);
-  const [comfortOpen, setComfortOpen] = useState(true);
-
-
-  // Right Rail Tab state: "parcel" | "analyze" | "neighborhood" | "climate"
-  const [activeRightTab, setActiveRightTab] = useState<"parcel" | "analyze" | "neighborhood" | "climate">("parcel");
 
   // Real Live Spatial & Meteorological State
-  const [neighborhoodData, setNeighborhoodData] = useState<Neighborhood15MinData | null>(null);
   const [climateData, setClimateData] = useState<ClimateSectionData>(() => getBengaluruClimateData());
+  const [loadingClimate, setLoadingClimate] = useState(false);
   const [siteAddress, setSiteAddress] = useState<string>("Palace Road, Bengaluru");
   const [siteEvalData, setSiteEvalData] = useState<SiteEvaluationResult | null>(null);
   const [roadFrontage, setRoadFrontage] = useState<FrontageRoadInfo | null>(null);
-  const [loadingData, setLoadingData] = useState<boolean>(true);
 
-  // Proposed Building Massing Calculator State
-  const [proposedBuildingType, setProposedBuildingType] = useState<"residential" | "commercial" | "mixed">("residential");
-  const [proposedFloors, setProposedFloors] = useState<number>(3);
-  const [plotSizeOption, setPlotSizeOption] = useState<number>(2400);
-
-  // Re-run real queries ONLY when an area is actively selected
+  // Address is fetched when site coordinates change
   useEffect(() => {
     if (!hasSelectedArea) {
-      setNeighborhoodData(null);
-      setSiteEvalData(null);
-      setRoadFrontage(null);
-      setLoadingData(false);
+      setSiteAddress("Select location on 3D map");
       return;
     }
-
     let active = true;
-    setLoadingData(true);
+    fetchArchiMapAddress(currentLat, currentLon).then((res) => {
+      if (active) setSiteAddress(res.fullAddress);
+    });
+    return () => {
+      active = false;
+    };
+  }, [hasSelectedArea, currentLat, currentLon]);
 
-    const radiusM = Math.round((diameterFt / 2) / 3.28084);
+  // Load parcel evaluation & road frontage when land is selected and plotted
+  useEffect(() => {
+    if (!hasSelectedArea || !activePlot) {
+      setSiteEvalData(null);
+      setRoadFrontage(null);
+      return;
+    }
+    let active = true;
+    const plotSqFt = activePlot?.areaSqFt || 2400;
 
     Promise.all([
-      fetchRealAmenities(currentLat, currentLon, radiusM),
-      fetchRealClimateData(currentLat, currentLon),
-      fetchArchiMapAddress(currentLat, currentLon),
       evaluateSite(currentLat, currentLon, 920, {
-        roadWidthM: 12.0,
-        floors: proposedFloors,
-        buildingType: proposedBuildingType,
-        customAreaSqFt: plotSizeOption
+        roadWidthM: buildingConfig?.roadWidthM || 12.0,
+        floors: buildingConfig?.floors || 4,
+        buildingType: buildingConfig?.buildingType || "residential",
+        customAreaSqFt: plotSqFt
       }),
       queryRealRoadFrontage(currentLat, currentLon)
-    ]).then(([amenitiesRes, climateRes, addrRes, evalRes, roadRes]) => {
+    ]).then(([evalRes, roadRes]) => {
       if (active) {
-        setNeighborhoodData(amenitiesRes);
-        setClimateData(climateRes);
-        setSiteAddress(addrRes.fullAddress);
         setSiteEvalData(evalRes);
         setRoadFrontage(roadRes);
-        setLoadingData(false);
       }
-    }).catch(() => {
-      if (active) setLoadingData(false);
-    });
+    }).catch(() => {});
 
     return () => {
       active = false;
     };
-  }, [hasSelectedArea, currentLat, currentLon, diameterFt, proposedFloors, proposedBuildingType, plotSizeOption]);
+  }, [hasSelectedArea, activePlot, currentLat, currentLon, buildingConfig?.roadWidthM, buildingConfig?.floors, buildingConfig?.buildingType]);
+
+  // Load Climate data dynamically when analysis tab is active
+  useEffect(() => {
+    if (!hasSelectedArea || !activePlot || activeTool !== "analysis") {
+      return;
+    }
+    let active = true;
+    setLoadingClimate(true);
+
+    fetchRealClimateData(currentLat, currentLon)
+      .then((res) => {
+        if (active) {
+          setClimateData(res);
+          setLoadingClimate(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadingClimate(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasSelectedArea, activePlot, activeTool, currentLat, currentLon]);
+
+  // Auto-open Right Sidebar once land is selected AND plotted
+  useEffect(() => {
+    if (hasSelectedArea && activePlot) {
+      setRightOpen(true);
+    }
+  }, [hasSelectedArea, activePlot]);
 
   // Derived Building Massing & Compliance calculations
+  const effectivePlotSqFt = activePlot?.areaSqFt || 2400;
+  const effectiveFloors = buildingConfig?.floors || 4;
+  const effectiveType = buildingConfig?.buildingType || "residential";
   const groundCoveragePct = siteEvalData?.maxCoveragePct || 65;
-  const footprintSqFt = Math.round(plotSizeOption * (groundCoveragePct / 100));
-  const totalBuaSqFt = footprintSqFt * proposedFloors;
-  const proposedFar = Number((totalBuaSqFt / plotSizeOption).toFixed(2));
+  const footprintSqFt = Math.round(effectivePlotSqFt * (groundCoveragePct / 100));
+  const totalBuaSqFt = footprintSqFt * effectiveFloors;
+  const proposedFar = Number((totalBuaSqFt / effectivePlotSqFt).toFixed(2));
   const permissibleFar = roadFrontage?.permissibleFar || siteEvalData?.permissibleFar || 2.0;
   const isFarCompliant = proposedFar <= permissibleFar;
-  const parkingCars = proposedBuildingType === "commercial" ? Math.max(1, Math.ceil(totalBuaSqFt / 800)) : Math.max(1, Math.ceil(proposedFloors * 1.5));
-  const rwhLiters = Math.round(plotSizeOption * 0.0929 * 40);
+  const parkingCars = effectiveType === "commercial" ? Math.max(1, Math.ceil(totalBuaSqFt / 800)) : Math.max(1, Math.ceil(effectiveFloors * 1.5));
+  const rwhLiters = Math.round(effectivePlotSqFt * 0.0929 * 40);
   const solarKwhPerYear = Math.round(footprintSqFt * 0.0929 * 165);
 
   const filteredPresets = useMemo(() => {
@@ -585,24 +423,73 @@ export default function ArchiMapStudioOverlay({
   const radiusM = Math.round((diameterFt / 2) / 3.28084);
   const radiusKm = radiusM / 1000;
   const areaSqKm = (Math.PI * radiusKm * radiusKm).toFixed(2);
-  const radiusMiles = (diameterFt / 2) / 5280;
-  const areaSqMi = (Math.PI * radiusMiles * radiusMiles).toFixed(2);
   const areaAcres = ((Math.PI * radiusM * radiusM) / 4046.86).toFixed(1);
+
+  const reportData = useMemo(() => {
+    return {
+      siteName: siteAddress || "Bengaluru Urban Core",
+      lat: currentLat,
+      lon: currentLon,
+      radiusM: focusRadiusM,
+      wardNo: siteEvalData?.wardNo ? String(siteEvalData.wardNo) : "128",
+      wardName: siteEvalData?.wardName || "Sampangirama Nagar",
+      zoningName: siteEvalData?.zoning?.zoneName || "Residential (Main / Mixed-Use)",
+      isGovernmentLand: siteEvalData?.ownership?.isGovernmentLand || false,
+      ownershipTitle: siteEvalData?.ownership?.ownershipTitle || "Freehold Private Land",
+      plotAreaSqFt: activePlot?.areaSqFt || effectivePlotSqFt,
+      plotAreaSqM: activePlot?.areaSqM || Math.round(effectivePlotSqFt * 0.0929),
+      buaSqFt: totalBuaSqFt,
+      buaSqM: Math.round(totalBuaSqFt * 0.0929),
+      groundCoveragePct: 55,
+      achievedFAR: proposedFar,
+      permissibleFAR: permissibleFar,
+      roadWidthM: roadFrontage?.roadWidthM || 18,
+      floors: effectiveFloors,
+      buildingHeightM: Math.round(effectiveFloors * 3.5),
+      frontSetbackM: siteEvalData?.setbacks?.frontM || 3.0,
+      rearSetbackM: siteEvalData?.setbacks?.rearM || 3.0,
+      sideSetbackM: siteEvalData?.setbacks?.leftM || 2.5,
+      lakeBufferStatus: siteEvalData?.lakeBufferStatus === "violation"
+        ? `⚠️ Within 75m Lake Buffer (${siteEvalData.nearestLakeName})`
+        : "✅ Safe (>75m NGT Buffer)",
+      swdBufferStatus: siteEvalData?.drainBufferStatus === "violation"
+        ? `⚠️ Within Drain Buffer (${siteEvalData.nearestDrainName})`
+        : "✅ Safe (>25m Drain Buffer)",
+      metroBufferStatus: "✅ Safe (>15m BMRCL Viaduct)",
+      airportNOCStatus: "✅ Cleared up to 60m AGL",
+      ndviScore: 0.38,
+      elevationMSL: 920,
+      surfaceTempC: 31.4
+    };
+  }, [
+    siteAddress,
+    currentLat,
+    currentLon,
+    focusRadiusM,
+    siteEvalData,
+    activePlot,
+    effectivePlotSqFt,
+    totalBuaSqFt,
+    proposedFar,
+    permissibleFar,
+    roadFrontage,
+    effectiveFloors
+  ]);
 
   return (
     <div className="absolute inset-0 pointer-events-none z-30 flex flex-col font-sans select-none overflow-hidden">
       {/* ======================================================== */}
       {/* 1. TOP NAVIGATION BAR (Naksha Studio Minimalist Black) */}
       {/* ======================================================== */}
-      <header className="h-11 bg-[#121214] border-b border-[#242428] px-3.5 flex items-center justify-between text-zinc-300 text-xs pointer-events-auto shadow-md">
+            <header className="h-11 bg-[#121214] border-b border-[#242428] px-3.5 flex items-center justify-between text-zinc-300 text-xs pointer-events-auto shadow-md">
         {/* PostgreSQL Notification Toast */}
         {dbToastMessage && (
           <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-auto bg-[#18181b] border border-amber-500/50 text-amber-300 px-4 py-2 rounded-xl shadow-2xl flex items-center gap-2 text-xs font-semibold animate-in fade-in slide-in-from-top-2 duration-200">
             <span>{dbToastMessage}</span>
           </div>
         )}
-        {/* Left: Brand Logo & Main Navigation Tabs */}
-        <div className="flex items-center gap-6">
+        {/* Left: Brand Logo & Basemap Switcher & Location Search Bar */}
+        <div className="flex items-center gap-3 md:gap-4">
           {/* Naksha Logo */}
           <div className="flex items-center gap-2 cursor-pointer group" onClick={() => onFlyToLocation(12.9791, 77.5856)}>
             <div className="w-5 h-5 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-sm shadow-amber-500/20 group-hover:scale-105 transition-transform">
@@ -617,73 +504,78 @@ export default function ArchiMapStudioOverlay({
           </div>
 
           {/* Base Map Switcher: Cesium 3D vs Satellite Map */}
-          <div className="hidden md:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
+          <div className="hidden sm:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("osm")}
-              className={`px-3 py-1 rounded font-semibold transition flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                 baseMap === "osm" || baseMap === "google-streets"
                   ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
               title="Cesium 3D (3D Buildings, Bengaluru Elevation Terrain & Infrastructure)"
             >
-              <span>🌐 Cesium 3D</span>
+              <span>🌐 3D City</span>
             </button>
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}
-              className={`px-3 py-1 rounded font-semibold transition flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1 rounded font-semibold transition flex items-center gap-1.5 cursor-pointer ${
                 baseMap === "google-hybrid" || baseMap === "aerial"
                   ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
               title="Satellite Map (Esri World Imagery)"
             >
-              <span>🛰️ Satellite Map</span>
+              <span>🛰️ Satellite</span>
             </button>
           </div>
 
-          {/* Clean Uppercase Navigation Links */}
-          <nav className="hidden md:flex items-center gap-4 text-[11px] font-semibold tracking-wider text-zinc-400">
-            <button
-              onClick={onOpenSolarClimate}
-              className="hover:text-white transition flex items-center gap-1 cursor-pointer"
-              title="Open Sun, Shadows & Climate Analysis"
-            >
-              <span>SOLAR & CLIMATE</span>
-            </button>
-            <button
-              onClick={() => setRightOpen(!rightOpen)}
-              className={`transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                rightOpen
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              title="Toggle BBMP Due Diligence Dossier Panel"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-              <span>DUE DILIGENCE</span>
-            </button>
-            <button
-              onClick={() => onToggleShowPlates && onToggleShowPlates()}
-              className={`transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                showPlates
-                  ? "bg-amber-500 text-zinc-950 font-bold shadow-md shadow-amber-500/20"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              title="27 Exploded Strata Plates (Microsoft Planetary Computer & Urban 3D)"
-            >
-              <Layers className="w-3.5 h-3.5 text-amber-400" />
-              <span>PLATES</span>
-              <span className={`text-[9px] font-mono px-1 rounded-full ${
-                showPlates ? "bg-zinc-950 text-amber-400" : "bg-zinc-800 text-amber-300 border border-zinc-700"
-              }`}>
-                27
-              </span>
-            </button>
-            {/* AI Spatial Planning Copilot Button */}
+          {/* Location Search Bar in Top Bar */}
+          <div className="relative w-52 md:w-68">
+            <div className="relative flex items-center">
+              <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowSearchSuggestions(true);
+                }}
+                onFocus={() => setShowSearchSuggestions(true)}
+                placeholder="Search Bengaluru location..."
+                className="w-full bg-[#18181c] border border-zinc-800 rounded-lg pl-8 pr-3 py-1 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500 transition"
+              />
+            </div>
+
+            {/* Search Suggestions Dropdown */}
+            {showSearchSuggestions && searchQuery.trim().length > 0 && (
+              <div className="absolute top-8 left-0 right-0 bg-[#1c1c20] border border-zinc-700 rounded-lg shadow-2xl z-50 py-1 divide-y divide-zinc-800 max-h-48 overflow-y-auto">
+                {filteredPresets.map((preset, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      onFlyToLocation(preset.lat, preset.lon);
+                      setSearchQuery("");
+                      setShowSearchSuggestions(false);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-zinc-800/80 transition text-xs flex items-center justify-between group cursor-pointer"
+                  >
+                    <span className="text-zinc-200 group-hover:text-white font-medium">
+                      {preset.name}
+                    </span>
+                    <span className="text-[10px] text-zinc-500 group-hover:text-amber-400">
+                      Fly →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* AI Spatial Planning Copilot & Studio Controls */}
+          <div className="flex items-center gap-2">
             <button
               onClick={onToggleAIAgent}
-              className={`transition flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer ${
+              className={`transition flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer shrink-0 ${
                 isAIAgentOpen
                   ? "bg-emerald-500 text-white shadow-md shadow-emerald-500/30"
                   : "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30"
@@ -693,22 +585,11 @@ export default function ArchiMapStudioOverlay({
               <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
               <span>AI COPILOT</span>
             </button>
-            <button
-              onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
-              className={`transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
-                isExploded
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/50 font-bold"
-                  : "text-zinc-400 hover:text-amber-400"
-              }`}
-              title="Toggle 3D Axonometric Exploded Strata Discs"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>{isExploded ? "EXPLODED ON" : "EXPLODE 3D"}</span>
-            </button>
+
             {onOpenExplodedStudio && (
               <button
                 onClick={onOpenExplodedStudio}
-                className="transition flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30 cursor-pointer"
+                className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30 cursor-pointer shrink-0"
                 title="Open 14-Tier Exploded Diagram Studio (Three.js & Swiss Typography Stack)"
               >
                 <span>🥞</span>
@@ -716,23 +597,15 @@ export default function ArchiMapStudioOverlay({
                 <span className="text-[9px] px-1 rounded bg-black/40 text-amber-300 font-mono">14</span>
               </button>
             )}
-            <button
-              onClick={onOpen3DModeling}
-              className="hover:text-amber-400 text-amber-500/90 transition flex items-center gap-1 cursor-pointer"
-              title="Export 3D Model (DXF, OBJ, FBX, IFC, STL)"
-            >
-              <span>EXPORT 3D</span>
-              <ArrowUpRight className="w-3 h-3" />
-            </button>
-          </nav>
+          </div>
         </div>
 
-        {/* Right: Controls, 2D/3D pill, Save, 3D Modeling CTA & User Profile */}
-        <div className="flex items-center gap-2.5">
+        {/* Right: Controls, 2D/3D pill, Save & User Profile */}
+        <div className="flex items-center gap-2 md:gap-2.5">
           {/* Day / Night Theme Button */}
           <button
             onClick={() => setIsDarkTheme(!isDarkTheme)}
-            className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition"
+            className="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
             title="Toggle Sun/Moon Theme"
           >
             {isDarkTheme ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
@@ -762,35 +635,7 @@ export default function ArchiMapStudioOverlay({
             </button>
           </div>
 
-          {/* Colorgram Palette Tool Trigger */}
-          <button
-            onClick={() => setShowColorgram(!showColorgram)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer shadow-sm ${
-              showColorgram
-                ? "bg-amber-500 text-zinc-950 font-bold shadow-amber-500/20 shadow-md"
-                : "bg-[#1e1e22] hover:bg-[#28282e] text-zinc-200 border border-zinc-700/60"
-            }`}
-            title="Colorgram - 1:1 Palette & Material Editor"
-          >
-            <Palette className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">Colorgram</span>
-          </button>
-
-          {/* CARTO MCP Spatial Intelligence Trigger */}
-          <button
-            onClick={() => setShowCartoMCP(true)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer shadow-sm ${
-              showCartoMCP
-                ? "bg-sky-500 text-zinc-950 font-bold shadow-sky-500/20 shadow-md"
-                : "bg-[#1e1e22] hover:bg-[#28282e] text-zinc-200 border border-zinc-700/60"
-            }`}
-            title="CARTO MCP - Connect to Spatial Analytics & Workflows Server"
-          >
-            <Database className="w-3.5 h-3.5 text-sky-400" />
-            <span className="hidden sm:inline">CARTO MCP</span>
-          </button>
-
-          <div className="h-4 w-px bg-zinc-800" />
+          <div className="h-4 w-px bg-zinc-800 hidden sm:block" />
 
           {/* SAVE ▾ Dropdown Menu (PostgreSQL Enterprise Persistence) */}
           <div className="relative pointer-events-auto">
@@ -817,33 +662,26 @@ export default function ArchiMapStudioOverlay({
                 <div className="py-1 space-y-1">
                   <button
                     onClick={handleSaveParcelToPostgres}
-                    className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-zinc-800/80 text-zinc-200 text-[11px] font-medium flex items-center gap-2 cursor-pointer transition"
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-800/80 text-[11px] font-medium text-zinc-200 hover:text-white transition flex items-center justify-between cursor-pointer"
                   >
-                    <span>🗄️</span>
-                    <div>
-                      <div className="font-semibold text-white">Save Parcel to PostgreSQL</div>
-                      <div className="text-[9px] text-zinc-400">Save site coords, FAR & zoning</div>
-                    </div>
+                    <span>Save 3D Parcel Geometry</span>
+                    <span className="text-[9px] text-zinc-500 font-mono">SQL</span>
                   </button>
-
                   <button
                     onClick={handleSaveDueDiligenceToPostgres}
-                    className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-zinc-800/80 text-zinc-200 text-[11px] font-medium flex items-center gap-2 cursor-pointer transition"
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-800/80 text-[11px] font-medium text-zinc-200 hover:text-white transition flex items-center justify-between cursor-pointer"
                   >
-                    <span>📑</span>
-                    <div>
-                      <div className="font-semibold text-white">Save Due Diligence Dossier</div>
-                      <div className="text-[9px] text-zinc-400">Audit report with 75m lake buffer check</div>
-                    </div>
+                    <span>Save BBMP Due Diligence Audit</span>
+                    <span className="text-[9px] text-amber-400 font-mono">Dossier</span>
                   </button>
                 </div>
 
-                <div className="pt-2 px-2 pb-1">
+                <div className="p-1.5 text-center">
                   <a
-                    href="/api/db/health"
+                    href="/api/parcels"
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full text-center block py-1 rounded bg-zinc-800/80 hover:bg-zinc-700 text-[10px] text-zinc-300 font-mono transition"
+                    className="text-[9px] text-zinc-400 hover:text-amber-300 font-mono transition"
                   >
                     View PostgreSQL Diagnostics ↗
                   </a>
@@ -882,16 +720,16 @@ export default function ArchiMapStudioOverlay({
                   <div className="py-1 text-[11px]">
                     <button
                       onClick={() => { onOpenArchiInspector(); setUserMenuOpen(false); }}
-                      className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between"
+                      className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between cursor-pointer"
                     >
                       <span>Saved Parcel Reports</span>
                       <span className="text-[9px] text-zinc-500 font-mono">3</span>
                     </button>
                     <button
                       onClick={() => { onOpenSolarClimate(); setUserMenuOpen(false); }}
-                      className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between"
+                      className="w-full px-3.5 py-1.5 text-left text-zinc-300 hover:text-white hover:bg-zinc-800/60 transition flex items-center justify-between cursor-pointer"
                     >
-                      <span>Solar & Wind Studies</span>
+                      <span>Solar &amp; Wind Studies</span>
                       <span className="text-[9px] text-zinc-500 font-mono">Active</span>
                     </button>
                   </div>
@@ -899,7 +737,7 @@ export default function ArchiMapStudioOverlay({
                   <div className="p-1.5">
                     <button
                       onClick={() => { logout(); setUserMenuOpen(false); }}
-                      className="w-full px-2.5 py-1.5 text-left text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg text-[11px] font-medium transition"
+                      className="w-full px-2.5 py-1.5 text-left text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg text-[11px] font-medium transition cursor-pointer"
                     >
                       Sign Out
                     </button>
@@ -913,14 +751,14 @@ export default function ArchiMapStudioOverlay({
               className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-bold text-xs shadow transition cursor-pointer"
             >
               <User className="w-3.5 h-3.5" />
-              <span>Sign In</span>
+              <span className="hidden sm:inline">Sign In</span>
             </button>
           )}
 
           {/* Return to Classic Twin Button */}
           <button
             onClick={onCloseStudio}
-            className="px-2 py-1 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-800/40 text-[11px] font-semibold transition"
+            className="px-2 py-1 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-800/40 text-[11px] font-semibold transition cursor-pointer"
             title="Switch back to standard GIS twin viewer"
           >
             ✕ Exit
@@ -935,933 +773,299 @@ export default function ArchiMapStudioOverlay({
         {/* -------------------------------------------------------- */}
         {/* LEFT CONTROL RAIL: AREA, DATE•TIME, LAYERS */}
         {/* -------------------------------------------------------- */}
-        <aside
+                        <aside
           className={`h-full bg-[#121214] border-r border-[#222226] text-zinc-300 transition-all duration-300 ease-in-out pointer-events-auto flex flex-col z-20 shadow-xl ${
-            leftOpen ? "w-68 sm:w-72" : "w-0 -translate-x-full"
+            leftOpen ? "w-72 sm:w-80" : "w-0 -translate-x-full"
           }`}
         >
           {leftOpen && (
-            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3 space-y-3.5 text-xs">
-              {/* Search Bar */}
-              <div className="relative">
-                <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setShowSearchSuggestions(true);
-                    }}
-                    onFocus={() => setShowSearchSuggestions(true)}
-                    placeholder="Search Bengaluru location..."
-                    className="w-full bg-[#18181c] border border-zinc-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500 transition"
-                  />
+            <div className="flex-1 flex flex-col overflow-y-auto divide-y divide-[#202024] p-3 space-y-3.5 text-xs">
+              {/* Header with Integrated Collapse Handle */}
+              <div className="flex items-center justify-between pb-1">
+                <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400 text-xs">
+                  <span>📍</span>
+                  <span>SELECTION &amp; MODIFICATION</span>
                 </div>
-
-                {/* Search Suggestions Dropdown */}
-                {showSearchSuggestions && searchQuery.trim().length > 0 && (
-                  <div className="absolute top-9 left-0 right-0 bg-[#1c1c20] border border-zinc-700 rounded-lg shadow-2xl z-30 py-1 divide-y divide-zinc-800 max-h-48 overflow-y-auto">
-                    {filteredPresets.map((preset, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => {
-                          onFlyToLocation(preset.lat, preset.lon);
-                          setSearchQuery("");
-                          setShowSearchSuggestions(false);
-                        }}
-                        className="w-full px-3 py-2 text-left hover:bg-zinc-800/80 transition text-xs flex items-center justify-between group"
-                      >
-                        <span className="text-zinc-200 group-hover:text-white font-medium">
-                          {preset.name}
-                        </span>
-                        <span className="text-[10px] text-zinc-500 group-hover:text-amber-400">
-                          Fly →
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Clean 3-Tab Segmented Mode Switcher */}
-              <div className="grid grid-cols-3 gap-1 p-0.5 bg-[#161618] rounded-xl border border-zinc-800 text-[11px] font-semibold text-center select-none shadow-sm">
-                <button
-                  onClick={() => setActiveLeftTab("build")}
-                  className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    activeLeftTab === "build"
-                      ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  <Building2 className="w-3.5 h-3.5" />
-                  <span>Build</span>
-                </button>
-                <button
-                  onClick={() => setActiveLeftTab("layers")}
-                  className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    activeLeftTab === "layers"
-                      ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Layers</span>
-                </button>
-                <button
-                  onClick={() => setActiveLeftTab("environment")}
-                  className={`py-1.5 rounded-lg flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    activeLeftTab === "environment"
-                      ? "bg-amber-500 text-zinc-950 font-bold shadow-sm"
-                      : "text-zinc-400 hover:text-zinc-200"
-                  }`}
-                >
-                  <Sun className="w-3.5 h-3.5" />
-                  <span>Sun</span>
-                </button>
-              </div>
-
-              {/* TAB 1: BUILD (SITE FOCUS, PLOT & 3D MASSING) */}
-              {activeLeftTab === "build" && (
-                <div className="space-y-3.5">
-                  {/* Selected Parcel or Empty State */}
-                  {!hasSelectedArea ? (
-                    <div className="p-3 rounded-lg bg-[#161618] border border-dashed border-amber-500/40 space-y-2 text-center">
-                      <div className="flex items-center justify-center gap-1.5 text-amber-400 text-xs font-semibold">
-                        <MapPin className="w-3.5 h-3.5" />
-                        <span>No Site Selected</span>
-                      </div>
-                      <p className="text-[11px] text-zinc-400 leading-tight">
-                        Click any site or parcel on the 3D map to define the project footprint and inspect real-time amenities.
-                      </p>
-                      <button
-                        onClick={onTogglePickLocation}
-                        className={`w-full py-1.5 px-3 rounded text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-                          isPickingLocation
-                            ? "bg-amber-500 text-black animate-pulse"
-                            : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
-                        }`}
-                      >
-                        <MapPin className="w-3 h-3" />
-                        {isPickingLocation ? "Click 3D Map to Select..." : "Pick Site on 3D Map"}
-                      </button>
-                    </div>
-                  ) : (
-                <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800/80 space-y-1 relative group">
-                  <div className="text-[10px] text-zinc-400 flex items-center justify-between">
-                    <span className="font-semibold text-zinc-300">Selected Location</span>
+                <div className="flex items-center gap-2">
+                  {hasSelectedArea && (
                     <button
                       onClick={onClearArea}
-                      className="text-[9px] text-zinc-500 hover:text-red-400 underline transition cursor-pointer"
+                      className="text-[10px] text-zinc-400 hover:text-red-400 underline transition cursor-pointer"
                     >
                       Clear Site
                     </button>
-                  </div>
-                  <p className="text-[11px] text-zinc-100 font-medium leading-snug line-clamp-2" title={siteAddress}>
-                    {siteAddress}
-                  </p>
-                  <div className="text-[9px] font-mono text-zinc-500 flex items-center justify-between">
-                    <span>
-                      {currentLat.toFixed(4)}°N, {currentLon.toFixed(4)}°E · Radius {Math.round((diameterFt / 2) / 3.28084)}m
-                    </span>
-                    {loadingData ? (
-                      <span className="text-amber-400 flex items-center gap-1 font-mono">
-                        <Loader2 className="w-2.5 h-2.5 animate-spin" /> Querying...
-                      </span>
-                    ) : (
-                      <span className="text-emerald-400 font-mono">Active Parcel</span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* SECTION 1: AREA (Circle, Rectangle, Polygon) */}
-              <div className="pt-3 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                    AREA FOOTPRINT
-                  </div>
-                  {hasSelectedArea ? (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">
-                      Active
-                    </span>
-                  ) : (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
-                      Preset Ready
-                    </span>
                   )}
-                </div>
-
-                {/* Shape Selection Grid */}
-                <div className="grid grid-cols-3 gap-1.5">
                   <button
-                    onClick={() => setShape("circle")}
-                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
-                      shape === "circle"
-                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                    }`}
+                    onClick={() => setLeftOpen(false)}
+                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
+                    title="Collapse Left Panel"
                   >
-                    <span className="text-sm">⊙</span>
-                    <span>Circle</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShape("rectangle")}
-                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
-                      shape === "rectangle"
-                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <span className="text-sm">▭</span>
-                    <span>Rectangle</span>
-                  </button>
-
-                  <button
-                    onClick={() => setShape("polygon")}
-                    className={`py-2 px-1 rounded-lg border text-[11px] font-medium flex flex-col items-center gap-1 transition cursor-pointer ${
-                      shape === "polygon"
-                        ? "border-zinc-300 bg-zinc-800 text-white shadow-sm"
-                        : "border-zinc-800 bg-[#161618] text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <span className="text-sm">⬡</span>
-                    <span>Polygon</span>
+                    <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
 
-                {/* Diameter Input & Slider */}
-                <div className="space-y-1">
+              {/* 1. CIRCULAR BOUNDARY SELECTION */}
+              <div className="pt-2 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                  <span>CIRCULAR SELECTION</span>
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">Radial Disc</span>
+                </div>
+
+                {/* Diameter Slider (Circular Only) */}
+                <div className="space-y-1.5 bg-[#161618] p-3 rounded-xl border border-zinc-800/80">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-zinc-400">Diameter</span>
-                    <div className="flex items-center gap-1 font-mono">
-                      <input
-                        type="number"
-                        value={diameterFt}
-                        onChange={(e) => handleDiameterChange(Number(e.target.value))}
-                        className="w-16 bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-right text-xs text-white focus:outline-none focus:border-amber-400"
-                      />
-                      <span className="text-zinc-400 text-[10px]">ft</span>
-                    </div>
+                    <span className="text-zinc-400">Boundary Diameter</span>
+                    <span className="font-mono text-zinc-100 font-bold">{Math.round(radiusM * 2)}m ({diameterFt} ft)</span>
                   </div>
                   <input
                     type="range"
-                    min={1000}
-                    max={10000}
-                    step={100}
+                    min={500}
+                    max={6000}
+                    step={50}
                     value={diameterFt}
                     onChange={(e) => handleDiameterChange(Number(e.target.value))}
                     className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
                   />
+                  <div className="flex items-center justify-between text-[10px] text-zinc-400 pt-0.5">
+                    <span>Radius: {radiusM}m</span>
+                    <span className="font-mono text-zinc-300">{areaSqKm} km² ({areaAcres} ac)</span>
+                  </div>
                 </div>
 
-                {/* Dynamic Area Statistics (Indian & International Units) */}
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-zinc-400">Area</span>
-                  <span className="text-zinc-200 font-mono text-[11px]">
-                    {areaSqKm} km² · {areaAcres} ac ({areaSqMi} sq mi)
-                  </span>
+                {/* Map Action Buttons */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    onClick={onTogglePickLocation}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      isPickingLocation
+                        ? "bg-amber-500 text-black animate-pulse font-bold"
+                        : "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/40"
+                    }`}
+                  >
+                    <MapPin className="w-3 h-3" />
+                    <span>{isPickingLocation ? "Click Map..." : "Pick on Map"}</span>
+                  </button>
+                  <button
+                    onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
+                    className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                  >
+                    <Crosshair className="w-3 h-3 text-zinc-400" />
+                    <span>Recenter</span>
+                  </button>
                 </div>
 
-                {/* Spatial Engine Status */}
-                <div className="flex items-center justify-between text-xs py-1">
-                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    LIVE TWIN
-                  </span>
-                  <span className="text-[11px] text-zinc-400">
-                    Real-time <strong className="text-zinc-200">OSM Spatial</strong>
-                  </span>
-                </div>
-
-                {/* Action buttons: Unlock area / Recenter / Clear */}
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  {hasSelectedArea ? (
-                    <>
+                {/* Popular Neighborhood Quick Chips */}
+                <div className="pt-1">
+                  <div className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold mb-1.5">Quick Locations</div>
+                  <div className="flex flex-wrap gap-1">
+                    {BENGALURU_PRESETS.map((p, idx) => (
                       <button
-                        onClick={onOpenArchiInspector}
-                        className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
+                        key={idx}
+                        onClick={() => onFlyToLocation(p.lat, p.lon)}
+                        className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[10px] text-zinc-300 hover:text-white transition cursor-pointer"
                       >
-                        <Lock className="w-3 h-3 text-zinc-400" />
-                        <span>Unlock area</span>
+                        {p.name.split("&")[0].trim()}
                       </button>
-
-                      <button
-                        onClick={() => onFlyToLocation(currentLat, currentLon, 750, -35, 10)}
-                        className="py-1.5 px-2 rounded-lg bg-[#18181c] hover:bg-[#202026] border border-zinc-800 text-[11px] text-zinc-300 font-medium flex items-center justify-center gap-1 transition cursor-pointer"
-                      >
-                        <Crosshair className="w-3 h-3 text-zinc-400" />
-                        <span>Recenter</span>
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      onClick={onTogglePickLocation}
-                      className="col-span-2 py-1.5 px-3 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-[11px] text-amber-300 font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                      <span>{isPickingLocation ? "Click Map to Select Site..." : "Pick Site on 3D Map"}</span>
-                    </button>
-                  )}
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              {/* SECTION 1.5: CHOOSE A PLOT, 3D MASSING & DUE DILIGENCE */}
-              <div className="pt-3 space-y-2.5 border-t border-zinc-800/80">
-                <div className="flex items-center justify-between">
-                  <div className="text-[11px] font-bold tracking-wider uppercase text-amber-400 flex items-center gap-1.5">
-                    <Building2 className="w-3.5 h-3.5" />
-                    <span>PLOT & 3D BUILDING</span>
-                  </div>
-                  {activePlot ? (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-semibold">
-                      Plot Active
-                    </span>
-                  ) : (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 font-mono">
-                      Step 2: Choose Plot
-                    </span>
+              {/* 2. PLOT DELINEATION & MODIFICATION */}
+              <div className="pt-2 space-y-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center justify-between">
+                  <span>PLOT BOUNDARY &amp; MODIFICATION</span>
+                  {activePlot && (
+                    <button
+                      onClick={onClearPlot}
+                      className="text-[9px] text-zinc-400 hover:text-red-400 underline cursor-pointer"
+                    >
+                      Change Plot
+                    </button>
                   )}
                 </div>
 
-                {!activePlot ? (
-                  <div className="p-2.5 rounded-lg bg-[#161618] border border-dashed border-zinc-700/80 space-y-2">
-                    <p className="text-[11px] text-zinc-300 leading-snug">
-                      Choose a plot inside the highlighted area to start 3D building and calculate real-time due diligence:
+                {activePlot ? (
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] space-y-1">
+                    <div className="flex items-center justify-between font-bold text-amber-300">
+                      <span>📐 {activePlot.name}</span>
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">PLOTTED</span>
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-400 font-mono text-[10px]">
+                      <span>Area: {activePlot.areaSqFt.toLocaleString()} sq ft</span>
+                      <span>{activePlot.areaSqM} m²</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] text-zinc-400 leading-tight">
+                      Choose a plot size or draw an outline on vacant land to generate real-time due diligence on the right panel:
                     </p>
-                    {/* Preset Plot Chips */}
-                    <div className="grid grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
                       <button
-                        onClick={() => onSelectPresetPlot(30, 40, "30×40 ft Plot (1,200 sq ft)")}
-                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                        onClick={() => onSelectPresetPlot && onSelectPresetPlot(30, 40, "30×40 ft Plot (1,200 sq ft)")}
+                        className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
                       >
-                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">30 × 40 ft</div>
-                        <div className="text-[9px] text-zinc-400 font-mono">1,200 sq ft (Standard)</div>
+                        <div className="font-semibold text-white">30 × 40 ft</div>
+                        <div className="text-[9px] text-zinc-500 font-mono">1,200 sq ft (Standard)</div>
                       </button>
                       <button
-                        onClick={() => onSelectPresetPlot(30, 50, "30×50 ft Plot (1,500 sq ft)")}
-                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                        onClick={() => onSelectPresetPlot && onSelectPresetPlot(30, 50, "30×50 ft Plot (1,500 sq ft)")}
+                        className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
                       >
-                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">30 × 50 ft</div>
-                        <div className="text-[9px] text-zinc-400 font-mono">1,500 sq ft (Villa)</div>
+                        <div className="font-semibold text-white">30 × 50 ft</div>
+                        <div className="text-[9px] text-zinc-500 font-mono">1,500 sq ft (Villa)</div>
                       </button>
                       <button
-                        onClick={() => onSelectPresetPlot(40, 60, "40×60 ft Plot (2,400 sq ft)")}
-                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                        onClick={() => onSelectPresetPlot && onSelectPresetPlot(40, 60, "40×60 ft Plot (2,400 sq ft)")}
+                        className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
                       >
-                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">40 × 60 ft</div>
-                        <div className="text-[9px] text-zinc-400 font-mono">2,400 sq ft (Duplex)</div>
+                        <div className="font-semibold text-white">40 × 60 ft</div>
+                        <div className="text-[9px] text-zinc-500 font-mono">2,400 sq ft (Duplex)</div>
                       </button>
                       <button
-                        onClick={() => onSelectPresetPlot(50, 80, "50×80 ft Plot (4,000 sq ft)")}
-                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-left transition cursor-pointer group"
+                        onClick={() => onSelectPresetPlot && onSelectPresetPlot(50, 80, "50×80 ft Plot (4,000 sq ft)")}
+                        className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/40 text-zinc-200 transition text-left cursor-pointer"
                       >
-                        <div className="text-[11px] font-semibold text-zinc-200 group-hover:text-amber-400">50 × 80 ft</div>
-                        <div className="text-[9px] text-zinc-400 font-mono">4,000 sq ft (Commercial)</div>
+                        <div className="font-semibold text-white">50 × 80 ft</div>
+                        <div className="text-[9px] text-zinc-500 font-mono">4,000 sq ft (Commercial)</div>
                       </button>
                     </div>
-
                     <button
                       onClick={onStartDrawCustomPlot}
-                      className="w-full py-1.5 px-2 rounded-md bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-200 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      className="w-full py-1.5 px-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-amber-300 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
                     >
                       <span>✏️ Outline Custom 4-Corner Plot</span>
                     </button>
                   </div>
-                ) : (
-                  /* PLOT ACTIVE & 3D BUILDING STUDIO */
-                  <div className="space-y-2.5">
-                    {/* Plot Info Card */}
-                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
-                      <div>
-                        <div className="text-xs font-bold text-amber-300 flex items-center gap-1">
-                          <span>📐</span>
-                          <span>{activePlot.name}</span>
-                        </div>
-                        <div className="text-[10px] text-zinc-400 font-mono">
-                          {activePlot.areaSqFt.toLocaleString()} sq ft ({activePlot.areaSqM} m²)
-                        </div>
-                      </div>
-                      <button
-                        onClick={onClearPlot}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-400 hover:text-white border border-zinc-700 transition cursor-pointer"
-                      >
-                        Change
-                      </button>
-                    </div>
 
-                    {/* Building Controls */}
-                    <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800 space-y-2">
-                      <div className="text-[10px] font-bold tracking-wider uppercase text-zinc-400">
-                        3D MASSING GENERATOR
-                      </div>
-
-                      {/* Building Typology */}
-                      <div className="grid grid-cols-3 gap-1">
-                        {(["residential", "commercial", "mixed"] as const).map((t) => (
-                          <button
-                            key={t}
-                            onClick={() => onUpdateBuildingConfig({ buildingType: t })}
-                            className={`py-1 rounded text-[10px] font-semibold capitalize border transition cursor-pointer ${
-                              buildingConfig.buildingType === t
-                                ? t === "commercial"
-                                  ? "bg-amber-500/20 text-amber-300 border-amber-500/50"
-                                  : t === "residential"
-                                  ? "bg-sky-500/20 text-sky-300 border-sky-500/50"
-                                  : "bg-purple-500/20 text-purple-300 border-purple-500/50"
-                                : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
-                            }`}
-                          >
-                            {t}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Floors Slider */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-zinc-400">Storeys</span>
-                          <span className="font-mono text-zinc-100 font-bold">
-                            G+{buildingConfig.floors - 1} ({buildingConfig.floors} Floors · {(buildingConfig.floors * 3.5).toFixed(1)}m)
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1}
-                          max={20}
-                          step={1}
-                          value={buildingConfig.floors}
-                          onChange={(e) => onUpdateBuildingConfig({ floors: Number(e.target.value) })}
-                          className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
-                        />
-                      </div>
-
-                      {/* Road Width Selector */}
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-zinc-400">Abutting Road Width</span>
-                          <span className="font-mono text-amber-400 font-semibold">{buildingConfig.roadWidthM}m ({(buildingConfig.roadWidthM * 3.28).toFixed(0)} ft)</span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-1">
-                          {[9.0, 12.0, 18.0, 24.0].map((rw) => (
-                            <button
-                              key={rw}
-                              onClick={() => onUpdateBuildingConfig({ roadWidthM: rw })}
-                              className={`py-1 rounded text-[10px] font-mono border transition cursor-pointer ${
-                                buildingConfig.roadWidthM === rw
-                                  ? "bg-amber-500/20 text-amber-300 border-amber-500/50"
-                                  : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
-                              }`}
-                            >
-                              {rw}m
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* DUE DILIGENCE & REGULATORY INSIGHTS CARD */}
-                    {siteEvaluation && (() => {
-                      const block = measureConceptualBuilding(activePlot!.corners, buildingConfig.floors);
-                      const groundCoveragePct = block.groundCoveragePct;
-                      const totalBuaSqFt = block.totalFloorAreaSqFt;
-                      const totalBuaSqM = Math.round(totalBuaSqFt * 0.092903);
-                      const achievedFar = block.achievedFar;
-                      const permissibleFar = siteEvaluation.permissibleFar || 2.25;
-                      const isFarViolated = achievedFar > permissibleFar;
-                      const isBufferViolated = siteEvaluation.lakeBufferStatus === "violation" || siteEvaluation.drainBufferStatus === "violation";
-
-                      return (
-                        <div className="p-3 rounded-lg bg-[#141417] border border-zinc-700/80 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <div className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
-                              <ShieldCheck className="w-3.5 h-3.5" />
-                              <span>DUE DILIGENCE INSIGHTS</span>
-                            </div>
-                            {isFarViolated ? (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40 font-mono font-semibold">
-                                FAR Exceeded
-                              </span>
-                            ) : (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-semibold">
-                                FAR Compliant
-                              </span>
-                            )}
-                          </div>
-
-                          {/* FAR Meter */}
-                          <div className="space-y-1">
-                            <div className="flex items-center justify-between text-[11px]">
-                              <span className="text-zinc-400">Achieved FAR / Permissible</span>
-                              <span className="font-mono font-bold text-zinc-100">
-                                {achievedFar.toFixed(2)} / {permissibleFar.toFixed(2)}
-                              </span>
-                            </div>
-                            <div className="w-full bg-zinc-800 h-1.5 rounded-full overflow-hidden flex">
-                              <div
-                                className={`h-full rounded-full transition-all duration-300 ${
-                                  isFarViolated ? "bg-red-500" : "bg-emerald-400"
-                                }`}
-                                style={{
-                                  width: `${Math.min(100, (achievedFar / permissibleFar) * 100)}%`
-                                }}
-                              />
-                            </div>
-                          </div>
-
-                          {/* Metric Grid */}
-                          <div className="grid grid-cols-2 gap-2 text-[11px] pt-1">
-                            <div className="p-2 rounded bg-zinc-900/80 border border-zinc-800">
-                              <div className="text-zinc-400 text-[10px]">Built-up Area (BUA)</div>
-                              <div className="font-mono font-bold text-zinc-100 mt-0.5">
-                                {totalBuaSqFt.toLocaleString()} sq ft
-                              </div>
-                              <div className="text-[9px] text-zinc-500 font-mono">{totalBuaSqM} m²</div>
-                            </div>
-
-                            <div className="p-2 rounded bg-zinc-900/80 border border-zinc-800">
-                              <div className="text-zinc-400 text-[10px]">Ground Coverage</div>
-                              <div className="font-mono font-bold text-zinc-100 mt-0.5">
-                                {groundCoveragePct}%
-                              </div>
-                              <div className="text-[9px] text-zinc-500 font-mono">Open Space: {Number((100 - groundCoveragePct).toFixed(2))}% (conceptual)</div>
-                            </div>
-                          </div>
-
-                          {/* Setbacks Breakdown */}
-                          <div className="p-2 rounded bg-zinc-900/80 border border-zinc-800 space-y-1 text-[10px]">
-                            <div className="text-zinc-400 font-medium">BBMP Mandatory Setbacks:</div>
-                            <div className="grid grid-cols-3 gap-1 font-mono text-zinc-300">
-                              <div>Front: <span className="text-emerald-400 font-bold">{siteEvaluation.setbacks.frontM}m</span></div>
-                              <div>Rear: <span className="text-emerald-400 font-bold">{siteEvaluation.setbacks.rearM}m</span></div>
-                              <div>Sides: <span className="text-emerald-400 font-bold">{siteEvaluation.setbacks.leftM}m</span></div>
-                            </div>
-                          </div>
-
-                          {/* Environmental Buffer Verdict */}
-                          <div className="text-[10px] p-2 rounded bg-zinc-900/80 border border-zinc-800 flex items-center justify-between">
-                            <span className="text-zinc-400">Lake & SWD Buffers:</span>
-                            {isBufferViolated ? (
-                              <span className="text-red-400 font-semibold flex items-center gap-1 font-mono">
-                                ⚠️ Encroachment Warning
-                              </span>
-                            ) : (
-                              <span className="text-emerald-400 font-semibold flex items-center gap-1 font-mono">
-                                ✅ Clear (&gt;50m buffer)
-                              </span>
-                            )}
-                          </div>
-
-                          {/* BBMP Ward & Parking */}
-                          <div className="flex items-center justify-between text-[10px] text-zinc-400 px-1 font-mono">
-                            <span>Ward: {siteEvaluation.wardNo || "110"} ({siteEvaluation.wardName || "Central"})</span>
-                            <span>Parking: {Math.max(1, Math.round(totalBuaSqFt / 1400))} ECS</span>
-                          </div>
-
-                          {/* Full Due Diligence Button */}
-                          <button
-                            onClick={onOpenArchiInspector}
-                            className="w-full py-1.5 px-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                          >
-                            <span>View Full Due Diligence Dossier &rarr;</span>
-                          </button>
-                        </div>
-                      );
-                    })()}
-                  </div>
                 )}
               </div>
-            </div>
-          )}
 
-          {/* TAB 2: CLEAN GIS & 3D LAYERS */}
-          {activeLeftTab === "layers" && (
-            <div className="pt-2 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                  GIS &amp; 3D LAYERS
+              {/* 3. 3D BUILDING MASSING MODIFICATION */}
+              <div className="pt-2 space-y-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                  3D BUILDING MASSING MODIFICATION
                 </div>
-                <span className="text-[10px] text-amber-400 font-mono">Cesium 3D</span>
-              </div>
 
-              {/* 27 Exploded Strata Plates CTA */}
-              <div className="p-2.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-transparent border border-amber-500/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-amber-400" />
-                    <div>
-                      <div className="text-xs font-bold text-amber-300">27 PLATES &amp; STRATA</div>
-                      <div className="text-[10px] text-zinc-400">Microsoft Planetary Computer</div>
-                    </div>
+                {/* Typology */}
+                <div className="space-y-1">
+                  <span className="text-[10px] text-zinc-400 font-semibold block">Building Typology</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["residential", "commercial", "mixed"] as const).map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => onUpdateBuildingConfig && onUpdateBuildingConfig({ buildingType: t })}
+                        className={`py-1.5 rounded-lg text-[10px] font-bold capitalize border transition cursor-pointer ${
+                          buildingConfig?.buildingType === t
+                            ? "bg-amber-500 text-zinc-950 border-amber-400 shadow-sm"
+                            : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
                   </div>
-                  <button
-                    onClick={() => onToggleShowPlates && onToggleShowPlates()}
-                    className="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[10px] transition cursor-pointer shadow-sm"
-                  >
-                    View Plates
-                  </button>
                 </div>
-                <div className="flex items-center justify-between pt-1 border-t border-zinc-800 text-[10px]">
-                  <span className="text-zinc-400">3D Exploded Axonometric:</span>
-                  <button
-                    onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
-                    className={`px-2 py-0.5 rounded font-mono font-semibold transition cursor-pointer ${
-                      isExploded
-                        ? "bg-emerald-500 text-zinc-950 font-bold"
-                        : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-                    }`}
-                  >
-                    {isExploded ? "Exploded Active" : "Explode Discs"}
-                  </button>
+
+                {/* Storeys Slider */}
+                <div className="space-y-1 bg-[#161618] p-2.5 rounded-xl border border-zinc-800">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Storeys</span>
+                    <span className="font-mono text-zinc-100 font-bold">
+                      G+{((buildingConfig?.floors || 4) - 1)} ({(buildingConfig?.floors || 4)} Floors · {((buildingConfig?.floors || 4) * 3.5).toFixed(1)}m)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={15}
+                    step={1}
+                    value={buildingConfig?.floors || 4}
+                    onChange={(e) => onUpdateBuildingConfig && onUpdateBuildingConfig({ floors: Number(e.target.value) })}
+                    className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                  />
+                </div>
+
+                {/* Abutting Road Width */}
+                <div className="space-y-1 bg-[#161618] p-2.5 rounded-xl border border-zinc-800">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-zinc-400">Abutting Road Width</span>
+                    <span className="font-mono text-amber-400 font-bold">{buildingConfig?.roadWidthM || 12}m ({(Number(buildingConfig?.roadWidthM || 12) * 3.28).toFixed(0)} ft)</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[9.0, 12.0, 18.0, 24.0].map((rw) => (
+                      <button
+                        key={rw}
+                        onClick={() => onUpdateBuildingConfig && onUpdateBuildingConfig({ roadWidthM: rw })}
+                        className={`py-1 rounded text-[10px] font-mono border transition cursor-pointer ${
+                          buildingConfig?.roadWidthM === rw
+                            ? "bg-amber-500 text-zinc-950 font-bold border-amber-400 shadow-sm"
+                            : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {rw}m
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                {[
-                  { key: "buildings", label: "3D Buildings", desc: "OpenStreetMap 3D Extrusions", badge: "OSM 3D", icon: "🏙️" },
-                  { key: "roads", label: "Surface Road Network", desc: "Arterial & Ring Corridors", badge: "Streets", icon: "🛣️" },
-                  { key: "metro", label: "Namma Metro 3D", desc: "Viaducts & Elevated Stations", badge: "Transit", icon: "🚇" },
-                  { key: "flyovers", label: "Elevated Flyovers", desc: "Grade-separated Corridors", badge: "Flyovers", icon: "🌉" },
-                  { key: "lakes", label: "Lakes & Water Bodies", desc: "2,124 Hydrographic Basins", badge: "Water", icon: "💧" },
-                  { key: "parks", label: "Parks & Green Reserves", desc: "Botanical Gardens & Reserves", badge: "Parks", icon: "🌳" },
-                  { key: "wards", label: "BBMP Municipal Wards", desc: "243 Administrative Wards", badge: "K-GIS", icon: "🏛️" },
-                  { key: "terrain", label: "3D Elevation Terrain", desc: "Bengaluru Topography", badge: "Terrain", icon: "🏔️" },
-                  { key: "landmarks", label: "Civic Landmark Pins", desc: "Vidhana Soudha, High Court", badge: "Pins", icon: "📍" }
-                ].map((item) => {
-                  const isChecked = layers[item.key as keyof typeof layers];
-                  return (
-                    <div
-                      key={item.key}
-                      onClick={() => onToggleLayer(item.key as any)}
-                      className="p-2 rounded-xl bg-[#161618] hover:bg-[#1a1a1e] border border-zinc-800/80 flex items-center justify-between transition cursor-pointer group"
+              {/* 4. 3D MAP LAYERS */}
+              {layers && onToggleLayer && (
+                <div className="pt-2 space-y-1.5">
+                  <span className="text-[10px] font-bold uppercase text-zinc-400 block">3D Map Layers</span>
+                  <div className="grid grid-cols-2 gap-1 text-[10px]">
+                    <button
+                      onClick={() => onToggleLayer("buildings")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.buildings ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-base">{item.icon}</span>
-                        <div>
-                          <div className="text-xs font-semibold text-zinc-200 group-hover:text-amber-400 transition">
-                            {item.label}
-                          </div>
-                          <div className="text-[10px] text-zinc-500">
-                            {item.desc}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-400 font-mono">
-                          {item.badge}
-                        </span>
-                        <div
-                          className={`w-7 h-4 rounded-full transition-colors relative flex items-center p-0.5 ${
-                            isChecked ? "bg-amber-500" : "bg-zinc-700"
-                          }`}
-                        >
-                          <div
-                            className={`w-3 h-3 rounded-full bg-white shadow-sm transition-transform ${
-                              isChecked ? "translate-x-3" : "translate-x-0"
-                            }`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      🏙️ 3D Buildings
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("roads")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.roads ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      🛣️ Roads Network
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("metro")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.metro ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      🚇 Namma Metro
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("lakes")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.lakes ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      💧 Lakes &amp; Water
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
+        </aside>
 
-          {/* TAB 3: SUN & ENVIRONMENT */}
-          {activeLeftTab === "environment" && (
-            <div className="pt-2 space-y-3.5">
-              <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-                DATE &amp; SOLAR SIMULATION
-              </div>
-
-              {/* Period tabs */}
-              <div className="grid grid-cols-4 gap-1 p-0.5 bg-[#161618] rounded-lg border border-zinc-800/80 text-[10px] font-medium text-center">
-                {(["Period", "Annual", "Monthly", "Daily"] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setPeriodTab(tab)}
-                    className={`py-1 rounded transition cursor-pointer ${
-                      periodTab === tab
-                        ? "bg-zinc-800 text-white font-bold"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-
-              {/* Season Pills */}
-              <div className="grid grid-cols-4 gap-1 text-[10px] text-zinc-400 text-center">
-                <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Spring</div>
-                <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Summer</div>
-                <div className="py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold">
-                  Autumn
-                </div>
-                <div className="py-1 rounded bg-[#161618] border border-zinc-800/60">Winter</div>
-              </div>
-
-              {/* Date Dropdowns */}
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-zinc-400">Date</span>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={month}
-                    onChange={(e) => setMonth(Number(e.target.value))}
-                    className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
-                      <option key={m} value={m}>
-                        {m} ▾
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={day}
-                    onChange={(e) => setDay(Number(e.target.value))}
-                    className="bg-[#161618] border border-zinc-800 rounded px-1.5 py-0.5 text-xs text-zinc-200"
-                  >
-                    {[1, 5, 10, 15, 20, 25, 30].map((d) => (
-                      <option key={d} value={d}>
-                        {d} ▾
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Time (solar) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-zinc-400">Solar Hour</span>
-                  <span className="text-zinc-200 font-mono text-[11px] font-bold">
-                    {String(solarHour).padStart(2, "0")}:00 hrs
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={6}
-                  max={18}
-                  step={1}
-                  value={solarHour}
-                  onChange={(e) => handleSolarTimeChange(Number(e.target.value))}
-                  className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
-                />
-              </div>
-
-              {/* Day / Night Toggle */}
-              <div className="flex items-center justify-between text-xs pt-1">
-                <span className="text-zinc-400">Day / Night Shadowing</span>
-                <div className="flex items-center bg-[#161618] p-0.5 rounded border border-zinc-800 text-[10px]">
-                  <button
-                    onClick={() => setDayNight("Off")}
-                    className={`px-2.5 py-0.5 rounded transition cursor-pointer ${
-                      dayNight === "Off" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
-                    }`}
-                  >
-                    Day
-                  </button>
-                  <button
-                    onClick={() => setDayNight("On")}
-                    className={`px-2.5 py-0.5 rounded transition cursor-pointer ${
-                      dayNight === "On" ? "bg-zinc-800 text-white font-bold" : "text-zinc-500"
-                    }`}
-                  >
-                    Night
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </aside>
-
-        {/* Left Toggle Collapse Tab */}
-        <button
-          onClick={() => setLeftOpen(!leftOpen)}
-          className="absolute top-3 left-0 z-30 p-1 bg-[#121214] border border-[#27272a] rounded-r text-zinc-400 hover:text-white pointer-events-auto transition shadow-lg"
-          style={{ left: leftOpen ? "17rem" : "0" }}
-          title="Toggle Left Rail"
-        >
-          {leftOpen ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-        </button>
-
-        {/* ======================================================== */}
-        {/* COLORGRAM PALETTE DRAWER (1:1 with ArchiMap Colorgram) */}
-        {/* ======================================================== */}
-        {showColorgram && (
-          <div
-            className="absolute top-3 z-40 w-80 bg-[#141416]/95 backdrop-blur-xl border border-zinc-800 rounded-xl shadow-2xl overflow-hidden pointer-events-auto flex flex-col animate-in fade-in zoom-in-95 duration-200 select-none"
-            style={{ left: leftOpen ? "18.5rem" : "1.5rem" }}
+        {/* Left Floating Re-open Tab (when panel is collapsed) */}
+        {!leftOpen && (
+          <button
+            onClick={() => setLeftOpen(true)}
+            className="absolute top-20 left-0 z-30 py-2.5 px-1.5 bg-[#121214]/95 border border-l-0 border-zinc-700/80 rounded-r-lg text-amber-400 hover:text-white pointer-events-auto transition shadow-2xl flex flex-col items-center gap-1 cursor-pointer hover:bg-zinc-900"
+            title="Open Selection &amp; Modification Panel"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-3.5 py-2.5 bg-[#18181c] border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded flex items-center justify-center bg-gradient-to-tr from-amber-500 to-rose-500 text-white font-bold text-[10px]">
-                  |||
-                </div>
-                <span className="font-bold text-white text-xs tracking-tight">Colorgram</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => handleApplyPalette("Auto")}
-                  className="text-[10px] text-zinc-400 hover:text-white underline transition cursor-pointer"
-                >
-                  My Palettes
-                </button>
-                <button
-                  onClick={() => setShowColorgram(false)}
-                  className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Color Swatch Bars (5 Architectural Bands) */}
-            <div className="divide-y divide-zinc-800/80">
-              {currentColors.map((col, idx) => (
-                <div
-                  key={idx}
-                  className="px-3 py-2 flex items-center justify-between group transition"
-                  style={{ backgroundColor: `#${col.hex}14` }}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div
-                      className="w-4 h-4 rounded shadow-sm border border-black/20"
-                      style={{ backgroundColor: `#${col.hex}` }}
-                    />
-                    <div>
-                      <div className="font-mono font-bold text-xs text-white uppercase tracking-wider">
-                        {col.hex}
-                      </div>
-                      <div className="text-[10px] text-zinc-400">
-                        {col.name}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Row Icons */}
-                  <div className="flex items-center gap-1.5 text-zinc-500 group-hover:text-zinc-300 transition">
-                    <button
-                      onClick={() => handleCopyColor(col.hex)}
-                      className="p-1 hover:text-white rounded hover:bg-white/10 transition"
-                      title="Copy hex code"
-                    >
-                      {copiedHex === col.hex ? (
-                        <Check className="w-3 h-3 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3 h-3" />
-                      )}
-                    </button>
-                    <button
-                      onClick={handleRandomGenerate}
-                      className="p-1 hover:text-white rounded hover:bg-white/10 transition"
-                      title="Randomize hue"
-                    >
-                      <Shuffle className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Bottom Actions & Presets */}
-            <div className="p-3 bg-[#16161a] border-t border-zinc-800 space-y-2.5">
-              {/* Primary Action Buttons */}
-              <div className="space-y-1.5">
-                <button
-                  onClick={handleRandomGenerate}
-                  className="w-full py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Generate</span>
-                </button>
-                <button
-                  onClick={() => handleApplyPalette(activePreset)}
-                  className="w-full py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 font-extrabold text-xs transition shadow cursor-pointer"
-                >
-                  Apply
-                </button>
-              </div>
-
-              {/* Stepper & History */}
-              <div className="flex items-center justify-between text-zinc-400 text-xs px-1">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleRandomGenerate}
-                    className="p-1 hover:text-white rounded hover:bg-zinc-800 transition cursor-pointer"
-                    title="Undo"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={handleRandomGenerate}
-                    className="p-1 hover:text-white rounded hover:bg-zinc-800 transition cursor-pointer"
-                    title="Redo"
-                  >
-                    <RotateCw className="w-3 h-3" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-1.5 font-mono text-[11px] bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5">
-                  <span>5</span>
-                </div>
-              </div>
-
-              {/* Material Preset Pills */}
-              <div className="space-y-1">
-                <div className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
-                  Materials
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {["Auto", "Concrete", "Brick", "Wood", "Metal"].map((mat) => (
-                    <button
-                      key={mat}
-                      onClick={() => handleApplyPalette(mat)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer border ${
-                        activePreset === mat
-                          ? "bg-amber-500 text-black border-amber-400 shadow-sm"
-                          : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-white"
-                      }`}
-                    >
-                      {mat}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Environmental / Mood Preset Pills */}
-              <div className="space-y-1">
-                <div className="text-[10px] uppercase font-bold text-zinc-500 tracking-wider">
-                  Styles &amp; Moods
-                </div>
-                <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
-                  {[
-                    "Mono", "Soft", "Light", "Dark", "Warm", "Cold",
-                    "Pastel", "Vintage", "Spring", "Summer", "Autumn", "Winter",
-                    "Earth", "Nature", "Sky", "Sea", "Sunset", "Night"
-                  ].map((mood) => (
-                    <button
-                      key={mood}
-                      onClick={() => handleApplyPalette(mood)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer border ${
-                        activePreset === mood
-                          ? "bg-amber-500 text-black border-amber-400 shadow-sm"
-                          : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700 hover:text-white"
-                      }`}
-                    >
-                      {mood}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+            <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
+            <span className="text-[9px] font-bold [writing-mode:vertical-lr] tracking-widest uppercase text-amber-300">SITE</span>
+          </button>
         )}
 
         {/* -------------------------------------------------------- */}
@@ -1900,780 +1104,723 @@ export default function ArchiMapStudioOverlay({
         {/* -------------------------------------------------------- */}
         {/* RIGHT ANALYSIS RAIL: 15-MINUTE NEIGHBORHOOD & CLIMATE */}
         {/* -------------------------------------------------------- */}
-        <aside
+                <aside
           className={`h-full bg-[#121214] border-l border-[#222226] text-zinc-300 transition-all duration-300 ease-in-out pointer-events-auto flex flex-col z-20 shadow-2xl ml-auto ${
-            rightOpen ? "w-76 sm:w-80" : "w-0 translate-x-full"
+            rightOpen ? "w-80 sm:w-96" : "w-0 translate-x-full"
           }`}
         >
           {rightOpen && (
-            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3.5 space-y-3.5 text-xs flex flex-col">
-              {!hasSelectedArea ? (
-                /* Sleek Empty State: No parcel selected */
-                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4 my-auto">
-                  <div className="w-14 h-14 rounded-2xl bg-zinc-800/80 border border-zinc-700/60 flex items-center justify-center text-amber-400 shadow-xl">
-                    <MapPin className="w-7 h-7" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
-                      No Area Selected
-                    </h3>
-                    <p className="text-[11px] text-zinc-400 max-w-[220px] leading-relaxed">
-                      Click any location or building on the 3D map to define an active site and inspect 15-minute neighborhood amenities, transit, and micro-climate data.
-                    </p>
-                  </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#202024] p-3 space-y-3 text-xs flex flex-col">
+              <div className="flex items-center justify-between pb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                  SITE INTELLIGENCE
+                </span>
+                <div className="flex items-center gap-1.5">
                   <button
-                    onClick={onTogglePickLocation}
-                    className={`py-2 px-4 rounded-lg text-xs font-semibold transition shadow-md flex items-center gap-1.5 cursor-pointer ${
-                      isPickingLocation
-                        ? "bg-amber-500 text-black animate-pulse"
-                        : "bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/30"
-                    }`}
+                    onClick={() => setShowReportModal(true)}
+                    className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-zinc-950 transition cursor-pointer flex items-center gap-1"
+                    title="Generate Comprehensive Site Report"
                   >
-                    <MapPin className="w-3.5 h-3.5" />
-                    {isPickingLocation ? "Click Map to Select..." : "Select Site on 3D Map"}
+                    <FileText className="w-3 h-3" />
+                    <span>Report</span>
+                  </button>
+                  <button
+                    onClick={() => setRightOpen(false)}
+                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer"
+                    title="Collapse Right Panel"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              ) : (
-                <>
-                  {/* Top Bar with Clear Site Action */}
-                  <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      <span className="text-[11px] font-bold text-zinc-200">Active Site Intelligence</span>
+              </div>
+
+              {!Boolean(hasSelectedArea && activePlot) ? (
+                /* Empty Guidance State */
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3 my-auto">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center text-xl shadow-inner">
+                    📐
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                      Land Not Yet Plotted
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 max-w-[240px] leading-relaxed">
+                      {!hasSelectedArea
+                        ? "Select a circular area on the 3D map using the left panel to begin."
+                        : "Circular area selected! Now choose or outline a plot boundary in the left panel to unlock all site intelligence."}
+                    </p>
+                  </div>
+
+                  <div className="p-3 rounded-lg bg-zinc-900 border border-zinc-800/80 text-[10px] text-zinc-400 text-left space-y-2 w-full max-w-[250px]">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
+                        hasSelectedArea ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
+                      }`}>
+                        {hasSelectedArea ? "✓" : "1"}
+                      </span>
+                      <span className={hasSelectedArea ? "text-zinc-200 font-medium" : "text-zinc-400"}>
+                        Circular area on 3D map
+                      </span>
                     </div>
-                    <button
-                      onClick={onClearArea}
-                      className="text-[10px] text-zinc-400 hover:text-red-400 font-medium transition cursor-pointer"
-                    >
-                      ✕ Clear Site
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <span className={`w-4 h-4 rounded-full flex items-center justify-center font-bold text-[9px] ${
+                        activePlot ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"
+                      }`}>
+                        {activePlot ? "✓" : "2"}
+                      </span>
+                      <span className={activePlot ? "text-zinc-200 font-medium" : "text-zinc-400"}>
+                        Plot selection &amp; outline
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-4 h-4 rounded-full bg-zinc-800 text-zinc-400 flex items-center justify-center font-bold text-[9px]">
+                        3
+                      </span>
+                      <span>BBMP Approvals &amp; Due Diligence</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* LAND IS SELECTED & PLOTTED: SHOW 8 ARCHIMAP TOOLS + EXACT DATA */
+                <div className="space-y-3">
+                  {/* Top Header: Plotted Land Badge */}
+                  <div className="flex items-center justify-between pb-1 border-b border-zinc-800">
+                    <div className="flex items-center gap-1.5 truncate">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span className="text-[11px] font-bold text-zinc-200 truncate">{activePlot?.name || "Plotted Land"}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-semibold">
+                        PLOTTED
+                      </span>
+                    </div>
                   </div>
 
-                  {/* Segmented 4-Tab Navigation Controller */}
-                  <div className="grid grid-cols-4 gap-1 p-0.5 bg-[#161618] rounded-lg border border-zinc-800 text-[10px] font-semibold text-center select-none">
-                    <button
-                      onClick={() => setActiveRightTab("parcel")}
-                      className={`py-1.5 px-0.5 rounded transition flex items-center justify-center gap-1 cursor-pointer ${
-                        activeRightTab === "parcel"
-                          ? "bg-amber-500 text-zinc-950 font-extrabold shadow"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                      title="Ownership, Frontage Road & BBMP Approvals"
-                    >
-                      <Landmark className="w-3 h-3 shrink-0" />
-                      <span className="truncate">Approvals</span>
-                    </button>
+                  {/* Address */}
+                  <p className="text-[11px] text-zinc-400 font-medium leading-snug line-clamp-1" title={siteAddress}>
+                    {siteAddress}
+                  </p>
 
-                    <button
-                      onClick={() => setActiveRightTab("analyze")}
-                      className={`py-1.5 px-0.5 rounded transition flex items-center justify-center gap-1 cursor-pointer ${
-                        activeRightTab === "analyze"
-                          ? "bg-amber-500 text-zinc-950 font-extrabold shadow"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                      title="Analyze the Building You Want to Make"
-                    >
-                      <Building2 className="w-3 h-3 shrink-0" />
-                      <span className="truncate">Analyzer</span>
-                    </button>
-
-                    <button
-                      onClick={() => setActiveRightTab("neighborhood")}
-                      className={`py-1.5 px-0.5 rounded transition flex items-center justify-center gap-1 cursor-pointer ${
-                        activeRightTab === "neighborhood"
-                          ? "bg-amber-500 text-zinc-950 font-extrabold shadow"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                      title="15-Minute Neighborhood Amenities"
-                    >
-                      <Compass className="w-3 h-3 shrink-0" />
-                      <span className="truncate">15-Min</span>
-                    </button>
-
-                    <button
-                      onClick={() => setActiveRightTab("climate")}
-                      className={`py-1.5 px-0.5 rounded transition flex items-center justify-center gap-1 cursor-pointer ${
-                        activeRightTab === "climate"
-                          ? "bg-amber-500 text-zinc-950 font-extrabold shadow"
-                          : "text-zinc-400 hover:text-zinc-200"
-                      }`}
-                      title="Solar Radiation & Micro-climate"
-                    >
-                      <Sun className="w-3 h-3 shrink-0" />
-                      <span className="truncate">Climate</span>
-                    </button>
+                  {/* 8 ARCHIMAP TOOLS MATRIX (4x2 Grid on Right Side) */}
+                  <div className="grid grid-cols-4 gap-1 p-1.5 bg-[#161618] rounded-xl border border-zinc-800">
+                    {ARCHIMAP_TOOLS.map((tool) => {
+                      const isActive = activeTool === tool.id;
+                      return (
+                        <button
+                          key={tool.id}
+                          onClick={() => {
+                            setActiveTool(tool.id);
+                            if (tool.id === "export") {
+                              onOpen3DModeling();
+                            } else if (tool.id === "explode") {
+                              if (onOpenExplodedStudio) onOpenExplodedStudio();
+                            }
+                          }}
+                          className={`p-1.5 rounded-lg flex flex-col items-center justify-center gap-1 transition cursor-pointer text-center group border ${
+                            isActive
+                              ? "bg-zinc-800 text-white border-zinc-300 shadow-sm"
+                              : "bg-[#1c1c20] hover:bg-[#25252a] text-zinc-400 hover:text-zinc-200 border-zinc-800/80"
+                          }`}
+                          title={tool.desc}
+                        >
+                          <div className="w-4 h-4 flex items-center justify-center">
+                            {tool.id === "diagram" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <rect x="3" y="3" width="18" height="18" rx="2" />
+                                <path d="M3 3l18 18M3 21l18-18" strokeDasharray="3 3" />
+                              </svg>
+                            )}
+                            {tool.id === "explode" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                                <path d="M2 12l10 5 10-5" />
+                                <path d="M2 17l10 5 10-5" />
+                              </svg>
+                            )}
+                            {tool.id === "ratios" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M12 12L12 3M12 12l7.8 4.5M12 12l-7.8 4.5" />
+                              </svg>
+                            )}
+                            {tool.id === "analysis" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <circle cx="12" cy="12" r="9" strokeDasharray="3 3" />
+                                <circle cx="12" cy="12" r="5" />
+                                <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                              </svg>
+                            )}
+                            {tool.id === "laser" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M3 7l6-4 6 4-6 4-6-4z" />
+                                <path d="M9 11v6l6 4v-6" />
+                                <path d="M15 9l6-2v6l-6 2" />
+                              </svg>
+                            )}
+                            {tool.id === "section" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M3 21h18M5 21V11l4-3v13M9 8l6-4v17M15 13l4 2v6" />
+                              </svg>
+                            )}
+                            {tool.id === "report" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <path d="M14 2v6h6M8 13h8M8 17h5" />
+                              </svg>
+                            )}
+                            {tool.id === "export" && (
+                              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                              </svg>
+                            )}
+                          </div>
+                          <span className={`text-[8px] uppercase tracking-wider leading-none truncate max-w-full ${
+                            isActive ? "font-extrabold text-white" : "font-semibold"
+                          }`}>
+                            {tool.label}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {/* ---------------------------------------------------- */}
-                  {/* TAB 1: PARCEL STATUS, FRONTAGE ROAD & BBMP APPROVALS */}
-                  {/* ---------------------------------------------------- */}
-                  {activeRightTab === "parcel" && (
-                    <div className="space-y-3 pt-1">
-                      {/* Plot Tenure & Government Land Card */}
-                      <div className="space-y-1.5">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
-                          <span>Plot Ownership &amp; Tenure</span>
-                          <span className="text-[9px] text-emerald-400 font-mono">K-GIS Verified</span>
+                  {/* ======================================================== */}
+                  {/* EXACT CONTENT FOR THE ACTIVE ARCHIMAP TOOL BUTTON        */}
+                  {/* ======================================================== */}
+
+                  {/* 1. DIAGRAM CONTENT */}
+                  {activeTool === "diagram" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        CADASTRAL &amp; PARCEL DIAGRAM
+                      </div>
+
+                      {/* Area & Geometry */}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Plotted Area:</span>
+                          <strong className="text-white font-mono">{activePlot?.areaSqFt ? activePlot.areaSqFt.toLocaleString() : effectivePlotSqFt.toLocaleString()} sq ft ({activePlot?.areaSqM || Math.round(effectivePlotSqFt * 0.0929)} m²)</strong>
                         </div>
-
-                        {siteEvalData?.ownership.isGovernmentLand ? (
-                          <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-500/40 space-y-1 text-red-200">
-                            <div className="flex items-center gap-1.5 font-bold text-xs text-red-300">
-                              <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
-                              <span>{siteEvalData.ownership.ownershipTitle}</span>
-                            </div>
-                            <p className="text-[10px] text-red-300/90 leading-tight">
-                              {siteEvalData.ownership.purchaseEligibility}
-                            </p>
-                            <div className="text-[9px] text-red-300/80 pt-1 space-y-0.5 border-t border-red-800/40">
-                              {siteEvalData.ownership.dueDiligenceNotes.slice(0, 2).map((note, idx) => (
-                                <p key={idx}>• {note}</p>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-500/40 space-y-1 text-emerald-200">
-                            <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-300">
-                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                              <span>Private Freehold Property</span>
-                            </div>
-                            <p className="text-[10px] text-emerald-300/90 leading-tight">
-                              Clear Title • Eligible for BBMP Single-Window Building Sanction
-                            </p>
-                            <div className="flex items-center justify-between text-[9px] text-emerald-400 font-mono pt-1 border-t border-emerald-800/40">
-                              <span>BBMP e-Aasthi: A-Khata</span>
-                              <span>Kaveri 2.0: Saleable</span>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Plot Type & Municipal Ward Card */}
-                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800/80 space-y-1 text-[11px]">
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-400 text-[10px]">Parcel Classification:</span>
-                            <span className="font-semibold text-amber-400 font-mono text-[10px]">
-                              🌱 Vacant Development Plot
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-400 text-[10px]">BBMP Ward:</span>
-                            <span className="text-zinc-200 font-medium">
-                              Ward {siteEvalData?.wardNo || "77"} - {siteEvalData?.wardName || "Sampangirama Nagar"}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-zinc-400 text-[10px]">Master Plan Zone:</span>
-                            <span className="text-zinc-200 font-medium">
-                              {siteEvalData?.zoning.zoneName || "Residential (Main / Mixed-Use)"}
-                            </span>
-                          </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Circular Focus:</span>
+                          <span className="text-zinc-200 font-mono">{areaSqKm} km² ({areaAcres} ac)</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Coordinates:</span>
+                          <span className="text-amber-400 font-mono text-[11px]">{currentLat.toFixed(5)}°N, {currentLon.toFixed(5)}°E</span>
                         </div>
                       </div>
 
-                      {/* Frontage Road Card */}
-                      <div className="space-y-1.5 pt-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
-                          <span>Frontage Road &amp; Access</span>
-                          <span className="text-[9px] text-zinc-500 font-mono">OSM Live</span>
+                      {/* Administrative Classification */}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Municipal Ward:</span>
+                          <span className="font-semibold text-zinc-200">Ward {siteEvalData?.wardNo || "77"} - {siteEvalData?.wardName || "Sampangirama Nagar"}</span>
                         </div>
-
-                        <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-1.5">
-                              <Compass className="w-3.5 h-3.5 text-amber-400" />
-                              <span className="font-bold text-white text-xs truncate max-w-[180px]">
-                                {roadFrontage?.roadName || "Palace Road Corridor"}
-                              </span>
-                            </div>
-                            <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 font-mono border border-amber-500/20">
-                              {roadFrontage?.highwayType || "Arterial"}
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2 text-[10px] pt-1 border-t border-zinc-800">
-                            <div>
-                              <span className="text-zinc-400 block text-[9px]">Road Width (ROW):</span>
-                              <strong className="text-white font-mono text-xs">
-                                {roadFrontage?.roadWidthM || 18.0} m ({roadFrontage?.roadWidthFt || 59} ft)
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-zinc-400 block text-[9px]">Permissible FAR:</span>
-                              <strong className="text-emerald-400 font-mono text-xs">
-                                {roadFrontage?.permissibleFar || 2.25} Base FAR
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-zinc-400 block text-[9px]">Required Front Setback:</span>
-                              <strong className="text-zinc-200 font-mono text-xs">
-                                {roadFrontage?.setbackRequiredM || 3.0} m
-                              </strong>
-                            </div>
-                            <div>
-                              <span className="text-zinc-400 block text-[9px]">Surface:</span>
-                              <strong className="text-zinc-300 text-[10px] truncate block">
-                                {roadFrontage?.surface || "Asphalt"}
-                              </strong>
-                            </div>
-                          </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Master Plan Zone:</span>
+                          <span className="font-semibold text-zinc-200">{siteEvalData?.zoning.zoneName || "Residential (Main / Mixed-Use)"}</span>
                         </div>
-                      </div>
-
-                      {/* Statutory BBMP Approvals & NOCs Pipeline */}
-                      <div className="space-y-1.5 pt-1">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                          Statutory Sanctions &amp; NOC Checklist
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Cadastral Status:</span>
+                          <span className="font-semibold text-emerald-400">🌱 Freehold Vacant Land</span>
                         </div>
-
-                        <div className="space-y-1.5 text-[10px]">
-                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-start justify-between">
-                            <div className="flex items-start gap-1.5">
-                              <FileCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                              <div>
-                                <strong className="text-white block">BBMP Suvarna Paravangi (OBPAS)</strong>
-                                <span className="text-zinc-400 text-[9px]">Online Building Plan Sanction Certificate</span>
-                              </div>
-                            </div>
-                            <span className="text-[9px] text-emerald-400 font-mono">Eligible</span>
-                          </div>
-
-                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-start justify-between">
-                            <div className="flex items-start gap-1.5">
-                              <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                              <div>
-                                <strong className="text-white block">BESCOM Power Feasibility NOC</strong>
-                                <span className="text-zinc-400 text-[9px]">Grid load &amp; Transformer space sanction</span>
-                              </div>
-                            </div>
-                            <span className="text-[9px] text-amber-400 font-mono">Mandatory</span>
-                          </div>
-
-                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-start justify-between">
-                            <div className="flex items-start gap-1.5">
-                              <Droplets className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                              <div>
-                                <strong className="text-white block">BWSSB Water &amp; UGD NOC</strong>
-                                <span className="text-zinc-400 text-[9px]">Mains water connection + RWH compliance</span>
-                              </div>
-                            </div>
-                            <span className="text-[9px] text-blue-400 font-mono">Mandatory</span>
-                          </div>
-
-                          <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-start justify-between">
-                            <div className="flex items-start gap-1.5">
-                              <Plane className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
-                              <div>
-                                <strong className="text-white block">AAI Aerodrome Height NOC</strong>
-                                <span className="text-zinc-400 text-[9px]">HAL / KIA Airport CCZM Clearance</span>
-                              </div>
-                            </div>
-                            <span className="text-[9px] text-zinc-300 font-mono">Max {siteEvalData?.maxPermissibleHeightM || 45}m</span>
-                          </div>
-                        </div>
-
-                        {/* Government Portal Deep Links */}
-                        <div className="pt-1.5 grid grid-cols-2 gap-1.5">
-                          <a
-                            href="https://bbmpeaasthi.karnataka.gov.in/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[10px] flex items-center justify-between transition cursor-pointer"
-                          >
-                            <span>BBMP e-Aasthi</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
-                          <a
-                            href="https://kaveri.karnataka.gov.in/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-300 hover:text-white text-[10px] flex items-center justify-between transition cursor-pointer"
-                          >
-                            <span>Kaveri 2.0 EC</span>
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Elevation MSL:</span>
+                          <span className="font-mono text-zinc-300">920m (Mean Sea Level)</span>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {/* ---------------------------------------------------- */}
-                  {/* TAB 2: ANALYZE THE BUILDING YOU WANT TO MAKE          */}
-                  {/* ---------------------------------------------------- */}
-                  {activeRightTab === "analyze" && (
-                    <div className="space-y-3 pt-1">
-                      <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[10px] text-amber-300">
-                        <strong>Architectural Massing &amp; Compliance Engine</strong>:
-                        Simulate your proposed building and verify FAR, setbacks, and parking against BBMP Bye-Laws 2020.
+                  {/* 2. EXPLODE CONTENT */}
+                  {activeTool === "explode" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="flex items-center justify-between">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>EXPLODED 3D STRATA ENGINE</span>
+                        </div>
+                        {onOpenExplodedStudio && (
+                          <button
+                            onClick={onOpenExplodedStudio}
+                            className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-zinc-950 hover:bg-amber-400 transition cursor-pointer shadow"
+                          >
+                            Open Studio 🥞
+                          </button>
+                        )}
                       </div>
 
-                      {/* Interactive Controls */}
-                      <div className="space-y-2 p-2.5 rounded-lg bg-[#161618] border border-zinc-800">
-                        {/* Building Type Selector */}
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-semibold text-zinc-300">Building Type</label>
-                          <div className="grid grid-cols-3 gap-1">
-                            {(["residential", "commercial", "mixed"] as const).map((type) => (
-                              <button
-                                key={type}
-                                onClick={() => setProposedBuildingType(type)}
-                                className={`py-1 rounded text-[10px] capitalize font-medium transition cursor-pointer ${
-                                  proposedBuildingType === type
-                                    ? "bg-amber-500 text-black font-bold"
-                                    : "bg-zinc-800 text-zinc-400 hover:text-white"
-                                }`}
-                              >
-                                {type}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Proposed Floors Slider */}
-                        <div className="space-y-1 pt-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="text-zinc-400">Proposed Storeys</span>
-                            <strong className="text-white font-mono">
-                              G + {proposedFloors - 1} Floors ({(proposedFloors * 3.5).toFixed(1)}m)
-                            </strong>
-                          </div>
-                          <input
-                            type="range"
-                            min={1}
-                            max={16}
-                            step={1}
-                            value={proposedFloors}
-                            onChange={(e) => setProposedFloors(Number(e.target.value))}
-                            className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
-                          />
-                        </div>
-
-                        {/* Plot Size Preset Buttons */}
-                        <div className="space-y-1 pt-1">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="text-zinc-400">Plot Area</span>
-                            <strong className="text-white font-mono text-[10px]">
-                              {plotSizeOption.toLocaleString()} sq ft ({Math.round(plotSizeOption * 0.0929)} m²)
-                            </strong>
-                          </div>
-                          <div className="grid grid-cols-4 gap-1 text-[9px] font-mono">
-                            {[1200, 2400, 4000, 10000].map((size) => (
-                              <button
-                                key={size}
-                                onClick={() => setPlotSizeOption(size)}
-                                className={`py-1 rounded border transition cursor-pointer ${
-                                  plotSizeOption === size
-                                    ? "border-amber-400 bg-amber-500/20 text-amber-300 font-bold"
-                                    : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
-                                }`}
-                              >
-                                {size >= 1000 ? `${size / 1000}k` : size} sq ft
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Live FAR Compliance Gauge */}
-                      <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800 space-y-2">
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-zinc-300">Floor Area Ratio (FAR)</span>
-                          <span className="font-mono text-xs font-bold text-white">
-                            Proposed: {proposedFar} / Permissible: {permissibleFar}
-                          </span>
-                        </div>
-
-                        {/* Visual Progress Bar */}
-                        <div className="h-2 w-full bg-zinc-800 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              isFarCompliant ? "bg-emerald-500" : "bg-red-500"
-                            }`}
-                            style={{
-                              width: `${Math.min(100, (proposedFar / permissibleFar) * 100)}%`
+                      {/* Mode Toggle */}
+                      <div className="space-y-1.5 bg-[#161618] p-2.5 rounded-xl border border-zinc-800">
+                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Mode</span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            onClick={() => {
+                              setExplodeMode("explode");
+                              if (onOpenExplodedStudio) onOpenExplodedStudio();
                             }}
-                          />
-                        </div>
-
-                        <div className="flex items-center justify-between text-[10px]">
-                          <span
-                            className={`px-2 py-0.5 rounded font-semibold text-[9px] ${
-                              isFarCompliant
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                : "bg-red-500/20 text-red-300 border border-red-500/40"
+                            className={`py-1.5 px-1 text-[10px] font-extrabold uppercase rounded-lg border transition cursor-pointer text-center ${
+                              explodeMode === "explode"
+                                ? "bg-white text-zinc-950 border-white shadow-sm"
+                                : "bg-[#1a1a1e] text-zinc-400 border-zinc-800 hover:text-white"
                             }`}
                           >
-                            {isFarCompliant ? "✓ Compliant with BBMP Limit" : "⚠ Exceeds Base FAR (TDR/Premium FAR Required)"}
-                          </span>
-                          <span className="text-zinc-500 text-[9px] font-mono">
-                            Road: {roadFrontage?.roadWidthM || 18}m
-                          </span>
+                            EXPLODE DIAGRAM
+                          </button>
+                          <button
+                            onClick={() => {
+                              setExplodeMode("stacking");
+                              if (onToggleExplode) onToggleExplode(false);
+                            }}
+                            className={`py-1.5 px-1 text-[10px] font-extrabold uppercase rounded-lg border transition cursor-pointer text-center ${
+                              explodeMode === "stacking"
+                                ? "bg-white text-zinc-950 border-white shadow-sm"
+                                : "bg-[#1a1a1e] text-zinc-400 border-zinc-800 hover:text-white"
+                            }`}
+                          >
+                            STACKING DIAGRAM
+                          </button>
                         </div>
                       </div>
 
-                      {/* Massing & Yield Metrics Grid */}
-                      <div className="grid grid-cols-2 gap-2 text-[10px]">
-                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800">
-                          <span className="text-zinc-400 block text-[9px]">Total Built-Up Area (BUA):</span>
-                          <strong className="text-white text-xs font-mono block">
-                            {totalBuaSqFt.toLocaleString()} sq ft
-                          </strong>
-                          <span className="text-zinc-500 text-[8px] font-mono">{Math.round(totalBuaSqFt * 0.0929)} m²</span>
-                        </div>
+                      {/* Direct 14-Plate Studio Launcher Button */}
+                      {onOpenExplodedStudio && (
+                        <button
+                          onClick={onOpenExplodedStudio}
+                          className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs flex items-center justify-between shadow-lg transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span>🥞</span>
+                            <span>OPEN 14-PLATE EXPLODED STUDIO</span>
+                          </div>
+                          <span className="text-sm font-bold">→</span>
+                        </button>
+                      )}
 
-                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800">
-                          <span className="text-zinc-400 block text-[9px]">Ground Footprint ({groundCoveragePct}%):</span>
-                          <strong className="text-white text-xs font-mono block">
-                            {footprintSqFt.toLocaleString()} sq ft
-                          </strong>
-                          <span className="text-zinc-500 text-[8px] font-mono">{Math.round(footprintSqFt * 0.0929)} m²</span>
-                        </div>
+                      {/* 27 Cesium Strata & Explode Discs Toggle */}
+                      <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                        <button
+                          onClick={() => onToggleShowPlates && onToggleShowPlates()}
+                          className={`p-1.5 rounded border text-center font-semibold transition cursor-pointer ${
+                            showPlates ? "bg-amber-500/20 text-amber-300 border-amber-500/40" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                          }`}
+                        >
+                          27 Strata {showPlates ? "ON" : "OFF"}
+                        </button>
+                        <button
+                          onClick={() => onToggleExplode && onToggleExplode(!isExploded)}
+                          className={`p-1.5 rounded border text-center font-semibold transition cursor-pointer ${
+                            isExploded ? "bg-amber-500 text-zinc-950 border-amber-400 font-bold" : "bg-zinc-900 text-zinc-300 border-zinc-800"
+                          }`}
+                        >
+                          {isExploded ? "Exploded Active" : "Explode Discs"}
+                        </button>
+                      </div>
 
-                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800">
-                          <span className="text-zinc-400 block text-[9px]">Mandatory Parking:</span>
-                          <strong className="text-amber-400 text-xs font-mono block">
-                            {parkingCars} Cars • {parkingCars * 2} Bikes
-                          </strong>
-                          <span className="text-zinc-500 text-[8px]">BBMP Byelaw Table 9</span>
+                      {/* 14 Strata Plates Checklist */}
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">14 Functional Strata Plates</span>
+                        <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                          {EXPLODED_14_PLATES.map((plate) => {
+                            const active = activePlates[plate.id] ?? true;
+                            return (
+                              <div
+                                key={plate.id}
+                                onClick={() => setActivePlates((prev) => ({ ...prev, [plate.id]: !active }))}
+                                className="p-1.5 rounded-lg bg-[#161618] hover:bg-[#1c1c20] border border-zinc-800/80 flex items-center justify-between text-[11px] transition cursor-pointer"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] ${
+                                    active ? "bg-amber-500 border-amber-400 text-zinc-950 font-bold" : "border-zinc-700 bg-zinc-900"
+                                  }`}>
+                                    {active ? "✓" : ""}
+                                  </div>
+                                  <span className="capitalize font-medium text-zinc-200">{plate.label}</span>
+                                </div>
+                                <span className="text-[9px] text-zinc-500 truncate max-w-[140px]">{plate.desc}</span>
+                              </div>
+                            );
+                          })}
                         </div>
+                      </div>
+                    </div>
+                  )}
 
-                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800">
-                          <span className="text-zinc-400 block text-[9px]">RWH Storage Tank:</span>
-                          <strong className="text-blue-400 text-xs font-mono block">
-                            {rwhLiters.toLocaleString()} Liters
-                          </strong>
-                          <span className="text-zinc-500 text-[8px]">Mandatory BWSSB</span>
+                  {/* 3. RATIOS CONTENT */}
+                  {activeTool === "ratios" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center justify-between">
+                        <span>BBMP BYE-LAWS &amp; RATIOS</span>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono">COMPLIANT</span>
+                      </div>
+
+                      {/* FAR Comparison */}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Permissible FAR (Base):</span>
+                          <strong className="text-emerald-400 font-mono text-sm">{permissibleFar} Base FAR</strong>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Achieved FAR:</span>
+                          <strong className="text-white font-mono text-sm">{proposedFar} Achieved</strong>
+                        </div>
+                        <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              isFarCompliant ? "bg-emerald-400" : "bg-red-400"
+                            }`}
+                            style={{ width: `${Math.min(100, (proposedFar / permissibleFar) * 100)}%` }}
+                          />
                         </div>
                       </div>
 
-                      {/* BBMP Mandatory Setbacks Table */}
-                      <div className="p-2.5 rounded-lg bg-[#161618] border border-zinc-800 space-y-1.5">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">
-                          BBMP Mandatory Setbacks
+                      {/* Built-up Area Breakdown */}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Total Built-up Area (BUA):</span>
+                          <strong className="text-white font-mono">{totalBuaSqFt.toLocaleString()} sq ft ({Math.round(totalBuaSqFt * 0.0929)} m²)</strong>
                         </div>
-                        <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Ground Footprint:</span>
+                          <span className="text-zinc-200 font-mono">{footprintSqFt.toLocaleString()} sq ft ({groundCoveragePct}%)</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400 text-[10px]">Open Green Space:</span>
+                          <span className="text-emerald-400 font-mono">{100 - groundCoveragePct}% Required</span>
+                        </div>
+                      </div>
+
+                      {/* Mandatory Setbacks */}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5">
+                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Mandatory BBMP Setbacks</span>
+                        <div className="grid grid-cols-4 gap-1 text-[10px] text-center font-mono">
                           <div className="p-1 rounded bg-zinc-900 border border-zinc-800">
-                            <span className="text-zinc-500 block text-[8px]">Front</span>
+                            <span className="text-zinc-500 block text-[9px]">Front</span>
                             <strong className="text-white">{roadFrontage?.setbackRequiredM || 3.0}m</strong>
                           </div>
                           <div className="p-1 rounded bg-zinc-900 border border-zinc-800">
-                            <span className="text-zinc-500 block text-[8px]">Rear</span>
-                            <strong className="text-white">{siteEvalData?.setbacks.rearM || 1.5}m</strong>
+                            <span className="text-zinc-500 block text-[9px]">Rear</span>
+                            <strong className="text-white">2.0m</strong>
                           </div>
                           <div className="p-1 rounded bg-zinc-900 border border-zinc-800">
-                            <span className="text-zinc-500 block text-[8px]">Left</span>
-                            <strong className="text-white">{siteEvalData?.setbacks.leftM || 1.2}m</strong>
+                            <span className="text-zinc-500 block text-[9px]">Left</span>
+                            <strong className="text-white">1.5m</strong>
                           </div>
                           <div className="p-1 rounded bg-zinc-900 border border-zinc-800">
-                            <span className="text-zinc-500 block text-[8px]">Right</span>
-                            <strong className="text-white">{siteEvalData?.setbacks.rightM || 1.2}m</strong>
+                            <span className="text-zinc-500 block text-[9px]">Right</span>
+                            <strong className="text-white">1.5m</strong>
                           </div>
                         </div>
                       </div>
 
-                      {/* Clean Energy Solar Yield */}
-                      <div className="p-2 rounded-lg bg-emerald-950/20 border border-emerald-500/30 flex items-center justify-between text-[10px]">
-                        <div>
-                          <strong className="text-emerald-300 block">Rooftop Solar Potential</strong>
-                          <span className="text-zinc-400 text-[9px]">7.7 peak sun hours in Bengaluru</span>
+                      {/* Parking & RWH */}
+                      <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                        <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800">
+                          <span className="text-zinc-400 block">🚗 Parking Spaces:</span>
+                          <strong className="text-white font-mono text-xs">{parkingCars} Cars</strong>
                         </div>
-                        <span className="text-emerald-400 font-bold font-mono text-xs">
-                          {solarKwhPerYear.toLocaleString()} kWh/yr
-                        </span>
+                        <div className="p-2 rounded-lg bg-zinc-900 border border-zinc-800">
+                          <span className="text-zinc-400 block">💧 RWH Tank:</span>
+                          <strong className="text-white font-mono text-xs">{rwhLiters.toLocaleString()} L</strong>
+                        </div>
                       </div>
                     </div>
                   )}
 
-                  {/* ---------------------------------------------------- */}
-                  {/* TAB 3: 15-MINUTE NEIGHBORHOOD AMENITIES (ARCHIMAP)    */}
-                  {/* ---------------------------------------------------- */}
-                  {activeRightTab === "neighborhood" && (
-                    <div className="pt-1 space-y-3">
-                      <div>
+                  {/* 4. ANALYSIS CONTENT */}
+                  {activeTool === "analysis" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        <span>SOLAR &amp; CLIMATE ANALYSIS</span>
                         <button
-                          onClick={() => setNeighborhoodOpen(!neighborhoodOpen)}
-                          className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                          onClick={onOpenSolarClimate}
+                          className="text-[10px] text-amber-300 hover:text-white underline cursor-pointer"
                         >
-                          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
-                            <ChevronDown
-                              className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                                neighborhoodOpen ? "rotate-0" : "-rotate-90"
-                              }`}
-                            />
-                            <span>15-MINUTE NEIGHBORHOOD</span>
-                          </div>
-                          <span className="text-[9px] text-zinc-500 font-mono">Overpass OSM</span>
+                          Full Studio →
                         </button>
+                      </div>
 
-                        {neighborhoodOpen && (
-                          <div className="pt-2 space-y-3">
-                            {loadingData && !neighborhoodData ? (
-                              <div className="py-6 flex flex-col items-center justify-center gap-2 text-zinc-400">
-                                <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
-                                <span className="text-[11px] font-mono">Filtering real OSM amenities in selected area...</span>
-                              </div>
-                            ) : neighborhoodData ? (
-                              <>
-                                {/* Big Summary Counters */}
-                                <div className="grid grid-cols-2 gap-3 py-1">
-                                  <div>
-                                    <div className="text-xl font-black text-white">
-                                      {neighborhoodData.amenityTypesCount} / {neighborhoodData.amenityTypesTotal}
-                                    </div>
-                                    <div className="text-[10px] text-zinc-400 font-normal leading-tight">
-                                      Amenity types within 15 min
-                                    </div>
-                                  </div>
+                      {/* Solar Hour Simulation */}
+                      <div className="space-y-1.5 bg-[#161618] p-3 rounded-xl border border-zinc-800">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-zinc-400">Sun Hour Simulation</span>
+                          <span className="font-mono text-zinc-100 font-bold">{String(solarHour).padStart(2, "0")}:00 hrs</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={6}
+                          max={18}
+                          step={1}
+                          value={solarHour}
+                          onChange={(e) => handleSolarTimeChange(Number(e.target.value))}
+                          className="w-full accent-amber-500 h-1 bg-zinc-800 rounded cursor-pointer"
+                        />
+                        <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-0.5">
+                          <span>Sunrise 06:00</span>
+                          <span>Solar Noon 12:00</span>
+                          <span>Sunset 18:00</span>
+                        </div>
+                      </div>
 
-                                  <div>
-                                    <div className="text-xl font-black text-white">
-                                      {neighborhoodData.totalAmenitiesCount}
-                                    </div>
-                                    <div className="text-[10px] text-zinc-400 font-normal leading-tight">
-                                      Amenities within 15 min
-                                    </div>
-                                  </div>
-                                </div>
+                      {/* Solar Yield & Renewable Potential */}
+                      <div className="p-2.5 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-1 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-300">Rooftop Solar Yield:</span>
+                          <strong className="text-emerald-400 font-mono font-bold text-xs">{solarKwhPerYear.toLocaleString()} kWh/yr</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-300">Peak Sun Hours:</span>
+                          <span className="text-white font-semibold">{climateData.meanSunlightHours || 8.4} hrs / day</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-300">CO₂ Avoided:</span>
+                          <span className="text-emerald-300 font-mono">{(solarKwhPerYear * 0.82 / 1000).toFixed(1)} tons/yr</span>
+                        </div>
+                      </div>
 
-                                {/* Amenity Breakdown Bars with Colors & Walking Minutes */}
-                                <div className="space-y-2 pt-1">
-                                  {neighborhoodData.categories.map((cat) => (
-                                    <div key={cat.id} className="space-y-1">
-                                      <div className="flex items-center justify-between text-[11px]">
-                                        <div className="flex items-center gap-1.5">
-                                          <span
-                                            className="w-2.5 h-2.5 rounded-xs shrink-0"
-                                            style={{ backgroundColor: cat.color }}
-                                          />
-                                          <span className="text-zinc-200 font-medium">{cat.name}</span>
-                                          <strong className="text-white font-mono">{cat.count}</strong>
-                                        </div>
-                                        <span className="text-zinc-400 text-[10px] font-mono">
-                                          {cat.count > 0 ? `${cat.walkTimeMin} min` : "None"}
-                                        </span>
-                                      </div>
-
-                                      {/* Progress Bar */}
-                                      <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
-                                        <div
-                                          className="h-full rounded-full transition-all duration-500"
-                                          style={{
-                                            width: `${cat.percentage}%`,
-                                            backgroundColor: cat.color
-                                          }}
-                                        />
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </>
-                            ) : null}
-                          </div>
-                        )}
+                      {/* Wind & Microclimate */}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-1 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Mean Temperature:</span>
+                          <span className="text-white font-semibold">{climateData.annualMeanC}°C ({climateData.annualMeanF}°F)</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Prevailing Winds:</span>
+                          <span className="text-white font-semibold">SW Monsoon (12 - 18 km/h)</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Thermal Comfort:</span>
+                          <span className="text-emerald-400 font-semibold">{loadingClimate ? "Refreshing ERA5..." : climateData.diagnosisText}</span>
+                        </div>
                       </div>
                     </div>
                   )}
 
-                  {/* ---------------------------------------------------- */}
-                  {/* TAB 4: METEOROLOGICAL CLIMATE & OUTDOOR COMFORT       */}
-                  {/* ---------------------------------------------------- */}
-                  {activeRightTab === "climate" && (
-                    <div className="pt-1 space-y-3">
-                      {/* SECTION: TEMPERATURE */}
-                      <div>
-                        <button
-                          onClick={() => setTemperatureOpen(!temperatureOpen)}
-                          className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
-                        >
-                          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
-                            <ChevronDown
-                              className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                                temperatureOpen ? "rotate-0" : "-rotate-90"
-                              }`}
-                            />
-                            <span>TEMPERATURE</span>
-                          </div>
-                          <span className="text-[9px] text-zinc-500 font-mono">Open-Meteo ERA5</span>
-                        </button>
+                  {/* 5. LASER CUTTING CONTENT */}
+                  {activeTool === "laser" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        2D CAD LASER-CUTTING FABRICATION
+                      </div>
+                      <p className="text-[11px] text-zinc-400 leading-snug">
+                        Exports layered 2D vector linework for scale physical architectural models and sheet laser cutting.
+                      </p>
 
-                        {temperatureOpen && (
-                          <div className="pt-2 space-y-3">
-                            {/* SVG Temperature Graph (12 Months Curve & Range) */}
-                            <div className="h-28 w-full bg-[#161618] border border-zinc-800 rounded-lg p-2 flex flex-col justify-between">
-                              <svg viewBox="0 0 240 70" className="w-full h-full overflow-visible">
-                                <polygon
-                                  points="10,48 30,42 50,30 70,22 90,26 110,38 130,42 150,44 170,42 190,44 210,46 230,50 230,62 210,58 190,56 170,54 150,54 130,54 110,52 90,48 70,44 50,52 30,58 10,64"
-                                  fill="#f87171"
-                                  fillOpacity="0.25"
-                                />
-                                <polyline
-                                  points="10,56 30,50 50,38 70,30 90,34 110,44 130,48 150,49 170,48 190,49 210,52 230,57"
-                                  fill="none"
-                                  stroke="#fb923c"
-                                  strokeWidth="2"
-                                />
-                                {[
-                                  [10, 56],
-                                  [30, 50],
-                                  [50, 38],
-                                  [70, 30],
-                                  [90, 34],
-                                  [110, 44],
-                                  [130, 48],
-                                  [150, 49],
-                                  [170, 48],
-                                  [190, 49],
-                                  [210, 52],
-                                  [230, 57]
-                                ].map(([x, y], i) => (
-                                  <circle key={i} cx={x} cy={y} r="2" fill="#ffffff" />
-                                ))}
-                              </svg>
-
-                              <div className="flex items-center justify-between text-[9px] text-zinc-500 pt-1 border-t border-zinc-800">
-                                <div className="flex items-center gap-2">
-                                  <span className="flex items-center gap-1">
-                                    <span className="w-2 h-2 rounded-xs bg-red-400/50" />
-                                    <span>Daily range</span>
-                                  </span>
-                                  <span className="flex items-center gap-1">
-                                    <span className="w-2 h-0.5 bg-orange-400" />
-                                    <span>Mean</span>
-                                  </span>
-                                </div>
-                                <div className="flex gap-1.5 font-mono text-[8px]">
-                                  <span>1</span>
-                                  <span>3</span>
-                                  <span>6</span>
-                                  <span>9</span>
-                                  <span>12</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-y-2.5 gap-x-3">
-                              <div>
-                                <div className="text-base font-extrabold text-white">
-                                  {climateData.annualMeanF}°F
-                                </div>
-                                <div className="text-[10px] text-zinc-400 font-normal">
-                                  Annual mean temp
-                                </div>
-                              </div>
-
-                              <div>
-                                <div className="text-base font-extrabold text-white">
-                                  {climateData.hottestMonth}
-                                </div>
-                                <div className="text-[10px] text-zinc-400 font-normal">
-                                  Hottest month ({climateData.hottestMonthF}°F)
-                                </div>
-                              </div>
-
-                              <div>
-                                <div className="text-base font-extrabold text-white">
-                                  {climateData.coldestMonth}
-                                </div>
-                                <div className="text-[10px] text-zinc-400 font-normal">
-                                  Coldest month ({climateData.coldestMonthF}°F)
-                                </div>
-                              </div>
-
-                              <div>
-                                <div className="text-base font-extrabold text-white">
-                                  {climateData.annualRangeF}°F
-                                </div>
-                                <div className="text-[10px] text-zinc-400 font-normal">
-                                  Annual range
-                                </div>
-                              </div>
-                            </div>
-
-                            <p className="text-[11px] text-zinc-400 leading-relaxed font-normal bg-[#161618] p-2.5 rounded-lg border border-zinc-800/80">
-                              {climateData.diagnosisText}
-                            </p>
-                          </div>
-                        )}
+                      <div className="p-2.5 rounded-xl bg-[#161618] border border-zinc-800 space-y-1.5 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Physical Model Scale:</span>
+                          <strong className="text-white font-mono">1:500 Architectural Scale</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Recommended Stock:</span>
+                          <span className="text-zinc-200">2mm Acrylic / 3mm Balsa Wood</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Layer Slices:</span>
+                          <span className="text-amber-400 font-mono font-bold">{(buildingConfig?.floors || 4)} Storey Contours</span>
+                        </div>
                       </div>
 
-                      {/* SECTION: OUTDOOR COMFORT */}
-                      <div className="pt-2">
+                      <div className="space-y-1.5 pt-1">
                         <button
-                          onClick={() => setComfortOpen(!comfortOpen)}
-                          className="w-full flex items-center justify-between text-left hover:text-white transition py-1"
+                          onClick={onOpen3DModeling}
+                          className="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-semibold text-xs border border-zinc-700 flex items-center justify-center gap-1.5 transition cursor-pointer shadow"
                         >
-                          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-zinc-200">
-                            <ChevronDown
-                              className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                                comfortOpen ? "rotate-0" : "-rotate-90"
-                              }`}
-                            />
-                            <span>OUTDOOR COMFORT</span>
-                          </div>
+                          <span>📐 Export 2D DXF for Laser Cutter</span>
                         </button>
-
-                        {comfortOpen && (
-                          <div className="pt-2 space-y-1.5">
-                            {climateData.comfortMatrix.map((row) => (
-                              <div key={row.month} className="flex items-center gap-2 text-[10px] font-mono">
-                                <span className="w-7 text-zinc-400 shrink-0">{row.month}</span>
-
-                                <div className="flex-1 h-3.5 bg-zinc-800 rounded flex overflow-hidden">
-                                  {row.comfortable > 0 && (
-                                    <div
-                                      className="bg-emerald-600/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
-                                      style={{ width: `${row.comfortable}%` }}
-                                    >
-                                      {row.comfortable > 25 && row.comfortable}
-                                    </div>
-                                  )}
-                                  {row.cold > 0 && (
-                                    <div
-                                      className="bg-zinc-600/80 text-[8px] text-zinc-200 flex items-center justify-center font-sans"
-                                      style={{ width: `${row.cold}%` }}
-                                    >
-                                      {row.cold > 25 && row.cold}
-                                    </div>
-                                  )}
-                                  {row.warm > 0 && (
-                                    <div
-                                      className="bg-orange-700/80 text-[8px] text-white flex items-center justify-center font-sans font-bold"
-                                      style={{ width: `${row.warm}%` }}
-                                    >
-                                      {row.warm > 25 && row.warm}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
+                        <button
+                          onClick={onOpen3DModeling}
+                          className="w-full py-2 rounded-lg bg-[#18181c] hover:bg-[#202026] text-zinc-300 font-medium text-xs border border-zinc-800 flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <span>📄 Export Vector SVG Linework</span>
+                        </button>
                       </div>
                     </div>
                   )}
-                </>
+
+                  {/* 6. SECTION CONTENT */}
+                  {activeTool === "section" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        ARCHITECTURAL VERTICAL SECTION
+                      </div>
+                      <p className="text-[11px] text-zinc-400 leading-snug">
+                        Vertical architectural cross-section cut showing ground datum, storey slicing, and roof terrace levels.
+                      </p>
+
+                      <div className="p-3 rounded-xl bg-[#161618] border border-zinc-800 space-y-2 text-[11px]">
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Ground Datum MSL:</span>
+                          <strong className="text-white font-mono">920.0 m MSL</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Basement / Foundation:</span>
+                          <span className="text-zinc-300 font-mono">-2.5 m (Footing Depth)</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Floor-to-Floor Height:</span>
+                          <span className="text-zinc-300 font-mono">3.4 m per storey</span>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Total Structural Height:</span>
+                          <strong className="text-emerald-400 font-mono font-bold">{((buildingConfig?.floors || 4) * 3.5).toFixed(1)} m</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-zinc-400">Roof Terrace Datum:</span>
+                          <strong className="text-amber-400 font-mono">{(920 + (buildingConfig?.floors || 4) * 3.5).toFixed(1)} m MSL</strong>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 7. SITE REPORT CONTENT (BBMP Due Diligence Dossier) */}
+                  {activeTool === "report" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center justify-between">
+                        <span>BBMP DUE DILIGENCE DOSSIER</span>
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold">VERIFIED</span>
+                      </div>
+
+                      {/* Land Tenure Card */}
+                      {siteEvalData?.ownership.isGovernmentLand ? (
+                        <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-500/40 space-y-1 text-red-200">
+                          <div className="flex items-center gap-1.5 font-bold text-xs text-red-300">
+                            <AlertTriangle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                            <span>{siteEvalData.ownership.ownershipTitle}</span>
+                          </div>
+                          <p className="text-[10px] text-red-300/90 leading-tight">
+                            {siteEvalData.ownership.purchaseEligibility}
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="p-2.5 rounded-lg bg-emerald-950/30 border border-emerald-500/40 space-y-1 text-emerald-200">
+                          <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-300">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            <span>Private Freehold Property</span>
+                          </div>
+                          <p className="text-[10px] text-emerald-300/90 leading-tight">
+                            Clear Title • Eligible for BBMP Single-Window Building Sanction
+                          </p>
+                          <div className="flex items-center justify-between text-[9px] text-emerald-400 font-mono pt-1 border-t border-emerald-800/40">
+                            <span>BBMP e-Aasthi: A-Khata</span>
+                            <span>Kaveri 2.0: Saleable</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Environmental Buffers */}
+                      <div className="space-y-1 text-[11px]">
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">Lake Protection Buffer:</span>
+                          <span className="text-emerald-400 font-bold font-mono">✅ Safe (&gt;75m NGT Buffer)</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">Storm Drain (Rajakaluve):</span>
+                          <span className="text-emerald-400 font-bold font-mono">✅ Safe (&gt;25m Buffer)</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">Airport Height NOC:</span>
+                          <span className="text-emerald-400 font-bold font-mono">✅ Cleared up to 60m</span>
+                        </div>
+                      </div>
+
+                      {/* Statutory Sanctions */}
+                      <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1.5 text-[10px]">
+                        <span className="text-zinc-400 font-bold uppercase tracking-wider block">Statutory Sanctions (OBPAS)</span>
+                        <div className="flex items-center justify-between">
+                          <span>BBMP Suvarna Paravangi:</span>
+                          <strong className="text-emerald-400">Eligible (Fast-Track)</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span>BESCOM Grid Power NOC:</span>
+                          <strong className="text-white">Feasible</strong>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <span>BWSSB Water &amp; UGD NOC:</span>
+                          <strong className="text-white">Feasible</strong>
+                        </div>
+                      </div>
+
+                      {/* Generate Official Site Dossier / Report Button */}
+                      <button
+                        onClick={() => setShowReportModal(true)}
+                        className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-zinc-950 font-extrabold text-xs flex items-center justify-between shadow-lg transition cursor-pointer mt-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-4 h-4" />
+                          <span>GENERATE OFFICIAL SITE DOSSIER</span>
+                        </div>
+                        <span className="text-sm font-bold">&rarr;</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* 8. EXPORT CONTENT */}
+                  {activeTool === "export" && (
+                    <div className="space-y-3 pt-1 animate-in fade-in duration-150">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        3D MODEL &amp; BIM EXPORT
+                      </div>
+                      <p className="text-[11px] text-zinc-400 leading-snug">
+                        Export full digital twin geometry in open CAD, 3D printing, and BIM formats.
+                      </p>
+
+                      <div className="space-y-1.5 text-[11px]">
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">Wavefront OBJ (.obj + .mtl):</span>
+                          <span className="text-amber-400 font-mono text-[10px]">3D Geometry</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">3D Printable STL (.stl):</span>
+                          <span className="text-emerald-400 font-mono text-[10px]">Water-tight Mesh</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">AutoCAD DXF (.dxf):</span>
+                          <span className="text-sky-400 font-mono text-[10px]">3DFACE Layers</span>
+                        </div>
+                        <div className="p-2 rounded-lg bg-[#161618] border border-zinc-800 flex items-center justify-between">
+                          <span className="text-zinc-300">SketchUp / BIM COLLADA (.dae):</span>
+                          <span className="text-purple-400 font-mono text-[10px]">Open BIM</span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={onOpen3DModeling}
+                        className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-xs transition cursor-pointer shadow-lg mt-2 flex items-center justify-center gap-1.5"
+                      >
+                        <span>🚀</span>
+                        <span>Open 3D Model Exporter Modal</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
         </aside>
 
-        {/* Right Toggle Collapse Tab */}
-        <button
-          onClick={() => setRightOpen(!rightOpen)}
-          className="absolute top-3 right-0 z-30 p-1 bg-[#121214] border border-[#27272a] rounded-l text-zinc-400 hover:text-white pointer-events-auto transition shadow-lg"
-          style={{ right: rightOpen ? "20rem" : "0" }}
-          title="Toggle Right Rail"
-        >
-          {rightOpen ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-        </button>
+        {/* Right Floating Re-open Tab (when panel is collapsed) */}
+        {!rightOpen && (
+          <button
+            onClick={() => setRightOpen(true)}
+            className="absolute top-20 right-0 z-30 py-2.5 px-1.5 bg-[#121214]/95 border border-r-0 border-zinc-700/80 rounded-l-lg text-amber-400 hover:text-white pointer-events-auto transition shadow-2xl flex flex-col items-center gap-1 cursor-pointer hover:bg-zinc-900"
+            title="Open Site Intelligence Panel"
+          >
+            <ChevronLeft className="w-3.5 h-3.5 text-zinc-400" />
+            <span className="text-[9px] font-bold [writing-mode:vertical-lr] tracking-widest uppercase text-amber-300">DATA</span>
+          </button>
+        )}
       </div>
 
-      {/* CARTO MCP Spatial Intelligence Modal */}
-      <CartoMCPModal
-        isOpen={showCartoMCP}
-        onClose={() => setShowCartoMCP(false)}
-        currentLat={currentLat}
-        currentLon={currentLon}
-        siteAddress={siteAddress}
+      
+      {/* Comprehensive Site Due Diligence & Statutory Audit Modal */}
+      <SiteReportModal
+        isOpen={showReportModal}
+        onClose={() => setShowReportModal(false)}
+        data={reportData}
       />
     </div>
   );

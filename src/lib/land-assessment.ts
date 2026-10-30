@@ -2,7 +2,8 @@ import { z } from "zod";
 import { AgentMessage } from "./naksha-tools";
 
 export type LandIntent = "none" | "ownership" | "purchase" | "availability" | "planning" | "adjustment" | "constraints";
-export function landIntent(query: string, previousQuery = ""): LandIntent {
+export function landIntent(query: string, _previousQuery = ""): LandIntent {
+  void _previousQuery;
   const q = query.toLowerCase();
   if (/^\s*undo\b/.test(q)) return "none";
   const specific = /\b(here|this (?:plot|land|site|property|location)|my (?:plot|land|site)|selected (?:plot|site)|g\s*\+\s*\d+)\b/.test(q);

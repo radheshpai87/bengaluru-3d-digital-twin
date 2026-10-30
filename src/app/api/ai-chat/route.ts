@@ -15,7 +15,7 @@ export interface MapAction {
 
 export async function POST(req: NextRequest) {
   try {
-    const { messages, toolsEnabled } = parseConversation(await readRequestJson(req));
+    const { messages } = parseConversation(await readRequestJson(req));
     const query = messages.findLast(message => message.role === "user")?.content || "";
     const assessment = assessLand(messages);
     const referenceQuestion = /\b(far|setbacks?|zoning|rules?|regulations?|byelaws?|advertis\w*|signage|billboards?|hoardings?)\b/i.test(query);

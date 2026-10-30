@@ -21,7 +21,14 @@ import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import Link from "next/link";
-import { PenTool, RotateCcw, Layers, Sparkles, Home } from "lucide-react";
+import { PenTool, RotateCcw, Layers, Home, ShieldAlert, X } from "lucide-react";
+import {
+  validatePointPlacement,
+  validatePolygonPlot,
+  initializePlacementDatabases,
+  isCesiumBuildingFeature,
+  checkCesiumPolygonOccupancy
+} from "@/utils/PlotPlacementValidator";
 import {
   createRectangularCorners,
   calculatePolygonAreaAndLengths,
@@ -576,6 +583,20 @@ export default function CesiumMapViewer() {
   const plotCornersRef = useRef<[number, number][]>([]);
   const renderPlotVisualsRef = useRef<(corners: [number, number][]) => void>(() => {});
 
+  // Vacant Land Plotting Enforcement Alert
+  const [plotPlacementAlert, setPlotPlacementAlert] = useState<{
+    type: string;
+    entityName?: string;
+    message: string;
+    dataSource: string;
+    statutoryRule?: string;
+    recommendation?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    initializePlacementDatabases();
+  }, []);
+
   // Camera & view telemetry (Defaults to 3D isometric axonometric perspective)
   const [cameraState, setCameraState] = useState({
     lat: 12.9791,
@@ -828,7 +849,7 @@ export default function CesiumMapViewer() {
         }
       });
 
-      // 5. Site Center and Perimeter Resize Interactive Markers
+      // 5. Site Center and Perimeter Markers (Locked once selected)
       const elev = siteCoordinatesRef.current.elevation || 920;
       ds.entities.add({
         id: "site-center-pin",
@@ -842,7 +863,7 @@ export default function CesiumMapViewer() {
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
         label: {
-          text: "● Site Center · Drag to Move",
+          text: "● Site Center (Locked)",
           font: "bold 11px ui-monospace, monospace",
           fillColor: Cesium.Color.fromCssColorString("#34d399"),
           showBackground: true,
@@ -856,7 +877,7 @@ export default function CesiumMapViewer() {
       const [hLon, hLat] = getPerimeterPoint(lon, lat, r);
       ds.entities.add({
         id: "perimeter-resize-pin",
-        name: "Perimeter Resize Marker",
+        name: "Perimeter Marker",
         position: Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2),
         point: {
           pixelSize: 13,
@@ -866,7 +887,7 @@ export default function CesiumMapViewer() {
           disableDepthTestDistance: Number.POSITIVE_INFINITY
         },
         label: {
-          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Drag to Resize`,
+          text: `↔ ${(r >= 1000 ? (r / 1000).toFixed(2) + " km" : r + " m")} · Boundary`,
           font: "bold 11px ui-monospace, monospace",
           fillColor: Cesium.Color.fromCssColorString("#6ee7b7"),
           showBackground: true,
@@ -884,304 +905,32 @@ export default function CesiumMapViewer() {
     }
   }, [baseMap, viewMode]);
 
-  // Archimaps Exploded Axonometric View: 7 suspended circular disc plates matching Image 0 reference
+  // Archimaps Exploded View: Exclusively managed inside ExplodedDiagramStudio modal
   const handleToggleExplode = useCallback((forcedState?: boolean) => {
-    const Cesium = cesiumRef.current;
     const viewer = viewerRef.current;
     const osmBuildings = osmBuildingsRef.current;
-    if (!Cesium || !viewer) return;
+    const Cesium = cesiumRef.current;
 
     const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
     isExplodedRef.current = nextState;
     setIsExploded(nextState);
 
-    const lat = siteCoordinatesRef.current.lat;
-    const lon = siteCoordinatesRef.current.lon;
-    const groundZ = siteCoordinatesRef.current.elevation || 920;
-    const r = focusRadiusMRef.current;
-    const cosLat = Math.cos((lat * Math.PI) / 180);
-
-    const center = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
-    const upVector = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(center);
-
-    // 1. Shift 3D Buildings Layer vertically by +144 meters to sit on Plate 4
-    if (osmBuildings) {
-      if (nextState) {
-        const buildingTranslation = Cesium.Cartesian3.multiplyByScalar(
-          upVector,
-          144.0,
-          new Cesium.Cartesian3()
-        );
-        osmBuildings.modelMatrix = Cesium.Matrix4.fromTranslation(buildingTranslation);
-      } else {
-        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
-      }
-    }
-
-    // 2. Strata layer exploded state & plumb lines
-    if (explodePlumbLinesDSRef.current) {
+    // Clean up any legacy Cesium in-map strata entities
+    if (viewer && explodePlumbLinesDSRef.current) {
       viewer.dataSources.remove(explodePlumbLinesDSRef.current);
       explodePlumbLinesDSRef.current = null;
     }
-
-    if (nextState) {
-      const strataDS = new Cesium.CustomDataSource("archimap-explode-strata-plates");
-
-      // The 7 architectural strata tiers matching Image 0:
-      const STRATA_TIERS_CESIUM = [
-        { name: "Plate 0 · base", label: "base", elev: 2, color: "#334155", alpha: 0.35, scale: 1.0 },
-        { name: "Plate 1 · Green", label: "Green", elev: 38, color: "#10b981", alpha: 0.40, scale: 0.98 },
-        { name: "Plate 2 · Water", label: "Water", elev: 74, color: "#06b6d4", alpha: 0.42, scale: 0.96 },
-        { name: "Plate 3 · Transport", label: "Transport", elev: 110, color: "#f59e0b", alpha: 0.42, scale: 0.94 },
-        { name: "Plate 4 · Building", label: "Building", elev: 146, color: "#64748b", alpha: 0.48, scale: 0.92 },
-        { name: "Plate 5 · Site", label: "Site", elev: 186, color: "#eab308", alpha: 0.52, scale: 0.90 },
-        { name: "Plate 6 · Trees", label: "Trees", elev: 226, color: "#22c55e", alpha: 0.45, scale: 0.88 }
-      ];
-
-      // A. Add Suspended Circular Discs with Perimeter Rings & Callout Labels
-      STRATA_TIERS_CESIUM.forEach((tier) => {
-        const plateRadius = r * tier.scale;
-        const plateHeight = groundZ + tier.elev;
-        const plateCenter = Cesium.Cartesian3.fromDegrees(lon, lat, plateHeight);
-
-        // Circular disc plane
-        strataDS.entities.add({
-          name: tier.name,
-          position: plateCenter,
-          ellipse: {
-            semiMajorAxis: plateRadius,
-            semiMinorAxis: plateRadius,
-            height: plateHeight,
-            material: Cesium.Color.fromCssColorString(tier.color).withAlpha(tier.alpha),
-            outline: true,
-            outlineColor: Cesium.Color.fromCssColorString(tier.color).withAlpha(0.95),
-            outlineWidth: 2
-          }
-        });
-
-        // Callout text label on the right (+X / East edge) matching Image 0 diagram
-        const labelLon = lon + plateRadius / (111320 * cosLat);
-        strataDS.entities.add({
-          name: `${tier.label} Callout`,
-          position: Cesium.Cartesian3.fromDegrees(labelLon, lat, plateHeight),
-          point: {
-            pixelSize: 6,
-            color: Cesium.Color.WHITE,
-            outlineColor: Cesium.Color.fromCssColorString(tier.color),
-            outlineWidth: 2,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          },
-          label: {
-            text: `── ${tier.label}`,
-            font: "bold 13px ui-monospace, sans-serif",
-            fillColor: Cesium.Color.WHITE,
-            showBackground: true,
-            backgroundColor: Cesium.Color.fromCssColorString("#121214").withAlpha(0.88),
-            backgroundPadding: new Cesium.Cartesian2(8, 4),
-            pixelOffset: new Cesium.Cartesian2(48, 0),
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          }
-        });
-      });
-
-      // A1. Plate 6 (Trees): Scattered Green Canopy Points matching Image 0
-      const treeElev = groundZ + 226;
-      const treeRadius = r * 0.84;
-      for (let i = 0; i < 85; i++) {
-        const ang = (i * 137.508 * Math.PI) / 180;
-        const dist = Math.sqrt((i + 0.5) / 85) * treeRadius;
-        const pX = Math.cos(ang) * dist;
-        const pY = Math.sin(ang) * dist;
-        const pLon = lon + pX / (111320 * cosLat);
-        const pLat = lat + pY / 111320;
-        strataDS.entities.add({
-          name: `Strata Canopy Dot ${i + 1}`,
-          position: Cesium.Cartesian3.fromDegrees(pLon, pLat, treeElev + 1.2),
-          point: {
-            pixelSize: 6 + (i % 4) * 2,
-            color: Cesium.Color.fromCssColorString(i % 3 === 0 ? "#15803d" : i % 2 === 0 ? "#22c55e" : "#16a34a").withAlpha(0.85),
-            outlineColor: Cesium.Color.fromCssColorString("#14532d"),
-            outlineWidth: 1,
-            disableDepthTestDistance: Number.POSITIVE_INFINITY
-          }
-        });
-      }
-
-      // A2. Plate 5 (Site): Cadastral Site Plot Boundary & Setback Footprint
-      const siteElev = groundZ + 186;
-      const halfPlotM = Math.min(r * 0.24, 75);
-      const siteRectPositions = [
-        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon + halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon + halfPlotM / (111320 * cosLat), lat + halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat + halfPlotM / 111320, siteElev + 1.2),
-        Cesium.Cartesian3.fromDegrees(lon - halfPlotM / (111320 * cosLat), lat - halfPlotM / 111320, siteElev + 1.2)
-      ];
-      strataDS.entities.add({
-        name: "Strata Site Cadastral Boundary",
-        polyline: {
-          positions: siteRectPositions,
-          width: 3.0,
-          material: Cesium.Color.fromCssColorString("#eab308")
-        }
-      });
-      // Inner setback line
-      const innerPlotM = halfPlotM * 0.78;
-      strataDS.entities.add({
-        name: "Strata Site Setback Zone",
-        polyline: {
-          positions: [
-            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon + innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon + innerPlotM / (111320 * cosLat), lat + innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat + innerPlotM / 111320, siteElev + 1.2),
-            Cesium.Cartesian3.fromDegrees(lon - innerPlotM / (111320 * cosLat), lat - innerPlotM / 111320, siteElev + 1.2)
-          ],
-          width: 1.8,
-          material: new Cesium.PolylineDashMaterialProperty({
-            color: Cesium.Color.fromCssColorString("#fbbf24"),
-            dashLength: 8.0
-          })
-        }
-      });
-
-      // A3. Plate 3 (Transport): Road Network & Metro Viaduct
-      const transElev = groundZ + 110;
-      const roadAngles = [0.15, 0.78, 1.45, 2.12, 2.85, 3.52, 4.25, 5.05];
-      roadAngles.forEach((ang, idx) => {
-        strataDS.entities.add({
-          name: `Strata Arterial Road ${idx + 1}`,
-          polyline: {
-            positions: [
-              Cesium.Cartesian3.fromDegrees(lon, lat, transElev + 1.2),
-              Cesium.Cartesian3.fromDegrees(
-                lon + (Math.cos(ang) * r * 0.88) / (111320 * cosLat),
-                lat + (Math.sin(ang) * r * 0.88) / 111320,
-                transElev + 1.2
-              )
-            ],
-            width: 2.5,
-            material: Cesium.Color.fromCssColorString("#f59e0b").withAlpha(0.9)
-          }
-        });
-      });
-      // Metro elevated line across the plate
-      strataDS.entities.add({
-        name: "Strata Metro Viaduct Corridor",
-        polyline: {
-          positions: [
-            Cesium.Cartesian3.fromDegrees(lon - (r * 0.82) / (111320 * cosLat), lat - (r * 0.35) / 111320, transElev + 2.5),
-            Cesium.Cartesian3.fromDegrees(lon + (r * 0.82) / (111320 * cosLat), lat + (r * 0.45) / 111320, transElev + 2.5)
-          ],
-          width: 4.0,
-          material: Cesium.Color.fromCssColorString("#9333ea")
-        }
-      });
-
-      // A4. Plate 2 (Water): Water bodies & lakes
-      const waterElev = groundZ + 74;
-      strataDS.entities.add({
-        name: "Strata Water Catchment Lake",
-        position: Cesium.Cartesian3.fromDegrees(
-          lon + (r * 0.28) / (111320 * cosLat),
-          lat - (r * 0.22) / 111320,
-          waterElev + 1.2
-        ),
-        ellipse: {
-          semiMajorAxis: r * 0.26,
-          semiMinorAxis: r * 0.17,
-          rotation: Cesium.Math.toRadians(35),
-          height: waterElev + 1.2,
-          material: Cesium.Color.fromCssColorString("#06b6d4").withAlpha(0.65),
-          outline: true,
-          outlineColor: Cesium.Color.fromCssColorString("#0891b2"),
-          outlineWidth: 2
-        }
-      });
-
-      // A5. Plate 1 (Green): Parks & Urban Vegetation
-      const greenElev = groundZ + 38;
-      strataDS.entities.add({
-        name: "Strata Botanical Reserve",
-        position: Cesium.Cartesian3.fromDegrees(
-          lon - (r * 0.28) / (111320 * cosLat),
-          lat + (r * 0.24) / 111320,
-          greenElev + 1.2
-        ),
-        ellipse: {
-          semiMajorAxis: r * 0.32,
-          semiMinorAxis: r * 0.22,
-          rotation: Cesium.Math.toRadians(-25),
-          height: greenElev + 1.2,
-          material: Cesium.Color.fromCssColorString("#10b981").withAlpha(0.60),
-          outline: true,
-          outlineColor: Cesium.Color.fromCssColorString("#059669"),
-          outlineWidth: 2
-        }
-      });
-
-      // B. 8 Vertical Plumb Guide Lines connecting all discs coaxially from Ground to +235m
-      const cardinalAngles = [
-        0,
-        Math.PI / 4,
-        Math.PI / 2,
-        (3 * Math.PI) / 4,
-        Math.PI,
-        (5 * Math.PI) / 4,
-        (3 * Math.PI) / 2,
-        (7 * Math.PI) / 4
-      ];
-
-      cardinalAngles.forEach((ang, idx) => {
-        const pX = Math.cos(ang) * (r * 0.96);
-        const pY = Math.sin(ang) * (r * 0.96);
-        const pLon = lon + pX / (111320 * cosLat);
-        const pLat = lat + pY / 111320;
-
-        strataDS.entities.add({
-          name: `Strata Guide Post ${idx + 1}`,
-          polyline: {
-            positions: [
-              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ),
-              Cesium.Cartesian3.fromDegrees(pLon, pLat, groundZ + 235)
-            ],
-            width: 2.0,
-            material: new Cesium.PolylineDashMaterialProperty({
-              color: Cesium.Color.fromCssColorString("#e2e8f0").withAlpha(0.85),
-              dashLength: 12.0
-            })
-          }
-        });
-      });
-
-      viewer.dataSources.add(strataDS);
-      explodePlumbLinesDSRef.current = strataDS;
-
-      // C. Pitch camera into architectural axonometric view
-      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ + 115);
-      const bSphere = new Cesium.BoundingSphere(targetCartesian, r * 1.5);
-      viewer.camera.flyToBoundingSphere(bSphere, {
-        offset: new Cesium.HeadingPitchRange(
-          Cesium.Math.toRadians(42.0),
-          Cesium.Math.toRadians(-28.0),
-          r * 2.7
-        ),
-        duration: 1.6
-      });
-    } else {
-      // Restore camera to default perspective looking down at site
-      const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
-      const bSphere = new Cesium.BoundingSphere(targetCartesian, r * 0.4);
-      viewer.camera.flyToBoundingSphere(bSphere, {
-        offset: new Cesium.HeadingPitchRange(
-          Cesium.Math.toRadians(0.0),
-          Cesium.Math.toRadians(-45.0),
-          r * 1.8
-        ),
-        duration: 1.2
-      });
+    if (osmBuildings && Cesium) {
+      osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
     }
-  }, [viewMode]);
+
+    // Launch the dedicated 14-Plate Exploded Diagram Studio
+    if (nextState) {
+      setShowExplodedStudio(true);
+    } else {
+      setShowExplodedStudio(false);
+    }
+  }, []);
 
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
@@ -1190,6 +939,17 @@ export default function CesiumMapViewer() {
     handleToggleBuilderFocus(false);
     if (focusCircleDSRef.current) {
       focusCircleDSRef.current.entities.removeAll();
+    }
+    setActivePlot(null);
+    setSiteEvaluation(null);
+    setProposedBuildingState(null);
+    setPlotCorners([]);
+    plotCornersRef.current = [];
+    if (plotDrawingDSRef.current) {
+      plotDrawingDSRef.current.entities.removeAll();
+    }
+    if (proposedBuildingDSRef.current) {
+      proposedBuildingDSRef.current.entities.removeAll();
     }
     setInspectorData(null);
   }, [handleToggleBuilderFocus]);
@@ -1534,137 +1294,27 @@ export default function CesiumMapViewer() {
       // 10. Interactive Digital Twin Click, Drag & Inspect Handler
       const clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
 
-      // A. LEFT_DOWN: Pin picking for drag interaction (move center or resize circle)
-      clickHandler.setInputAction((movement: any) => {
-        const picked = viewer.scene.pick(movement.position);
-        if (Cesium.defined(picked) && picked.id) {
-          const pinId = picked.id.id;
-          if (pinId === "site-center-pin") {
-            draggingPinRef.current = "center";
-            viewer.scene.screenSpaceCameraController.enableInputs = false;
-            return;
-          }
-          if (pinId === "perimeter-resize-pin") {
-            draggingPinRef.current = "perimeter";
-            viewer.scene.screenSpaceCameraController.enableInputs = false;
-            return;
-          }
-        }
+      // A. LEFT_DOWN: Pin picking disabled — site location is strictly locked once placed
+      clickHandler.setInputAction(() => {
+        // Site center & boundary are locked; map panning & camera orbit operate freely without shifting site
       }, Cesium.ScreenSpaceEventType.LEFT_DOWN);
 
-      // B. MOUSE_MOVE: Live dragging & hover cursor feedback
+      // B. MOUSE_MOVE: Hover cursor feedback
       clickHandler.setInputAction((movement: any) => {
-        if (draggingPinRef.current === "center") {
-          const ray = viewer.camera.getPickRay(movement.endPosition);
-          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
-          if (cartesian) {
-            const carto = Cesium.Cartographic.fromCartesian(cartesian);
-            const curLat = Cesium.Math.toDegrees(carto.latitude);
-            const curLon = Cesium.Math.toDegrees(carto.longitude);
-            const r = focusRadiusMRef.current;
-            const elev = siteCoordinatesRef.current.elevation || 920;
-            siteCoordinatesRef.current = { lat: curLat, lon: curLon, elevation: elev };
-
-            const ds = focusCircleDSRef.current;
-            if (ds) {
-              const centerPin = ds.entities.getById("site-center-pin");
-              if (centerPin) {
-                centerPin.position = Cesium.Cartesian3.fromDegrees(curLon, curLat, elev + 2);
-              }
-              const resizePin = ds.entities.getById("perimeter-resize-pin");
-              if (resizePin) {
-                const [hLon, hLat] = getPerimeterPoint(curLon, curLat, r);
-                resizePin.position = Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2);
-              }
-            }
-
-            if (osmBuildingsRef.current?.customShader) {
-              osmBuildingsRef.current.customShader.setUniform(
-                "u_focusCenterWC",
-                Cesium.Cartesian3.fromDegrees(curLon, curLat, elev)
-              );
-            }
-          }
-          return;
-        }
-
-        if (draggingPinRef.current === "perimeter") {
-          const ray = viewer.camera.getPickRay(movement.endPosition);
-          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
-          if (cartesian) {
-            const lat = siteCoordinatesRef.current.lat;
-            const lon = siteCoordinatesRef.current.lon;
-            const elev = siteCoordinatesRef.current.elevation || 920;
-            const centerCart = Cesium.Cartesian3.fromDegrees(lon, lat, elev);
-            const dist = Cesium.Cartesian3.distance(centerCart, cartesian);
-            const newR = Math.round(Math.max(150, Math.min(dist, 5000)));
-            focusRadiusMRef.current = newR;
-
-            const ds = focusCircleDSRef.current;
-            if (ds) {
-              const resizePin = ds.entities.getById("perimeter-resize-pin");
-              if (resizePin) {
-                const [hLon, hLat] = getPerimeterPoint(lon, lat, newR);
-                resizePin.position = Cesium.Cartesian3.fromDegrees(hLon, hLat, elev + 2);
-                if (resizePin.label) {
-                  resizePin.label.text = `↔ ${(newR >= 1000 ? (newR / 1000).toFixed(2) + " km" : newR + " m")} · Drag to Resize`;
-                }
-              }
-            }
-
-            if (osmBuildingsRef.current?.customShader) {
-              osmBuildingsRef.current.customShader.setUniform("u_focusRadius", newR);
-            }
-          }
-          return;
-        }
-
-        // Hover cursor styling
         const picked = viewer.scene.pick(movement.endPosition);
         if (Cesium.defined(picked) && picked.id) {
           const pinId = picked.id.id;
-          if (pinId === "perimeter-resize-pin") {
-            viewer.scene.canvas.style.cursor = "ew-resize";
-            return;
-          }
-          if (pinId === "site-center-pin") {
-            viewer.scene.canvas.style.cursor = "move";
+          if (pinId === "perimeter-resize-pin" || pinId === "site-center-pin") {
+            viewer.scene.canvas.style.cursor = "pointer";
             return;
           }
         }
         viewer.scene.canvas.style.cursor = "default";
       }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
 
-      // C. LEFT_UP: Commit drag changes
-      clickHandler.setInputAction((movement: any) => {
-        if (draggingPinRef.current) {
-          viewer.scene.screenSpaceCameraController.enableInputs = true;
-          const ray = viewer.camera.getPickRay(movement.position);
-          const cartesian = viewer.scene.globe.pick(ray, viewer.scene);
-
-          if (draggingPinRef.current === "center" && cartesian) {
-            const carto = Cesium.Cartographic.fromCartesian(cartesian);
-            const newLat = Cesium.Math.toDegrees(carto.latitude);
-            const newLon = Cesium.Math.toDegrees(carto.longitude);
-            setSiteCoordinates({ lat: newLat, lon: newLon, elevation: 920 });
-            siteCoordinatesRef.current = { lat: newLat, lon: newLon, elevation: 920 };
-            handleToggleBuilderFocus(true, focusRadiusMRef.current, newLat, newLon);
-          } else if (draggingPinRef.current === "perimeter") {
-            const finalR = focusRadiusMRef.current;
-            setFocusRadiusM(finalR);
-            handleToggleBuilderFocus(true, finalR, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
-          }
-
-          if (isExplodedRef.current) {
-            handleToggleExplode(true);
-          }
-
-          draggingPinRef.current = null;
-          justDraggedRef.current = true;
-          setTimeout(() => {
-            justDraggedRef.current = false;
-          }, 250);
-        }
+      // C. LEFT_UP: Commit handler
+      clickHandler.setInputAction(() => {
+        // Site is locked once placed
       }, Cesium.ScreenSpaceEventType.LEFT_UP);
 
       // Global safety listener for mouseup outside canvas
@@ -1692,18 +1342,90 @@ export default function CesiumMapViewer() {
         let lat = 12.9716;
         let lon = 77.5946;
         let elevation = 920;
+        let elevationAboveGround = 0;
         if (cartesian) {
           const carto = Cesium.Cartographic.fromCartesian(cartesian);
           lat = Cesium.Math.toDegrees(carto.latitude);
           lon = Cesium.Math.toDegrees(carto.longitude);
           elevation = Math.round(carto.height) || 920;
+          const globeH = viewer.scene.globe?.getHeight(carto) ?? 920;
+          elevationAboveGround = Math.max(0, carto.height - globeH);
+        }
+
+        // Multi-sample crosshair drill-pick to catch building rooftops, walls & facades
+        const testOffsets = [
+          { x: 0, y: 0 },
+          { x: -5, y: 0 },
+          { x: 5, y: 0 },
+          { x: 0, y: -5 },
+          { x: 0, y: 5 },
+          { x: -10, y: 0 },
+          { x: 10, y: 0 },
+          { x: 0, y: -10 },
+          { x: 0, y: 10 }
+        ];
+        let pickedBuildingFeature: any = null;
+        for (const off of testOffsets) {
+          const testPos = new Cesium.Cartesian2(movement.position.x + off.x, movement.position.y + off.y);
+          const p = viewer.scene.pick(testPos);
+          if (isCesiumBuildingFeature(p, osmBuildingsRef.current)) {
+            pickedBuildingFeature = p;
+            break;
+          }
         }
 
         // Intercept click if user is drawing 4-point plot boundary
         if (isDrawingPlotRef.current) {
+          const validation = validatePointPlacement(lat, lon, pickedBuildingFeature, elevationAboveGround);
+          if (!validation.isValid) {
+            setPlotPlacementAlert({
+              type: validation.conflictType || "BUILDING",
+              entityName: validation.conflictEntityName,
+              message: validation.blockedReason || "Cannot place plot boundary corner on occupied land.",
+              dataSource: validation.dataSource,
+              statutoryRule: validation.statutoryRule,
+              recommendation: validation.recommendation
+            });
+            setTimeout(() => setPlotPlacementAlert(null), 8000);
+            return;
+          }
+
           const current = plotCornersRef.current;
           if (current.length < 4) {
             const nextCorners = [...current, [lon, lat] as [number, number]];
+            if (nextCorners.length === 4) {
+              // 1. Scan 3D scene occupancy inside the completed polygon
+              const occ = checkCesiumPolygonOccupancy(viewer, Cesium, nextCorners, osmBuildingsRef.current);
+              if (occ.hasBuilding) {
+                setPlotPlacementAlert({
+                  type: "BUILDING",
+                  entityName: occ.name || "OpenStreetMap 3D Buildings",
+                  message: `Plotting Prohibited: The delineated plot boundary encloses existing 3D buildings (${occ.name || 'OpenStreetMap 3D Buildings'}). Building boundaries can ONLY be plotted on vacant, empty land.`,
+                  dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+                  statutoryRule: "BBMP Building Bye-Laws 2020: New building construction boundary cannot encompass or overlap existing permanent building footprints.",
+                  recommendation: "Please delineate your boundary on an open, vacant parcel without existing built structures."
+                });
+                setTimeout(() => setPlotPlacementAlert(null), 8000);
+                return;
+              }
+
+              // 2. Validate polygon against spatial databases (amenities, lakes, parks, metros)
+              const polyValidation = validatePolygonPlot(nextCorners);
+              if (!polyValidation.isValid) {
+                setPlotPlacementAlert({
+                  type: polyValidation.conflictType || "BUILDING",
+                  entityName: polyValidation.conflictEntityName,
+                  message: polyValidation.blockedReason || "Plot boundary intersects protected urban infrastructure or environmental zone.",
+                  dataSource: polyValidation.dataSource,
+                  statutoryRule: polyValidation.statutoryRule,
+                  recommendation: polyValidation.recommendation
+                });
+                setTimeout(() => setPlotPlacementAlert(null), 8000);
+                return;
+              }
+            }
+
+            setPlotPlacementAlert(null);
             plotCornersRef.current = nextCorners;
             setPlotCorners(nextCorners);
             renderPlotVisualsRef.current(nextCorners);
@@ -1743,7 +1465,26 @@ export default function CesiumMapViewer() {
         }
 
         // Intercept click if user is in "Pick Site on 3D Map" mode or clicking in Studio mode
-        if (isPickingSiteRef.current || studioModeRef.current) {
+        if (isPickingSiteRef.current) {
+          const validation = validatePointPlacement(lat, lon, pickedBuildingFeature, elevationAboveGround);
+          if (!validation.isValid) {
+            setPlotPlacementAlert({
+              type: validation.conflictType || "BUILDING",
+              entityName: validation.conflictEntityName,
+              message: validation.blockedReason || "Cannot set plot center on occupied land.",
+              dataSource: validation.dataSource,
+              statutoryRule: validation.statutoryRule,
+              recommendation: validation.recommendation
+            });
+            setTimeout(() => setPlotPlacementAlert(null), 8000);
+            return;
+          }
+          setPlotPlacementAlert(null);
+        }
+
+        // Only reposition site location if user explicitly clicked "Pick on Map" mode
+        // or if no area has been selected yet. Once selected, the place is strictly LOCKED until and unless cleared!
+        if (isPickingSiteRef.current || !hasSelectedAreaRef.current) {
           setSiteCoordinates({
             lat,
             lon,
@@ -2649,6 +2390,42 @@ export default function CesiumMapViewer() {
       widthFt,
       depthFt
     );
+
+    // 1. Check 3D scene occupancy inside the preset rectangle
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (viewer && Cesium) {
+      const occ = checkCesiumPolygonOccupancy(viewer, Cesium, corners, osmBuildingsRef.current);
+      if (occ.hasBuilding) {
+        setPlotPlacementAlert({
+          type: "BUILDING",
+          entityName: occ.name || "OpenStreetMap 3D Buildings",
+          message: `Cannot place ${name} here: The proposed site overlaps existing 3D buildings (${occ.name || 'OpenStreetMap 3D Buildings'}). Plots can only be placed on vacant land.`,
+          dataSource: "OpenStreetMap 3D Buildings & Cesium OSM Tileset",
+          statutoryRule: "BBMP Building Bye-Laws 2020: Site boundary delineation prohibited over existing built structures.",
+          recommendation: "Relocate the site center to an open, vacant land area."
+        });
+        setTimeout(() => setPlotPlacementAlert(null), 8000);
+        return;
+      }
+    }
+
+    // 2. Validate that the site is on vacant land (not over existing buildings, parks, lakes, or metros)
+    const validation = validatePolygonPlot(corners);
+    if (!validation.isValid) {
+      setPlotPlacementAlert({
+        type: validation.conflictType || "BUILDING",
+        entityName: validation.conflictEntityName,
+        message: `Cannot place ${name} here: ${validation.blockedReason}`,
+        dataSource: validation.dataSource,
+        statutoryRule: validation.statutoryRule,
+        recommendation: validation.recommendation
+      });
+      setTimeout(() => setPlotPlacementAlert(null), 8000);
+      return;
+    }
+
+    setPlotPlacementAlert(null);
     const areaSqFt = widthFt * depthFt;
     const areaSqM = Math.round(areaSqFt * 0.092903);
     const plot: ActivePlotData = {
@@ -3247,7 +3024,8 @@ export default function CesiumMapViewer() {
           focusRadiusM={focusRadiusM}
           onSetFocusRadiusM={(radiusM) => {
             setFocusRadiusM(radiusM);
-            handleToggleBuilderFocus(true, radiusM);
+            focusRadiusMRef.current = radiusM;
+            handleToggleBuilderFocus(true, radiusM, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
           }}
           onFlyToLocation={(lat, lon, height, pitch, heading) => {
             setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
@@ -3476,20 +3254,6 @@ export default function CesiumMapViewer() {
             </span>
           </button>
 
-          {/* 3D Exploded Axonometric Strata Discs */}
-          <button
-            onClick={() => handleToggleExplode()}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
-              isExploded
-                ? "bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 ring-2 ring-amber-300 font-extrabold"
-                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
-            }`}
-            title="Toggle 7-Plate 3D Exploded Axonometric Strata Discs"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>{isExploded ? "Exploded" : "Explode 3D"}</span>
-          </button>
-
           {/* 14-Tier Exploded Diagram Studio Modal Trigger */}
           <button
             onClick={() => setShowExplodedStudio(true)}
@@ -3636,6 +3400,59 @@ export default function CesiumMapViewer() {
             >
               Cancel
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Vacant Land Enforcement & Conflict Alert Modal */}
+      {plotPlacementAlert && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 max-w-xl w-[94%] sm:w-[560px] bg-[#16161a]/95 border border-rose-500/70 rounded-2xl p-4 shadow-2xl backdrop-blur-lg animate-in fade-in zoom-in-95 duration-200">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0 text-rose-400">
+              <ShieldAlert className="w-5 h-5 animate-pulse" />
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-white tracking-wide uppercase">
+                    Plotting Prohibited · Occupied Land
+                  </span>
+                  <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">
+                    {plotPlacementAlert.type}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setPlotPlacementAlert(null)}
+                  className="text-zinc-400 hover:text-white p-1 rounded transition"
+                  title="Close alert"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <p className="text-xs text-rose-200/90 font-medium mt-1 leading-relaxed">
+                {plotPlacementAlert.message}
+              </p>
+
+              <div className="mt-2.5 pt-2 border-t border-rose-950/60 flex flex-col gap-1 text-[10px]">
+                <div className="flex items-center gap-1.5 text-zinc-300">
+                  <span className="text-amber-400 font-semibold font-mono">📡 DATA SOURCE:</span>
+                  <span className="text-zinc-200">{plotPlacementAlert.dataSource}</span>
+                </div>
+                {plotPlacementAlert.statutoryRule && (
+                  <div className="flex items-center gap-1.5 text-zinc-400">
+                    <span className="text-rose-400 font-semibold font-mono">⚖️ STATUTORY RULE:</span>
+                    <span className="text-zinc-300">{plotPlacementAlert.statutoryRule}</span>
+                  </div>
+                )}
+                {plotPlacementAlert.recommendation && (
+                  <div className="flex items-center gap-1.5 text-emerald-400 mt-0.5">
+                    <span className="font-semibold font-mono">💡 ACTION:</span>
+                    <span>{plotPlacementAlert.recommendation}</span>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
