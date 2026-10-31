@@ -330,7 +330,7 @@ I am your personal AI assistant for conversation, urban planning, and 3D digital
         readProjectBeforePlanning: Boolean(onExecuteTool),
         evaluateAfterDesignChange: Boolean(onExecuteTool),
         execute: async call => {
-          if (!onExecuteTool) return { ok: false, error: "AI map tools are available in the default OpenFreeMap viewer. Switch back to use them." };
+          if (!onExecuteTool) return { ok: false, error: "AI map tools are currently unavailable." };
           if (Date.now() >= deadline) return { ok: false, error: "Request time limit reached." };
           return onExecuteTool(call);
         },

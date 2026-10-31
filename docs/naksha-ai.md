@@ -18,7 +18,7 @@ Missing credentials and upstream failures produce explicit errors rather than
 synthetic answers. Provider requests have a 25-second timeout; the browser turn
 has a 120-second request budget and a maximum of eight tool executions.
 
-## Tools in the default OpenFreeMap viewer
+## Tools in the 3D Digital Twin Viewer
 
 - `read_project`: selected site, actual plot and current building configuration.
 - `search_location`: bounded Bengaluru place search through Nominatim, cached

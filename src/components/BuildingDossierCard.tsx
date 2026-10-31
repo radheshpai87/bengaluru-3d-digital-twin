@@ -99,7 +99,7 @@ export default function BuildingDossierCard({
         <div className="flex items-center justify-between text-slate-500">
           <span>Dataset Source:</span>
           <span className="font-semibold text-slate-900 text-right">
-            Survey of India / OpenFreeMap 3D Urban Cache
+            Survey of India / Cesium OSM 3D Cache
           </span>
         </div>
       </div>

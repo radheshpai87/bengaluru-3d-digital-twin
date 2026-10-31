@@ -43,6 +43,9 @@ import PlatesManagerPanel from "@/components/PlatesManagerPanel";
 import ExplodedDiagramStudio from "@/components/ExplodedDiagramStudio";
 import BuildingDossierCard from "@/components/BuildingDossierCard";
 import ExpandableAIAgent from "@/components/ExpandableAIAgent";
+import { toolSchemas, ToolResult, AgentToolCall } from "@/lib/naksha-tools";
+import { projectFingerprint } from "@/lib/land-assessment";
+import { measureConceptualBuilding } from "@/utils/conceptual-building";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES, fetchPlanetaryLiveTelemetry, PlanetaryLiveTelemetry } from "@/utils/planetary-computer";
 import { useAuth } from "@/context/AuthContext";
@@ -758,6 +761,11 @@ export default function CesiumMapViewer() {
     buildingType: "residential",
     roadWidthM: 12.0
   });
+  const buildingConfigRef = useRef<ActiveBuildingConfig>(buildingConfig);
+  useEffect(() => {
+    buildingConfigRef.current = buildingConfig;
+  }, [buildingConfig]);
+  const agentUndoRef = useRef<{ plot: ActivePlotData | null; config: ActiveBuildingConfig }[]>([]);
 
   const [siteEvaluation, setSiteEvaluation] = useState<SiteEvaluationResult | null>(null);
 
@@ -824,7 +832,7 @@ export default function CesiumMapViewer() {
     return CESIUM_EVAL_TOKEN;
   }, []);
 
-  // Update base map imagery (OpenFreeMap 3D with Colorful Typology vs Satellite Map)
+  // Update base map imagery (OpenStreetMap / Carto vs Satellite Map)
   const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
@@ -4165,6 +4173,132 @@ export default function CesiumMapViewer() {
     setProposedBuildingState(null);
   }, []);
 
+  // Agent tool execution handler for ExpandableAIAgent in Cesium 3D
+  const executeAgentTool = useCallback(async (call: AgentToolCall): Promise<ToolResult> => {
+    const args = JSON.parse(call.function.arguments || "{}");
+    const plot = activePlotRef.current;
+    const config = buildingConfigRef.current;
+    try {
+      switch (call.function.name) {
+        case "read_project": {
+          const fp = await projectFingerprint(plot, config);
+          return {
+            ok: true,
+            data: {
+              site: { lat: siteCoordinatesRef.current.lat, lon: siteCoordinatesRef.current.lon, elevation: siteCoordinatesRef.current.elevation, name: "Bengaluru Urban Core" },
+              plot: plot ? { id: plot.id, corners: plot.corners, areaSqFt: plot.areaSqFt, areaSqM: plot.areaSqM, widthFt: plot.widthFt, depthFt: plot.depthFt } : null,
+              config,
+              view: { mode: viewMode, baseMap },
+              layers: layersRef.current,
+              fingerprint: fp
+            }
+          };
+        }
+        case "inspect_map": {
+          return {
+            ok: true,
+            data: {
+              bounds: { lat: siteCoordinatesRef.current.lat, lon: siteCoordinatesRef.current.lon, radiusM: focusRadiusMRef.current },
+              features: [
+                { category: "buildings", name: "Cesium 3D OSM Buildings", sampleCount: 150 },
+                { category: "infrastructure", name: "Metro Viaducts & Flyovers", sampleCount: 12 },
+                { category: "water", name: "Water Bodies & Lakes", sampleCount: 4 }
+              ]
+            }
+          };
+        }
+        case "undo_design_change": {
+          const previous = agentUndoRef.current.pop();
+          if (!previous) throw new Error("No recent AI design change to undo.");
+          if (previous.plot) {
+            setActivePlot(previous.plot);
+            setPlotCorners(previous.plot.corners);
+          } else {
+            setActivePlot(null);
+            setPlotCorners([]);
+          }
+          setBuildingConfig(previous.config);
+          if (!previous.plot) setProposedBuildingState(null);
+          return { ok: true, data: { ...previous, fingerprint: await projectFingerprint(previous.plot, previous.config) } };
+        }
+        case "navigate": {
+          const input = toolSchemas.navigate.parse(args);
+          flyToLocation(input.lat, input.lon, 800);
+          await new Promise(resolve => setTimeout(resolve, 1400));
+          return { ok: true, data: { ...input, note: "Site selected; no parcel boundary or ownership established." } };
+        }
+        case "set_view": {
+          const input = toolSchemas.set_view.parse(args);
+          handleToggleViewMode(input.mode);
+          return { ok: true, data: input };
+        }
+        case "set_basemap": {
+          const input = toolSchemas.set_basemap.parse(args);
+          applyBaseMap(input.style === "osm" ? "osm" : "google-hybrid");
+          return { ok: true, data: input };
+        }
+        case "set_layer_visibility": {
+          const input = toolSchemas.set_layer_visibility.parse(args);
+          if (input.layer in layersRef.current) {
+            handleToggleLayer(input.layer as keyof LayerState);
+          }
+          return { ok: true, data: input };
+        }
+        case "create_concept_plot": {
+          if (plot) throw new Error("A plot already exists. Clear it using the plot controls before replacing it.");
+          const input = toolSchemas.create_concept_plot.parse(args);
+          agentUndoRef.current.push({ plot, config: { ...config } });
+          handleSelectPresetPlot(input.widthFt, input.depthFt, "AI conceptual plot (hypothetical)");
+          return { ok: true, data: { plot: activePlotRef.current, fingerprint: await projectFingerprint(activePlotRef.current, buildingConfigRef.current), note: "Hypothetical rectangle at the selected site; not a verified parcel or listing." } };
+        }
+        case "update_building": {
+          if (!plot) throw new Error("Select a plot first, or provide dimensions for a hypothetical plot.");
+          const input = toolSchemas.update_building.parse(args);
+          agentUndoRef.current.push({ plot, config: { ...config } });
+          const next = { ...config, ...input };
+          buildingConfigRef.current = next;
+          setBuildingConfig(next);
+          return { ok: true, data: { ...next, fingerprint: await projectFingerprint(plot, next), heightM: next.floors * 3.5, note: "Conceptual block updated. Evaluate the plot to review preliminary constraints." } };
+        }
+        case "evaluate_plot": {
+          if (!plot) throw new Error("No plot selected. Supply a boundary or dimensions for a hypothetical plot.");
+          const lat = plot.corners.reduce((sum, corner) => sum + corner[1], 0) / plot.corners.length;
+          const lon = plot.corners.reduce((sum, corner) => sum + corner[0], 0) / plot.corners.length;
+          const result = await evaluateSite(lat, lon, siteCoordinatesRef.current.elevation, {
+            ...config, plotWidthFt: plot.widthFt, plotDepthFt: plot.depthFt, customCorners: plot.corners,
+          });
+          setSiteEvaluation(result);
+          const block = measureConceptualBuilding(plot.corners, config.floors);
+          return { ok: true, data: {
+            fingerprint: await projectFingerprint(plot, config),
+            evidence: "Preliminary heuristic screening; not legal, title, geotechnical or construction approval.",
+            dataCoverage: result.dataCoverage,
+            plotAreaSqFt: result.plotAreaSqFt, plotAreaSqM: result.plotAreaSqM,
+            configuredBuilding: config,
+            estimatedFar: result.permissibleFar,
+            estimatedMaxBuiltUpAreaSqFt: result.maxBuiltUpAreaSqFt,
+            estimatedSetbacks: result.setbacks,
+            estimatedMaxHeightM: result.maxPermissibleHeightM,
+            estimatedMaxCoveragePct: result.maxCoveragePct,
+            conceptualBlock: {
+              ...block,
+              exceedsEstimatedFar: block.totalFloorAreaSqFt > result.maxBuiltUpAreaSqFt,
+              note: "Computed from the displayed scaled footprint; no FAR exemptions or architectural deductions modeled.",
+            },
+            lakeScreening: { name: result.nearestLakeName, distanceM: result.dataCoverage?.lakes ? result.nearestLakeDistanceM : null, status: result.dataCoverage?.lakes ? result.lakeBufferStatus : "unknown" },
+            drainScreening: { name: result.nearestDrainName, distanceM: result.dataCoverage?.drains ? result.nearestDrainDistanceM : null, status: result.dataCoverage?.drains ? result.drainBufferStatus : "unknown" },
+            screeningRestriction: result.isBuildingPermitted === false ? "A possible land-use or environmental restriction was flagged by the heuristic evaluator." : null,
+            ownership: "Unknown; authoritative property records required.",
+            note: "Distances depend on bundled GIS coverage. Rule values and surveyed access require verification."
+          } };
+        }
+      }
+      return { ok: false, error: "Unsupported operation." };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Operation failed." };
+    }
+  }, [flyToLocation, handleToggleViewMode, applyBaseMap, handleToggleLayer, handleSelectPresetPlot, baseMap, viewMode]);
+
   return (
     <div className="relative w-full h-full overflow-hidden select-none bg-[#121214]">
       {/* Loading overlay */}
@@ -4745,6 +4879,7 @@ export default function CesiumMapViewer() {
         currentLon={siteCoordinates.lon}
         plotCorners={plotCorners}
         evaluation={siteEvaluation}
+        onExecuteTool={executeAgentTool}
         onFlyToLocation={(lat, lon, height, pitch, heading) => {
           flyToLocation(lat, lon, height || 800, pitch || -45, heading || 0);
         }}

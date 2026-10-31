@@ -537,7 +537,7 @@ export default function Sidebar({
                         : "bg-[#202024] border-[#2d2d33] text-zinc-400 hover:text-zinc-200"
                     }`}
                   >
-                    🗺️ OpenFreeMap 3D
+                    🗺️ OpenStreetMap 3D
                   </button>
                   <button
                     onClick={() => onChangeBaseMap("google-hybrid")}
