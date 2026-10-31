@@ -28,6 +28,7 @@ import UrbanExportPanel, { UrbanRenderStyle } from "./UrbanExportPanel";
 interface SidebarProps {
   layers: LayerState;
   onToggleLayer: (layer: keyof LayerState) => void;
+  onSetAllLayers?: (state: boolean) => void;
   onFocusLayer: (layer: keyof LayerState) => void;
   baseMap: BaseMapStyle;
   onChangeBaseMap: (style: BaseMapStyle) => void;
@@ -73,6 +74,7 @@ interface SidebarProps {
 export default function Sidebar({
   layers,
   onToggleLayer,
+  onSetAllLayers,
   baseMap,
   onChangeBaseMap,
   twinStyle,
@@ -280,35 +282,33 @@ export default function Sidebar({
           {/* TAB 3: EXPLORE CITY */}
           {activeTab === "explore" && (
             <div className="space-y-4">
-              {/* Popular Neighborhoods */}
+              {/* Citywide GIS Layer Toggles (Prominent First Section) */}
               <div>
-                <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider block mb-2">
-                  Jump to Popular Area
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {BENGALURU_LOCATIONS.slice(0, 8).map((loc) => (
-                    <button
-                      key={loc.name}
-                      onClick={() => onSelectLocation(loc.lat, loc.lon, loc.height, loc.pitch, loc.heading)}
-                      className="p-2 rounded-lg bg-[#202024] hover:bg-zinc-800 border border-[#2d2d33] hover:border-zinc-500 text-left transition group"
-                    >
-                      <div className="font-medium text-zinc-200 group-hover:text-white truncate text-xs flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
-                        <span className="truncate">{loc.name}</span>
-                      </div>
-                      <div className="text-[10px] text-zinc-400 truncate mt-0.5">
-                        {loc.category}
-                      </div>
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-purple-400" />
+                    City Features (Tick / Untick)
+                  </span>
+                  {onSetAllLayers && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => onSetAllLayers(true)}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/30 cursor-pointer transition"
+                        title="Enable all GIS layers"
+                      >
+                        ✓ All
+                      </button>
+                      <button
+                        onClick={() => onSetAllLayers(false)}
+                        className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 cursor-pointer transition"
+                        title="Clear all GIS layers"
+                      >
+                        ✕ Clear
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </div>
 
-              {/* Simple Layer Toggles */}
-              <div className="pt-2 border-t border-[#2d2d33]">
-                <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider block mb-2">
-                  City Features On / Off
-                </span>
                 <div className="space-y-1.5">
                   {/* Metro */}
                   <div
@@ -326,7 +326,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.metro}
                       onChange={() => onToggleLayer("metro")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -347,7 +347,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.flyovers}
                       onChange={() => onToggleLayer("flyovers")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -368,7 +368,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.roads}
                       onChange={() => onToggleLayer("roads")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -389,7 +389,28 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.lakes}
                       onChange={() => onToggleLayer("lakes")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </div>
+
+                  {/* Parks & Green Spaces */}
+                  <div
+                    onClick={() => onToggleLayer("parks")}
+                    className="flex items-center justify-between p-2.5 rounded-lg bg-[#202024] hover:bg-zinc-800 border border-[#2d2d33] transition cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <TreeDeciduous className="w-4 h-4 text-emerald-400" />
+                      <div>
+                        <div className="font-medium text-zinc-200 text-xs">Parks &amp; Green Spaces</div>
+                        <div className="text-[10px] text-zinc-400">Cubbon Park, Lalbagh, localized parks</div>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={layers.parks}
+                      onChange={() => onToggleLayer("parks")}
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -410,7 +431,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.drains}
                       onChange={() => onToggleLayer("drains")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -431,7 +452,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.wards}
                       onChange={() => onToggleLayer("wards")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -452,7 +473,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.buildings}
                       onChange={() => onToggleLayer("buildings")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -473,7 +494,7 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.landmarks}
                       onChange={() => onToggleLayer("landmarks")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -494,10 +515,34 @@ export default function Sidebar({
                       type="checkbox"
                       checked={layers.trees}
                       onChange={() => onToggleLayer("trees")}
-                      className="rounded accent-emerald-500 w-4 h-4 cursor-pointer"
+                      className="rounded accent-purple-600 w-4 h-4 cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Popular Neighborhoods */}
+              <div className="pt-3 border-t border-[#2d2d33]">
+                <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider block mb-2">
+                  Jump to Popular Area
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {BENGALURU_LOCATIONS.slice(0, 10).map((loc) => (
+                    <button
+                      key={loc.name}
+                      onClick={() => onSelectLocation(loc.lat, loc.lon, loc.height, loc.pitch, loc.heading)}
+                      className="p-2 rounded-lg bg-[#202024] hover:bg-zinc-800 border border-[#2d2d33] hover:border-zinc-500 text-left transition group"
+                    >
+                      <div className="font-medium text-zinc-200 group-hover:text-white truncate text-xs flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <span className="truncate">{loc.name}</span>
+                      </div>
+                      <div className="text-[10px] text-zinc-400 truncate mt-0.5">
+                        {loc.category}
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>

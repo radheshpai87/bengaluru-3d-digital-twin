@@ -34,8 +34,7 @@ import {
   Droplets,
   Landmark,
   TreeDeciduous,
-  Building2,
-  Check
+  Building2
 } from "lucide-react";
 import {
   validatePointPlacement,
@@ -1089,8 +1088,8 @@ export default function CesiumMapViewer() {
     // Fetch live OSM buildings with fallback
     try {
       const liveBldgs = await Promise.race([
-        fetchLiveOSMBuildings(bounds, 4),
-        new Promise<UrbanBuildingMesh[]>((resolve) => setTimeout(() => resolve([]), 3800))
+        fetchLiveOSMBuildings(bounds, 5),
+        new Promise<UrbanBuildingMesh[]>((resolve) => setTimeout(() => resolve([]), 4500))
       ]);
       if (liveBldgs && liveBldgs.length > 0) {
         siteBuildings = liveBldgs;
@@ -1416,6 +1415,18 @@ export default function CesiumMapViewer() {
             if (pts.length < 3) return;
             const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
 
+            // Extruded translucent purple building body (matches Image 3 & 4)
+            strataDS.entities.add({
+              name: `Plate 5 Body: ${b.name || `Building ${bIdx + 1}`}`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight,
+                extrudedHeight: layerHeight + b.height,
+                material: Cesium.Color.fromCssColorString(b.height >= 40 ? "#7c3aed" : "#8b5cf6").withAlpha(0.35),
+                outline: false
+              }
+            });
+
             // Base podium footprint slab
             strataDS.entities.add({
               name: `Plate 5 Base: ${b.name || `Building ${bIdx + 1}`}`,
@@ -1441,8 +1452,8 @@ export default function CesiumMapViewer() {
                 name: `Plate 5 Slab L${s}: ${b.name || `Building ${bIdx + 1}`}`,
                 polyline: {
                   positions: closedSlabPositions,
-                  width: 1.8,
-                  material: Cesium.Color.fromCssColorString(s === floorCount ? "#f43f5e" : "#8b5cf6").withAlpha(0.85)
+                  width: 2.0,
+                  material: Cesium.Color.fromCssColorString(s === floorCount ? "#f43f5e" : "#c084fc").withAlpha(0.95)
                 }
               });
             }
@@ -1475,7 +1486,7 @@ export default function CesiumMapViewer() {
 
         // • Plate 7: green (Parks & Dynamic 3D Tree Canopy)
         case "green": {
-          // 1. Real Geospatial Park Polygons
+          // 1. Real Geospatial Park Polygons with organic fallback zones
           if (precinctParks.length > 0) {
             precinctParks.forEach((parkPoly, pIdx) => {
               const polyPositions = parkPoly.map(([pLon, pLat]) =>
@@ -1490,11 +1501,33 @@ export default function CesiumMapViewer() {
                 }
               });
             });
+          } else {
+            // Organic neighborhood park zones across the circle
+            const parkAngles = [0.4, 1.8, 3.2, 4.6];
+            parkAngles.forEach((ang, pIdx) => {
+              const pDist = r * 0.42;
+              const pr = r * 0.16;
+              const parkPositions = Array.from({ length: 16 }, (_, i) => {
+                const th = (i / 16) * Math.PI * 2;
+                const dX = Math.cos(th) * pr * (0.8 + 0.4 * Math.sin(th * 3));
+                const dZ = Math.sin(th) * pr * (0.8 + 0.4 * Math.cos(th * 2));
+                const [pkLon, pkLat] = metricToLonLat(Math.cos(ang) * pDist + dX, Math.sin(ang) * pDist + dZ);
+                return Cesium.Cartesian3.fromDegrees(pkLon, pkLat, layerHeight + 0.4);
+              });
+              strataDS.entities.add({
+                name: `Precinct Garden Zone ${pIdx + 1}`,
+                polygon: {
+                  hierarchy: new Cesium.PolygonHierarchy(parkPositions),
+                  height: layerHeight + 0.4,
+                  material: Cesium.Color.fromCssColorString("#86efac").withAlpha(0.80)
+                }
+              });
+            });
           }
 
           // 2. Dynamic 3D Tree Canopies mapped strictly within the chosen circular boundary
           const siteTrees = generateBengaluruUrbanTrees(lat, lon, r);
-          siteTrees.slice(0, 110).forEach((tree, tIdx) => {
+          siteTrees.slice(0, 160).forEach((tree, tIdx) => {
             const treeElevation = layerHeight;
             const treeH = tree.height || 8.0;
             const canopyR = tree.canopyRadius || 3.5;
@@ -3190,6 +3223,43 @@ export default function CesiumMapViewer() {
     }
   }, [layers, viewMode]);
 
+  // Enable or Disable all citywide GIS layers at once
+  const handleSetAllLayers = useCallback((state: boolean) => {
+    const keys: (keyof LayerState)[] = [
+      "buildings",
+      "landmarks",
+      "metro",
+      "flyovers",
+      "roads",
+      "parks",
+      "trees",
+      "lakes",
+      "drains",
+      "wards"
+    ];
+    setLayers((prev) => {
+      const next = { ...prev };
+      keys.forEach((k) => { next[k] = state; });
+      return next;
+    });
+
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed()) return;
+
+    if (osmBuildingsRef.current) osmBuildingsRef.current.show = viewMode === "3D" ? state : false;
+    if (landmarksDataSourceRef.current) landmarksDataSourceRef.current.show = state;
+    if (metroDataSourceRef.current) metroDataSourceRef.current.show = state;
+    if (overtureMetroDataSourceRef.current) overtureMetroDataSourceRef.current.show = state;
+    if (flyoversDataSourceRef.current) flyoversDataSourceRef.current.show = state;
+    if (parksDataSourceRef.current) parksDataSourceRef.current.show = state;
+    if (treePrimitivesRef.current) treePrimitivesRef.current.show = viewMode === "3D" ? state : false;
+    if (treesDataSourceRef.current) treesDataSourceRef.current.show = state;
+    if (lakesDataSourceRef.current) lakesDataSourceRef.current.show = state;
+    if (roadsDataSourceRef.current) roadsDataSourceRef.current.show = state;
+    if (drainsDataSourceRef.current) drainsDataSourceRef.current.show = state;
+    if (wardsDataSourceRef.current) wardsDataSourceRef.current.show = state;
+  }, [viewMode]);
+
   // Camera Fly-To function (frames target safely above ground without clipping terrain)
   const flyToLocation = useCallback((
     lat: number,
@@ -4683,12 +4753,28 @@ export default function CesiumMapViewer() {
                     <Layers className="w-3.5 h-3.5 text-purple-400" />
                     <span>Citywide GIS Layers</span>
                   </span>
-                  <button
-                    onClick={() => setShowLayerMenu(false)}
-                    className="text-zinc-400 hover:text-white p-0.5 rounded hover:bg-zinc-800 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleSetAllLayers(true)}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/30 cursor-pointer"
+                      title="Select all layers"
+                    >
+                      ✓ All
+                    </button>
+                    <button
+                      onClick={() => handleSetAllLayers(false)}
+                      className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 cursor-pointer"
+                      title="Remove all layers"
+                    >
+                      ✕ Clear
+                    </button>
+                    <button
+                      onClick={() => setShowLayerMenu(false)}
+                      className="text-zinc-400 hover:text-white p-0.5 rounded hover:bg-zinc-800 cursor-pointer ml-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -4702,6 +4788,7 @@ export default function CesiumMapViewer() {
                     { key: "drains" as const, name: "Stormwater Drains", sub: "Primary rajakaluve flood channels", icon: Droplets, color: "text-cyan-400" },
                     { key: "buildings" as const, name: "3D Buildings", sub: "Citywide 3D architectural massing", icon: Building2, color: "text-rose-400" },
                     { key: "trees" as const, name: "3D Trees", sub: "Precinct urban canopy crowns", icon: TreeDeciduous, color: "text-green-500" },
+                    { key: "landmarks" as const, name: "Landmark Labels", sub: "Vidhana Soudha, High Court & heritage pins", icon: Landmark, color: "text-amber-300" },
                   ].map((item) => {
                     const Icon = item.icon;
                     const isActive = layers[item.key];
@@ -4709,26 +4796,31 @@ export default function CesiumMapViewer() {
                       <div
                         key={item.key}
                         onClick={() => handleToggleLayer(item.key)}
-                        className={`flex items-center justify-between p-2 rounded-lg border transition cursor-pointer ${
+                        className={`flex items-center justify-between p-2 rounded-lg border transition cursor-pointer select-none ${
                           isActive
                             ? "bg-zinc-800/80 border-purple-500/40 hover:bg-zinc-800"
                             : "bg-[#18181b]/60 border-zinc-800/80 hover:bg-zinc-800/50 opacity-70"
                         }`}
                       >
                         <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={isActive}
+                            onChange={() => handleToggleLayer(item.key)}
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-4 h-4 rounded accent-purple-600 cursor-pointer shrink-0"
+                          />
                           <Icon className={`w-4 h-4 shrink-0 ${item.color}`} />
                           <div>
                             <div className="font-medium text-zinc-200 text-xs">{item.name}</div>
                             <div className="text-[10px] text-zinc-400 leading-tight">{item.sub}</div>
                           </div>
                         </div>
-                        <div
-                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition ${
-                            isActive ? "bg-purple-600 text-white" : "border border-zinc-600 bg-zinc-900"
-                          }`}
-                        >
-                          {isActive && <Check className="w-3 h-3 stroke-[3]" />}
-                        </div>
+                        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${
+                          isActive ? "bg-purple-950 text-purple-300 border border-purple-800" : "bg-zinc-900 text-zinc-500"
+                        }`}>
+                          {isActive ? "ON" : "OFF"}
+                        </span>
                       </div>
                     );
                   })}
@@ -4820,6 +4912,7 @@ export default function CesiumMapViewer() {
       <Sidebar
         layers={layers}
         onToggleLayer={handleToggleLayer}
+        onSetAllLayers={handleSetAllLayers}
         onFocusLayer={handleFocusLayer}
         baseMap={baseMap}
         onChangeBaseMap={applyBaseMap}

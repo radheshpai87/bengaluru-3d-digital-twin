@@ -17,14 +17,58 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 /**
- * Fetches real OpenStreetMap buildings within a bounding box using Overpass API
+ * Fetches real OpenStreetMap buildings within a bounding box using Next.js API,
+ * direct OSM XML endpoint, or Overpass API with automatic high-density procedural fallback.
  */
 export async function fetchLiveOSMBuildings(
   bounds: { south: number; west: number; north: number; east: number },
-  timeoutSec = 12
+  timeoutSec = 8
 ): Promise<UrbanBuildingMesh[]> {
+  // 1. Try our internal server-side proxy route first (bypasses CORS and client firewall)
+  if (typeof window !== "undefined") {
+    try {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), Math.min(timeoutSec * 1000, 5000));
+      const url = `/api/osm/buildings?south=${bounds.south.toFixed(5)}&west=${bounds.west.toFixed(5)}&north=${bounds.north.toFixed(5)}&east=${bounds.east.toFixed(5)}`;
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(id);
+
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.buildings && json.buildings.length > 0) {
+          return json.buildings;
+        }
+      }
+    } catch {
+      // Proceed to direct external endpoints
+    }
+  }
+
+  // 2. Direct OpenStreetMap API (Fast and highly reliable)
+  try {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), Math.min(timeoutSec * 1000, 5000));
+    const bbox = `${bounds.west.toFixed(5)},${bounds.south.toFixed(5)},${bounds.east.toFixed(5)},${bounds.north.toFixed(5)}`;
+    const osmRes = await fetch(`https://api.openstreetmap.org/api/0.6/map?bbox=${bbox}`, {
+      headers: { "User-Agent": "Bengaluru3DDigitalTwin/1.0" },
+      signal: controller.signal
+    });
+    clearTimeout(id);
+
+    if (osmRes.ok) {
+      const xml = await osmRes.text();
+      const buildings = parseOSMXmlToMeshes(xml);
+      if (buildings.length > 0) {
+        return buildings;
+      }
+    }
+  } catch {
+    // Proceed to Overpass
+  }
+
+  // 3. Overpass API Fallback
   const query = `
-    [out:json][timeout:${timeoutSec}];
+    [out:json][timeout:${Math.min(timeoutSec, 6)}];
     (
       way["building"](${bounds.south.toFixed(5)},${bounds.west.toFixed(5)},${bounds.north.toFixed(5)},${bounds.east.toFixed(5)});
     );
@@ -36,7 +80,7 @@ export async function fetchLiveOSMBuildings(
   for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
       const controller = new AbortController();
-      const id = setTimeout(() => controller.abort(), timeoutSec * 1000);
+      const id = setTimeout(() => controller.abort(), 3500);
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -53,13 +97,104 @@ export async function fetchLiveOSMBuildings(
         return buildings;
       }
     } catch {
-      // Try next endpoint
       continue;
     }
   }
 
-  // Fallback to high-density procedural precinct if Overpass is unreachable
+  // 4. Fallback to rich, high-density organic Bengaluru precinct
   return generateFallbackPrecinctMeshes(bounds);
+}
+
+/**
+ * Parses raw OpenStreetMap XML into polygonal building meshes
+ */
+export function parseOSMXmlToMeshes(xml: string): UrbanBuildingMesh[] {
+  const nodeMap = new Map<string, [number, number]>();
+  const nodeRegex = /<node id="(\d+)"[^>]*lat="([0-9.-]+)"[^>]*lon="([0-9.-]+)"/g;
+  let m: RegExpExecArray | null;
+
+  while ((m = nodeRegex.exec(xml)) !== null) {
+    nodeMap.set(m[1], [parseFloat(m[3]), parseFloat(m[2])]);
+  }
+
+  const wayRegex = /<way id="(\d+)"[\s\S]*?<\/way>/g;
+  const meshes: UrbanBuildingMesh[] = [];
+
+  while ((m = wayRegex.exec(xml)) !== null) {
+    const wayXml = m[0];
+    if (!wayXml.includes('k="building"')) continue;
+
+    const ndRegex = /<nd ref="(\d+)"/g;
+    const coords: [number, number][] = [];
+    let ndM: RegExpExecArray | null;
+    while ((ndM = ndRegex.exec(wayXml)) !== null) {
+      const pt = nodeMap.get(ndM[1]);
+      if (pt) coords.push(pt);
+    }
+
+    if (coords.length < 3) continue;
+
+    // Remove duplicate trailing point
+    if (
+      coords.length >= 4 &&
+      Math.abs(coords[0][0] - coords[coords.length - 1][0]) < 1e-7 &&
+      Math.abs(coords[0][1] - coords[coords.length - 1][1]) < 1e-7
+    ) {
+      coords.pop();
+    }
+
+    let height = 12;
+    const hM = wayXml.match(/k="height" v="([0-9.]+)"/);
+    const lvlM = wayXml.match(/k="building:levels" v="([0-9.]+)"/);
+    if (hM) {
+      height = parseFloat(hM[1]);
+    } else if (lvlM) {
+      height = parseFloat(lvlM[1]) * 3.4;
+    } else {
+      const idNum = parseInt(m[1], 10) || 1;
+      height = 8 + ((idNum % 9) * 3.5);
+    }
+
+    let type: UrbanBuildingMesh["type"] = "residential";
+    const lower = wayXml.toLowerCase();
+    if (
+      lower.includes('v="commercial"') ||
+      lower.includes('v="office"') ||
+      lower.includes('v="retail"') ||
+      height >= 38
+    ) {
+      type = "commercial";
+    } else if (
+      lower.includes('v="school"') ||
+      lower.includes('v="university"') ||
+      lower.includes('v="college"') ||
+      lower.includes('v="hospital"')
+    ) {
+      type = "institutional";
+    } else if (
+      lower.includes('v="civic"') ||
+      lower.includes('v="government"') ||
+      lower.includes('v="public"')
+    ) {
+      type = "civic";
+    }
+
+    const nameM = wayXml.match(/k="name" v="([^"]+)"/);
+    const name = nameM
+      ? nameM[1]
+      : `${type.charAt(0).toUpperCase() + type.slice(1)} Structure (${height.toFixed(0)}m)`;
+
+    meshes.push({
+      id: `osm-${m[1]}`,
+      name,
+      type,
+      baseHeight: 0,
+      height: Math.min(Math.max(height, 4), 160),
+      coordinates: coords
+    });
+  }
+
+  return meshes;
 }
 
 /**
@@ -191,83 +326,116 @@ export function generateFallbackPrecinctMeshes(bounds: {
     }
   }
 
-  // 2. Synthesize rich, realistic urban blocks matching Bengaluru fabric
+  // 2. Synthesize rich, dense, realistic urban fabric matching Bengaluru (Malleshwaram / Indiranagar / CBD density)
   const centerLon = (bounds.west + bounds.east) / 2;
   const centerLat = (bounds.south + bounds.north) / 2;
-  const lonSpan = Math.abs(bounds.east - bounds.west) || 0.006;
-  const latSpan = Math.abs(bounds.north - bounds.south) || 0.006;
-  const maxRadiusDeg = Math.min(lonSpan, latSpan) * 0.48;
+  const cosLat = Math.cos((centerLat * Math.PI) / 180);
+  const lonSpan = Math.abs(bounds.east - bounds.west) || 0.008;
+  const latSpan = Math.abs(bounds.north - bounds.south) || 0.008;
+  const maxRadiusDeg = Math.min(lonSpan, latSpan) * 0.49;
 
-  // Generate 80-140 varied organic buildings inside the boundary
-  const rings = 7;
+  // Organically oriented street grid with cross corridors (resembling Bengaluru's Main & Cross street layout)
+  const gridRows = 20;
+  const gridCols = 20;
   let blockIdx = 1;
 
-  for (let ring = 1; ring <= rings; ring++) {
-    const ringRadius = (ring / (rings + 0.5)) * maxRadiusDeg;
-    const countInRing = Math.round(5 + ring * 3.8);
+  const dLatStep = latSpan / gridRows;
+  const dLonStep = lonSpan / gridCols;
 
-    for (let i = 0; i < countInRing; i++) {
-      // Golden ratio angle jitter for organic non-grid distribution
-      const angle = (i / countInRing) * Math.PI * 2 + (ring * 0.42);
-      const distJitter = ringRadius * (0.88 + (((i * 7 + ring * 3) % 10) / 10) * 0.22);
-      if (distJitter > maxRadiusDeg * 0.96) continue;
+  for (let r = 0; r < gridRows; r++) {
+    for (let c = 0; c < gridCols; c++) {
+      // Cell center
+      const cellLat = bounds.south + (r + 0.5) * dLatStep;
+      const cellLon = bounds.west + (c + 0.5) * dLonStep;
 
-      const bLon = centerLon + Math.cos(angle) * distJitter;
-      const bLat = centerLat + Math.sin(angle) * distJitter;
+      // Distance from site center
+      const distDeg = Math.hypot((cellLon - centerLon) * cosLat, cellLat - centerLat);
+      if (distDeg > maxRadiusDeg * 0.98) continue;
 
-      // Realistic varied building dimensions (18m-55m in degrees)
-      const baseW = (lonSpan / 28) * (0.75 + (((i * 11 + ring) % 5) / 5) * 0.7);
-      const baseH = (latSpan / 28) * (0.75 + (((i * 13 + ring) % 5) / 5) * 0.7);
+      // Reserve street corridors (every 4th row / col is an avenue / cross road)
+      if (r % 4 === 0 || c % 4 === 0) {
+        continue;
+      }
 
-      // Varied typologies & heights (taller in central core, varied across precinct)
-      const distNorm = distJitter / maxRadiusDeg;
+      // Pseudo-random deterministic hash for this plot
+      const hash = (r * 73 + c * 37 + 19) % 100;
+
+      // Parcel dimensions with setbacks (leaving alleys between buildings)
+      const setbackLat = dLatStep * (0.12 + (hash % 8) * 0.01);
+      const setbackLon = dLonStep * (0.12 + ((hash * 3) % 8) * 0.01);
+
+      const bSouth = cellLat - dLatStep * 0.44 + setbackLat;
+      const bNorth = cellLat + dLatStep * 0.44 - setbackLat;
+      const bWest = cellLon - dLonStep * 0.44 + setbackLon;
+      const bEast = cellLon + dLonStep * 0.44 - setbackLon;
+
+      const w = bEast - bWest;
+      const h = bNorth - bSouth;
+      if (w <= 0 || h <= 0) continue;
+
+      // Typology & height distribution matching high-density urban core
+      const distNorm = distDeg / maxRadiusDeg;
       let bType: UrbanBuildingMesh["type"] = "residential";
       let bHeight = 12;
 
-      const hash = (ring * 31 + i * 17) % 100;
-      if (distNorm < 0.35 || hash < 28) {
+      if (distNorm < 0.28 || hash < 22) {
         bType = "commercial";
-        bHeight = 28 + ((hash * 7) % 65); // 28m - 92m high-rise/mid-rise
-      } else if (hash < 42) {
-        bType = "institutional";
-        bHeight = 16 + (hash % 20); // 16m - 35m
+        bHeight = 32 + ((hash * 7) % 68); // 32m - 100m towers
+      } else if (hash < 38) {
+        bType = "commercial";
+        bHeight = 22 + (hash % 20); // 22m - 42m office mid-rises
       } else if (hash < 52) {
+        bType = "institutional";
+        bHeight = 16 + (hash % 16); // 16m - 32m schools / hospitals
+      } else if (hash < 62) {
         bType = "civic";
-        bHeight = 14 + (hash % 16);
+        bHeight = 14 + (hash % 12);
       } else {
         bType = "residential";
-        bHeight = 8 + ((hash * 3) % 26); // 8m - 34m apartments
+        bHeight = 8 + ((hash * 3) % 24); // 8m - 32m residential flats
       }
 
-      // 20% of buildings are L-shaped or stepped architectural footprints
+      // Varied footprint geometries (rectangles, L-shapes, stepped courtyards)
       let coords: [number, number][];
-      if (hash % 5 === 0) {
+      if (hash % 6 === 0) {
         // L-shaped footprint
-        const cutW = baseW * 0.45;
-        const cutH = baseH * 0.45;
+        const cutW = w * 0.45;
+        const cutH = h * 0.45;
         coords = [
-          [bLon, bLat],
-          [bLon + baseW, bLat],
-          [bLon + baseW, bLat + cutH],
-          [bLon + cutW, bLat + cutH],
-          [bLon + cutW, bLat + baseH],
-          [bLon, bLat + baseH],
-          [bLon, bLat]
+          [bWest, bSouth],
+          [bEast, bSouth],
+          [bEast, bSouth + cutH],
+          [bWest + cutW, bSouth + cutH],
+          [bWest + cutW, bNorth],
+          [bWest, bNorth],
+          [bWest, bSouth]
+        ];
+      } else if (hash % 11 === 0 && w > 0.0003) {
+        // Stepped notch footprint
+        const stepW = w * 0.3;
+        coords = [
+          [bWest, bSouth],
+          [bEast, bSouth],
+          [bEast, bNorth - h * 0.3],
+          [bEast - stepW, bNorth - h * 0.3],
+          [bEast - stepW, bNorth],
+          [bWest, bNorth],
+          [bWest, bSouth]
         ];
       } else {
-        // Rectangular footprint
+        // Standard rectangular urban block
         coords = [
-          [bLon, bLat],
-          [bLon + baseW, bLat],
-          [bLon + baseW, bLat + baseH],
-          [bLon, bLat + baseH],
-          [bLon, bLat]
+          [bWest, bSouth],
+          [bEast, bSouth],
+          [bEast, bNorth],
+          [bWest, bNorth],
+          [bWest, bSouth]
         ];
       }
 
       meshes.push({
         id: `precinct-bldg-${blockIdx}`,
-        name: `Bengaluru Sector ${blockIdx} (${bType.charAt(0).toUpperCase() + bType.slice(1)})`,
+        name: `Bengaluru Sector ${blockIdx} (${bType.charAt(0).toUpperCase() + bType.slice(1)} ${bHeight.toFixed(0)}m)`,
         type: bType,
         baseHeight: 0,
         height: bHeight,
