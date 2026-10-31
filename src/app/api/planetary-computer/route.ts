@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPlanetaryComputerSummary } from "@/utils/planetary-computer";
+import { fetchPlanetaryLiveTelemetry } from "@/utils/planetary-computer";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -10,11 +10,14 @@ export async function GET(req: NextRequest) {
   const lon = lonStr ? parseFloat(lonStr) : 77.5856;
 
   try {
-    const summary = await fetchPlanetaryComputerSummary(lat, lon);
+    const telemetry = await fetchPlanetaryLiveTelemetry(lat, lon);
     return NextResponse.json({
       success: true,
       coordinates: { lat, lon },
-      planetaryComputer: summary
+      planetaryComputer: telemetry.stacSummary,
+      wind: telemetry.wind,
+      solar: telemetry.solar,
+      terrain: telemetry.terrain
     });
   } catch (err: any) {
     return NextResponse.json({
