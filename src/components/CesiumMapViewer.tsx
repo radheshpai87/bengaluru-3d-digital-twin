@@ -50,6 +50,12 @@ import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES, fetchPlanetaryLiveTelemetry, PlanetaryLiveTelemetry } from "@/utils/planetary-computer";
 import { useAuth } from "@/context/AuthContext";
 import { useSearchParams } from "next/navigation";
+import {
+  fetchLiveOSMBuildings,
+  generateFallbackPrecinctMeshes,
+  generateBengaluruUrbanTrees
+} from "@/utils/urban-3d-generator";
+import { UrbanBuildingMesh } from "@/utils/urban-3d-exporter";
 
 // Helper to compute perimeter handle point at circle edge
 const getPerimeterPoint = (centerLon: number, centerLat: number, radiusM: number): [number, number] => {
@@ -924,244 +930,9 @@ export default function CesiumMapViewer() {
     }
   }, [baseMap, viewMode]);
 
-// Strata Plate 1 Shader: Monolithic Matte White Architectural Clay (Cesium 3D Tiles)
-function createStrataClayShader(Cesium: any, plateCenterWC: any, focusRadius: number) {
-  return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
-    lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_plateCenterWC: { type: Cesium.UniformType.VEC3, value: plateCenterWC },
-      u_focusRadius: { type: Cesium.UniformType.FLOAT, value: focusRadius * 1.02 }
-    },
-    fragmentShaderText: `
-      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 diff = fsInput.attributes.positionWC - u_plateCenterWC;
-        vec3 up = normalize(u_plateCenterWC);
-        vec3 horizDiff = diff - dot(diff, up) * up;
-        if (length(horizDiff) > u_focusRadius) {
-          discard;
-        }
+// Strata Architectural Shaders End
 
-        vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.74 + 0.26 * nDotL;
 
-        material.diffuse = vec3(0.96, 0.96, 0.98) * sunLight;
-        material.roughness = 0.88;
-      }
-    `
-  });
-}
-
-// Strata Plate 2 Shader: Cadastral Parcel Footprints & Block Boundaries (Cesium 3D Tiles)
-function createStrataCadastralShader(Cesium: any, plateCenterWC: any, focusRadius: number) {
-  return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
-    lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_plateCenterWC: { type: Cesium.UniformType.VEC3, value: plateCenterWC },
-      u_focusRadius: { type: Cesium.UniformType.FLOAT, value: focusRadius * 1.02 }
-    },
-    fragmentShaderText: `
-      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 diff = fsInput.attributes.positionWC - u_plateCenterWC;
-        vec3 up = normalize(u_plateCenterWC);
-        vec3 horizDiff = diff - dot(diff, up) * up;
-        if (length(horizDiff) > u_focusRadius) {
-          discard;
-        }
-
-        float h = dot(diff, up);
-        if (h > 1.4) {
-          discard;
-        }
-
-        vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
-        float isFlat = abs(dot(normalWC, up));
-
-        if (isFlat > 0.6) {
-          material.diffuse = vec3(0.88, 0.91, 0.95);
-        } else {
-          material.diffuse = vec3(0.12, 0.16, 0.23);
-        }
-        material.roughness = 0.95;
-      }
-    `
-  });
-}
-
-// Strata Plate 3 Shader: Functional Typology Color Coding (Cesium 3D Tiles)
-function createStrataTypologyShader(Cesium: any, plateCenterWC: any, focusRadius: number) {
-  return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
-    lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_plateCenterWC: { type: Cesium.UniformType.VEC3, value: plateCenterWC },
-      u_focusRadius: { type: Cesium.UniformType.FLOAT, value: focusRadius * 1.02 }
-    },
-    fragmentShaderText: `
-      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 diff = fsInput.attributes.positionWC - u_plateCenterWC;
-        vec3 up = normalize(u_plateCenterWC);
-        vec3 horizDiff = diff - dot(diff, up) * up;
-        if (length(horizDiff) > u_focusRadius) {
-          discard;
-        }
-
-        vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.75 + 0.25 * nDotL;
-
-        float h = max(0.0, dot(diff, up));
-        float hash = fract(sin(dot(floor(horizDiff.xy * 0.1), vec2(12.9898, 78.233))) * 43758.5453);
-
-        vec3 cTech = vec3(0.145, 0.388, 0.922);        // Royal Blue (#2563eb)
-        vec3 cCommercial = vec3(0.961, 0.620, 0.043);  // Amber (#f59e0b)
-        vec3 cResidential = vec3(0.545, 0.361, 0.965); // Violet / Purple (#8b5cf6)
-        vec3 cCivic = vec3(0.063, 0.725, 0.506);       // Emerald (#10b981)
-        vec3 cSkyscraper = vec3(0.937, 0.267, 0.267);  // Crimson (#ef4444)
-
-        vec3 col = cResidential;
-        if (h >= 55.0) {
-          col = cSkyscraper;
-        } else if (hash > 0.62) {
-          col = cTech;
-        } else if (hash > 0.40) {
-          col = cCommercial;
-        } else if (hash > 0.24) {
-          col = cCivic;
-        }
-
-        material.diffuse = col * sunLight;
-        material.roughness = 0.65;
-      }
-    `
-  });
-}
-
-// Strata Plate 4 Shader: Height Heat-Map Gradient (Cesium 3D Tiles)
-function createStrataHeightShader(Cesium: any, plateCenterWC: any, focusRadius: number) {
-  return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
-    lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_plateCenterWC: { type: Cesium.UniformType.VEC3, value: plateCenterWC },
-      u_focusRadius: { type: Cesium.UniformType.FLOAT, value: focusRadius * 1.02 }
-    },
-    fragmentShaderText: `
-      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 diff = fsInput.attributes.positionWC - u_plateCenterWC;
-        vec3 up = normalize(u_plateCenterWC);
-        vec3 horizDiff = diff - dot(diff, up) * up;
-        if (length(horizDiff) > u_focusRadius) {
-          discard;
-        }
-
-        vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.75 + 0.25 * nDotL;
-
-        float h = max(0.0, dot(diff, up));
-
-        vec3 cLow = vec3(0.992, 0.878, 0.278);   // Yellow (<12m) #fde047
-        vec3 cMid = vec3(0.984, 0.573, 0.235);   // Orange (12-25m) #fb923c
-        vec3 cHigh = vec3(0.957, 0.247, 0.369);  // Rose (25-55m) #f43f5e
-        vec3 cTall = vec3(0.745, 0.071, 0.235);  // Deep Crimson (>=55m) #be123c
-
-        vec3 col = cLow;
-        if (h >= 55.0) {
-          col = cTall;
-        } else if (h >= 25.0) {
-          col = mix(cHigh, cTall, clamp((h - 25.0) / 30.0, 0.0, 1.0));
-        } else if (h >= 12.0) {
-          col = mix(cMid, cHigh, clamp((h - 12.0) / 13.0, 0.0, 1.0));
-        } else {
-          col = mix(cLow, cMid, clamp(h / 12.0, 0.0, 1.0));
-        }
-
-        material.diffuse = col * sunLight;
-        material.roughness = 0.60;
-      }
-    `
-  });
-}
-
-// Strata Plate 5 Shader: 3.4m Architectural Floor Slabs & Landmark Massing (Cesium 3D Tiles)
-function createStrataFloorShader(Cesium: any, plateCenterWC: any, focusRadius: number) {
-  return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
-    lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_plateCenterWC: { type: Cesium.UniformType.VEC3, value: plateCenterWC },
-      u_focusRadius: { type: Cesium.UniformType.FLOAT, value: focusRadius * 1.02 }
-    },
-    fragmentShaderText: `
-      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 diff = fsInput.attributes.positionWC - u_plateCenterWC;
-        vec3 up = normalize(u_plateCenterWC);
-        vec3 horizDiff = diff - dot(diff, up) * up;
-        if (length(horizDiff) > u_focusRadius) {
-          discard;
-        }
-
-        vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.75 + 0.25 * nDotL;
-
-        float h = max(0.0, dot(diff, up));
-        float floorMod = fract(h / 3.4);
-        float floorGroove = smoothstep(0.0, 0.09, floorMod) * smoothstep(1.0, 0.91, floorMod);
-
-        vec3 slabLineCol = vec3(0.192, 0.180, 0.506); // Dark indigo #312e81
-        vec3 wallCol = vec3(0.95, 0.95, 0.97);
-
-        if (h >= 45.0) {
-          wallCol = vec3(0.545, 0.361, 0.965); // Signature Purple #8b5cf6
-        }
-
-        vec3 col = mix(slabLineCol, wallCol, floorGroove);
-        material.diffuse = col * sunLight;
-        material.roughness = 0.70;
-      }
-    `
-  });
-}
-
-// Strata Plate 6 Shader: Gross Floor Area (GFA) Translucent Electric Blue Volume (Cesium 3D Tiles)
-function createStrataGFAShader(Cesium: any, plateCenterWC: any, focusRadius: number) {
-  return new Cesium.CustomShader({
-    mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
-    lightingModel: Cesium.LightingModel.PBR,
-    uniforms: {
-      u_plateCenterWC: { type: Cesium.UniformType.VEC3, value: plateCenterWC },
-      u_focusRadius: { type: Cesium.UniformType.FLOAT, value: focusRadius * 1.02 }
-    },
-    fragmentShaderText: `
-      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
-        vec3 diff = fsInput.attributes.positionWC - u_plateCenterWC;
-        vec3 up = normalize(u_plateCenterWC);
-        vec3 horizDiff = diff - dot(diff, up) * up;
-        if (length(horizDiff) > u_focusRadius) {
-          discard;
-        }
-
-        vec3 normalEC = normalize(fsInput.attributes.normalEC);
-        vec3 sunDir = normalize(vec3(-0.45, 0.55, 0.70));
-        float nDotL = max(0.0, dot(normalEC, sunDir));
-        float sunLight = 0.80 + 0.20 * nDotL;
-
-        material.diffuse = vec3(0.01, 0.52, 0.78) * sunLight;
-        material.alpha = 0.55;
-        material.roughness = 0.30;
-      }
-    `
-  });
-}
 
   // Thorough cleanup of all in-map exploded strata entities and data sources
   const cleanupExplodedStrata = useCallback(() => {
@@ -1248,9 +1019,9 @@ function createStrataGFAShader(Cesium: any, plateCenterWC: any, focusRadius: num
     isExplodedRef.current = true;
     setIsExploded(true);
 
-    // When exploding, hide the global OSM buildings tileset so only the ground map + isolated plate geometries show cleanly
+    // Keep the ground OSM buildings visible so the reference map remains complete
     if (osmBuildings) {
-      osmBuildings.show = false;
+      osmBuildings.show = true;
     }
 
     const lat = siteCoordinatesRef.current.lat;
@@ -1286,56 +1057,57 @@ function createStrataGFAShader(Cesium: any, plateCenterWC: any, focusRadius: num
       return;
     }
 
-    // 2. Instantiate and lift the EXACT mapped Cesium 3D buildings to Plates 1, 2, 3, 4, 5, 6
-    const centerCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ);
-    const up = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(centerCartesian, new Cesium.Cartesian3());
+    // 2. Extract and lift the EXACT precinct 3D building polygons to Plates 1 to 6
+    const deltaLat = (r * 1.08) / 111320;
+    const deltaLon = (r * 1.08) / (111320 * cosLat);
+    const bounds = {
+      south: lat - deltaLat,
+      west: lon - deltaLon,
+      north: lat + deltaLat,
+      east: lon + deltaLon
+    };
 
-    const buildingPlatesConfig = [
-      { plateIdx: 1, makeShader: (pCenter: any) => createStrataClayShader(Cesium, pCenter, r) },
-      { plateIdx: 2, makeShader: (pCenter: any) => createStrataCadastralShader(Cesium, pCenter, r) },
-      { plateIdx: 3, makeShader: (pCenter: any) => createStrataTypologyShader(Cesium, pCenter, r) },
-      { plateIdx: 4, makeShader: (pCenter: any) => createStrataHeightShader(Cesium, pCenter, r) },
-      { plateIdx: 5, makeShader: (pCenter: any) => createStrataFloorShader(Cesium, pCenter, r) },
-      { plateIdx: 6, makeShader: (pCenter: any) => createStrataGFAShader(Cesium, pCenter, r) }
-    ];
+    // Fast initial building set so plates appear immediately with zero network delay
+    let siteBuildings: UrbanBuildingMesh[] = generateFallbackPrecinctMeshes(bounds);
 
-    await Promise.all(
-      buildingPlatesConfig.map(async (cfg) => {
-        const plateHeight = cfg.plateIdx * step;
-        const translation = Cesium.Cartesian3.multiplyByScalar(up, plateHeight, new Cesium.Cartesian3());
-        const plateCenterWC = Cesium.Cartesian3.add(centerCartesian, translation, new Cesium.Cartesian3());
-        const modelMatrix = Cesium.Matrix4.fromTranslation(translation);
+    // Fetch live OSM buildings with fallback
+    try {
+      const liveBldgs = await Promise.race([
+        fetchLiveOSMBuildings(bounds, 4),
+        new Promise<UrbanBuildingMesh[]>((resolve) => setTimeout(() => resolve([]), 3800))
+      ]);
+      if (liveBldgs && liveBldgs.length > 0) {
+        siteBuildings = liveBldgs;
+      }
+    } catch {
+      // Use synthesized site buildings
+    }
 
-        try {
-          const ts = await Cesium.createOsmBuildingsAsync({ modelMatrix });
-          ts.style = undefined;
-          ts.customShader = cfg.makeShader(plateCenterWC);
-          // Crucial: Maximum screen space error set to 0.25 to prevent distant LOD culling
-          ts.maximumScreenSpaceError = 0.25;
-          ts.skipLevelOfDetail = true;
-          ts.immediatelyLoadDesiredLevelOfDetail = true;
-          ts.loadSiblings = true;
-          ts.cullRequestsWhileMoving = false;
-          ts.dynamicScreenSpaceError = false;
-          ts.maximumMemoryUsage = 256;
+    // Filter strictly to the circular boundary
+    siteBuildings = siteBuildings.filter((b) => {
+      if (!b.coordinates || b.coordinates.length < 3) return false;
+      let sumLon = 0, sumLat = 0;
+      for (const pt of b.coordinates) {
+        sumLon += pt[0];
+        sumLat += pt[1];
+      }
+      const cLon = sumLon / b.coordinates.length;
+      const cLat = sumLat / b.coordinates.length;
+      const d = Math.hypot((cLon - lon) * (111320 * cosLat), (cLat - lat) * 111320);
+      return d <= r * 0.98;
+    });
 
-          if (
-            reqId !== explodeRequestIdRef.current ||
-            !isExplodedRef.current ||
-            !hasSelectedAreaRef.current
-          ) {
-            try { ts.destroy(); } catch {}
-            return;
-          }
-
-          viewer.scene.primitives.add(ts);
-          strataTilesetsRef.current.push(ts);
-          viewer.scene.requestRender();
-        } catch (err) {
-          console.warn("Failed to create strata tileset for plate", cfg.plateIdx, err);
-        }
-      })
-    );
+    // Helper to sanitize polygon coordinates
+    const getCleanCoords = (coords: [number, number][]): [number, number][] => {
+      if (!coords || coords.length < 3) return [];
+      const res = [...coords];
+      const first = res[0];
+      const last = res[res.length - 1];
+      if (Math.abs(first[0] - last[0]) < 1e-7 && Math.abs(first[1] - last[1]) < 1e-7) {
+        res.pop();
+      }
+      return res.length >= 3 ? res : [];
+    };
 
     // Extract real precinct parks within the circular boundary
     const precinctParks: Array<[number, number][]> = [];
@@ -1505,22 +1277,53 @@ function createStrataGFAShader(Cesium: any, plateCenterWC: any, focusRadius: num
       switch (plate.id) {
         // • Plate 1: building (Monolithic Matte White Architectural Clay)
         case "building": {
-          // Handled with 100% precision by lifted Cesium 3D OSM Buildings tileset with createStrataClayShader
+          siteBuildings.forEach((b, bIdx) => {
+            const pts = getCleanCoords(b.coordinates);
+            if (pts.length < 3) return;
+            const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
+            strataDS.entities.add({
+              name: `Plate 1: ${b.name || `Building ${bIdx + 1}`}`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight,
+                extrudedHeight: layerHeight + b.height,
+                material: Cesium.Color.fromCssColorString("#f8fafc"),
+                outline: true,
+                outlineColor: Cesium.Color.fromCssColorString("#94a3b8").withAlpha(0.65),
+                outlineWidth: 1.0
+              }
+            });
+          });
           break;
         }
 
         // • Plate 2: city_block (Cadastral Parcel & Block Linework Loops)
         case "city_block": {
-          // Base cadastral parcels handled with 100% precision by lifted Cesium 3D OSM Buildings tileset with createStrataCadastralShader
+          siteBuildings.forEach((b, bIdx) => {
+            const pts = getCleanCoords(b.coordinates);
+            if (pts.length < 3) return;
+            const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
+            strataDS.entities.add({
+              name: `Plate 2: Parcel ${bIdx + 1}`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight + 0.35,
+                material: Cesium.Color.fromCssColorString("#0f172a").withAlpha(0.28),
+                outline: true,
+                outlineColor: Cesium.Color.fromCssColorString("#020617"),
+                outlineWidth: 2.0
+              }
+            });
+          });
           if (activePlot && activePlot.corners?.length >= 3) {
             const plotPositions = [...activePlot.corners, activePlot.corners[0]].map(([cLon, cLat]: [number, number]) =>
-              Cesium.Cartesian3.fromDegrees(cLon, cLat, layerHeight + 1.0)
+              Cesium.Cartesian3.fromDegrees(cLon, cLat, layerHeight + 0.9)
             );
             strataDS.entities.add({
               name: "Active Plot Cadastral Boundary",
               polyline: {
                 positions: plotPositions,
-                width: 4.0,
+                width: 3.5,
                 material: Cesium.Color.fromCssColorString("#f59e0b")
               }
             });
@@ -1528,31 +1331,133 @@ function createStrataGFAShader(Cesium: any, plateCenterWC: any, focusRadius: num
           break;
         }
 
-        // • Plate 3: building_use (Typology Color Coding)
+        // • Plate 3: building_use (Typology Color Coding - Royal Blue, Violet, Emerald, Amber)
         case "building_use": {
-          // Handled with 100% precision by lifted Cesium 3D OSM Buildings tileset with createStrataTypologyShader
+          siteBuildings.forEach((b, bIdx) => {
+            const pts = getCleanCoords(b.coordinates);
+            if (pts.length < 3) return;
+            const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
+
+            let col = "#8b5cf6"; // Residential: Purple / Violet
+            if (b.type === "commercial" || b.height >= 40) {
+              col = "#2563eb"; // Commercial / Tech: Royal Blue
+            } else if (b.type === "institutional" || b.type === "civic") {
+              col = "#10b981"; // Institutional / Civic: Emerald
+            } else if ((bIdx * 17) % 10 < 3) {
+              col = "#f59e0b"; // Mixed / Retail: Amber
+            }
+
+            strataDS.entities.add({
+              name: `Plate 3 Use: ${b.name || `Building ${bIdx + 1}`}`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight,
+                extrudedHeight: layerHeight + b.height,
+                material: Cesium.Color.fromCssColorString(col),
+                outline: true,
+                outlineColor: Cesium.Color.WHITE.withAlpha(0.35),
+                outlineWidth: 1.0
+              }
+            });
+          });
           break;
         }
 
-        // • Plate 4: building_height (Height Heat-Map Gradient)
+        // • Plate 4: building_height (Height Heat-Map Gradient - Red >32m, Orange 16-32m, Yellow <16m)
         case "building_height": {
-          // Handled with 100% precision by lifted Cesium 3D OSM Buildings tileset with createStrataHeightShader
+          siteBuildings.forEach((b, bIdx) => {
+            const pts = getCleanCoords(b.coordinates);
+            if (pts.length < 3) return;
+            const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
+
+            let heightColor = "#eab308"; // Low-rise (< 16m): Warm Yellow / Gold
+            if (b.height >= 32) {
+              heightColor = "#ef4444"; // High-rise (>= 32m): Crimson Red
+            } else if (b.height >= 16) {
+              heightColor = "#f97316"; // Mid-rise (16-32m): Vibrant Orange
+            }
+
+            strataDS.entities.add({
+              name: `Plate 4 Height: ${b.name || `Building ${bIdx + 1}`} (${b.height.toFixed(0)}m)`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight,
+                extrudedHeight: layerHeight + b.height,
+                material: Cesium.Color.fromCssColorString(heightColor),
+                outline: true,
+                outlineColor: Cesium.Color.WHITE.withAlpha(0.35),
+                outlineWidth: 1.0
+              }
+            });
+          });
           break;
         }
 
         // • Plate 5: building_floor (Floor Slabs & Landmark Tower)
         case "building_floor": {
-          // Handled with 100% precision by lifted Cesium 3D OSM Buildings tileset with createStrataFloorShader
+          siteBuildings.forEach((b, bIdx) => {
+            const pts = getCleanCoords(b.coordinates);
+            if (pts.length < 3) return;
+            const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
+
+            // Base podium footprint slab
+            strataDS.entities.add({
+              name: `Plate 5 Base: ${b.name || `Building ${bIdx + 1}`}`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight,
+                extrudedHeight: layerHeight + 1.2,
+                material: Cesium.Color.fromCssColorString("#cbd5e1"),
+                outline: true,
+                outlineColor: Cesium.Color.fromCssColorString("#64748b"),
+                outlineWidth: 1.0
+              }
+            });
+
+            // Sliced floor storeys every 3.5 meters
+            const floorCount = Math.max(1, Math.min(Math.floor(b.height / 3.5), 18));
+            for (let s = 1; s <= floorCount; s++) {
+              const slabElevation = layerHeight + s * 3.5;
+              const closedSlabPositions = [...pts, pts[0]].map(([pLon, pLat]) =>
+                Cesium.Cartesian3.fromDegrees(pLon, pLat, slabElevation)
+              );
+              strataDS.entities.add({
+                name: `Plate 5 Slab L${s}: ${b.name || `Building ${bIdx + 1}`}`,
+                polyline: {
+                  positions: closedSlabPositions,
+                  width: 1.8,
+                  material: Cesium.Color.fromCssColorString(s === floorCount ? "#f43f5e" : "#8b5cf6").withAlpha(0.85)
+                }
+              });
+            }
+          });
           break;
         }
 
         // • Plate 6: floor_area (Volumetric Electric Blue GFA Envelope)
         case "floor_area": {
-          // Handled with 100% precision by lifted Cesium 3D OSM Buildings tileset with createStrataGFAShader
+          siteBuildings.forEach((b, bIdx) => {
+            const pts = getCleanCoords(b.coordinates);
+            if (pts.length < 3) return;
+            const positions = pts.map(([pLon, pLat]) => Cesium.Cartesian3.fromDegrees(pLon, pLat));
+
+            strataDS.entities.add({
+              name: `Plate 6 GFA: ${b.name || `Building ${bIdx + 1}`}`,
+              polygon: {
+                hierarchy: new Cesium.PolygonHierarchy(positions),
+                height: layerHeight,
+                extrudedHeight: layerHeight + b.height,
+                material: Cesium.Color.fromCssColorString("#0284c7").withAlpha(0.50),
+                outline: true,
+                outlineColor: Cesium.Color.fromCssColorString("#38bdf8"),
+                outlineWidth: 1.5
+              }
+            });
+          });
           break;
         }
 
-        // • Plate 7: green (Parks & 3D Tree Crowns)
+        // • Plate 7: green (Parks & Dynamic 3D Tree Canopy)
         case "green": {
           // 1. Real Geospatial Park Polygons
           if (precinctParks.length > 0) {
@@ -1569,66 +1474,37 @@ function createStrataGFAShader(Cesium: any, plateCenterWC: any, focusRadius: num
                 }
               });
             });
-          } else {
-            // Realistic park patches within the circle
-            const parkPatches = [
-              [r * 0.35, r * 0.35],
-              [-r * 0.38, -r * 0.28],
-              [r * 0.15, -r * 0.45]
-            ];
-            parkPatches.forEach(([pcx, pcz], pIdx) => {
-              const numSides = 12;
-              const pr = r * 0.22;
-              const parkPts: any[] = [];
-              for (let s = 0; s < numSides; s++) {
-                const th = (s / numSides) * Math.PI * 2;
-                const rMod = pr * (0.8 + Math.sin(th * 3) * 0.2);
-                const [pLon, pLat] = metricToLonLat(pcx + Math.cos(th) * rMod, pcz + Math.sin(th) * rMod);
-                parkPts.push(Cesium.Cartesian3.fromDegrees(pLon, pLat, layerHeight + 0.4));
-              }
-              strataDS.entities.add({
-                name: `Park Patch ${pIdx + 1}`,
-                polygon: {
-                  hierarchy: new Cesium.PolygonHierarchy(parkPts),
-                  height: layerHeight + 0.4,
-                  material: Cesium.Color.fromCssColorString("#86efac").withAlpha(0.85)
-                }
-              });
-            });
           }
 
-          // 2. Real Tree Canopies & Trunks mapped across precinct
-          const treeList = [
-            ...Array.from({ length: 45 }, (_, i) => {
-              const th = (i / 45) * Math.PI * 2 + (i % 5) * 0.3;
-              const dist = (0.15 + ((i * 31) % 75) / 100) * r;
-              return { x: Math.cos(th) * dist, z: Math.sin(th) * dist, height: 7, radius: 3.5 };
-            })
-          ];
+          // 2. Dynamic 3D Tree Canopies mapped strictly within the chosen circular boundary
+          const siteTrees = generateBengaluruUrbanTrees(lat, lon, r);
+          siteTrees.slice(0, 110).forEach((tree, tIdx) => {
+            const treeElevation = layerHeight;
+            const treeH = tree.height || 8.0;
+            const canopyR = tree.canopyRadius || 3.5;
 
-          for (const tree of treeList) {
-            const [tLon, tLat] = metricToLonLat(tree.x, tree.z);
-            // Trunk
+            // Tree Trunk
             strataDS.entities.add({
-              name: `Tree Trunk`,
-              position: Cesium.Cartesian3.fromDegrees(tLon, tLat, layerHeight + 2.5),
+              name: `Plate 7 Tree Trunk ${tIdx + 1}`,
+              position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, treeElevation + (treeH * 0.35) / 2),
               cylinder: {
-                length: 5.0,
-                topRadius: 0.6,
-                bottomRadius: 0.8,
+                length: treeH * 0.35,
+                topRadius: 0.5,
+                bottomRadius: 0.7,
                 material: Cesium.Color.fromCssColorString("#78350f")
               }
             });
+
             // 3D Spherical Canopy Crown
             strataDS.entities.add({
-              name: `Tree Canopy Crown`,
-              position: Cesium.Cartesian3.fromDegrees(tLon, tLat, layerHeight + 7.5),
+              name: `Plate 7 Tree Canopy ${tIdx + 1}`,
+              position: Cesium.Cartesian3.fromDegrees(tree.lon, tree.lat, treeElevation + treeH * 0.75),
               ellipsoid: {
-                radii: new Cesium.Cartesian3(tree.radius || 4.0, tree.radius || 4.0, tree.radius || 4.0),
-                material: Cesium.Color.fromCssColorString("#16a34a")
+                radii: new Cesium.Cartesian3(canopyR, canopyR, canopyR * 0.85),
+                material: Cesium.Color.fromCssColorString("#16a34a").withAlpha(0.92)
               }
             });
-          }
+          });
           break;
         }
 
