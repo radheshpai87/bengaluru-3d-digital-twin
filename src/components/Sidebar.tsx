@@ -13,11 +13,11 @@ import {
   ChevronRight,
   ChevronDown,
   ChevronUp,
-  Compass,
   Settings,
   MapPin,
   Box,
-  TreeDeciduous
+  TreeDeciduous,
+  Layers
 } from "lucide-react";
 import { LayerState, BaseMapStyle, ImportedLayer, Mesh3DSource, DigitalTwinStyle } from "@/types/map";
 import { BENGALURU_LOCATIONS } from "@/data/bengaluru-locations";
@@ -196,12 +196,12 @@ export default function Sidebar({
             onClick={() => setActiveTab("explore")}
             className={`flex-1 py-2 px-1 rounded-lg text-center font-semibold text-xs transition flex items-center justify-center gap-1.5 ${
               activeTab === "explore"
-                ? "bg-zinc-800 text-white shadow border border-zinc-700"
+                ? "bg-purple-600 text-white shadow border border-purple-500"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50"
             }`}
           >
-            <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <span className="truncate">Explore</span>
+            <Layers className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+            <span className="truncate">GIS Layers</span>
           </button>
         </div>
 

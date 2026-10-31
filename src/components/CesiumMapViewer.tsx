@@ -22,7 +22,21 @@ import StatusBar from "@/components/StatusBar";
 import TokenModal from "@/components/TokenModal";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
 import Link from "next/link";
-import { PenTool, RotateCcw, Layers, Home, ShieldAlert, X } from "lucide-react";
+import {
+  PenTool,
+  RotateCcw,
+  Layers,
+  Home,
+  ShieldAlert,
+  X,
+  TrainFront,
+  Route,
+  Droplets,
+  Landmark,
+  TreeDeciduous,
+  Building2,
+  Check
+} from "lucide-react";
 import {
   validatePointPlacement,
   validatePolygonPlot,
@@ -631,18 +645,20 @@ export default function CesiumMapViewer() {
     pitch: -35
   });
 
-  // Layer toggles state - clean, zero-lag architectural defaults (no clutter)
+  const [showLayerMenu, setShowLayerMenu] = useState<boolean>(false);
+
+  // Layer toggles state - rich citywide digital twin defaults (Namma Metro, BBMP Wards, Flyovers, Lakes, Parks, Roads enabled)
   const [layers, setLayers] = useState<LayerState>({
     buildings: true,
     landmarks: false,
-    metro: false,
-    flyovers: false,
-    roads: false,
-    parks: false,
+    metro: true,
+    flyovers: true,
+    roads: true,
+    parks: true,
     trees: false,
-    lakes: false,
+    lakes: true,
     drains: false,
-    wards: false,
+    wards: true,
     terrain: true
   });
 
@@ -4638,6 +4654,88 @@ export default function CesiumMapViewer() {
             <span>🗺️</span>
             <span>Naksha</span>
           </button>
+
+          {/* Direct Map GIS Layers Popover Trigger */}
+          <div className="relative">
+            <button
+              onClick={() => setShowLayerMenu((prev) => !prev)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-bold text-xs transition shadow cursor-pointer ${
+                showLayerMenu
+                  ? "bg-purple-600 text-white ring-2 ring-purple-400"
+                  : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
+              }`}
+              title="Add & Toggle City GIS Layers (Namma Metro, BBMP Wards, Flyovers, Lakes, Roads, Parks)"
+            >
+              <Layers className="w-3.5 h-3.5 text-purple-400" />
+              <span>Map Layers</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-zinc-900 text-purple-300 font-semibold">
+                {Object.values(layers).filter(Boolean).length}
+              </span>
+            </button>
+
+            {showLayerMenu && (
+              <div
+                className="absolute top-full left-0 mt-2 w-72 bg-[#121214]/95 backdrop-blur-2xl border border-zinc-700 rounded-xl p-3 shadow-2xl z-50 space-y-2 max-h-[80vh] overflow-y-auto"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between pb-2 border-b border-zinc-800 text-xs font-semibold text-zinc-200">
+                  <span className="flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Citywide GIS Layers</span>
+                  </span>
+                  <button
+                    onClick={() => setShowLayerMenu(false)}
+                    className="text-zinc-400 hover:text-white p-0.5 rounded hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  {[
+                    { key: "metro" as const, name: "Namma Metro Lines", sub: "Purple, Green, Yellow & Pink 3D viaducts", icon: TrainFront, color: "text-purple-400" },
+                    { key: "wards" as const, name: "243 BBMP Wards", sub: "Municipal administrative boundaries & labels", icon: Landmark, color: "text-indigo-400" },
+                    { key: "flyovers" as const, name: "Elevated Flyovers", sub: "BETL, Hebbal, Silk Board expressways", icon: Route, color: "text-orange-400" },
+                    { key: "lakes" as const, name: "Lakes & Water Bodies", sub: "Bellandur, Ulsoor, Sankey Tank (2,124 lakes)", icon: Droplets, color: "text-sky-400" },
+                    { key: "parks" as const, name: "Parks & Green Spaces", sub: "Cubbon Park, Lalbagh, localized parks", icon: TreeDeciduous, color: "text-emerald-400" },
+                    { key: "roads" as const, name: "Roads & Streets", sub: "1,251 arterial & expressway corridors", icon: Route, color: "text-amber-400" },
+                    { key: "drains" as const, name: "Stormwater Drains", sub: "Primary rajakaluve flood channels", icon: Droplets, color: "text-cyan-400" },
+                    { key: "buildings" as const, name: "3D Buildings", sub: "Citywide 3D architectural massing", icon: Building2, color: "text-rose-400" },
+                    { key: "trees" as const, name: "3D Trees", sub: "Precinct urban canopy crowns", icon: TreeDeciduous, color: "text-green-500" },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    const isActive = layers[item.key];
+                    return (
+                      <div
+                        key={item.key}
+                        onClick={() => handleToggleLayer(item.key)}
+                        className={`flex items-center justify-between p-2 rounded-lg border transition cursor-pointer ${
+                          isActive
+                            ? "bg-zinc-800/80 border-purple-500/40 hover:bg-zinc-800"
+                            : "bg-[#18181b]/60 border-zinc-800/80 hover:bg-zinc-800/50 opacity-70"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Icon className={`w-4 h-4 shrink-0 ${item.color}`} />
+                          <div>
+                            <div className="font-medium text-zinc-200 text-xs">{item.name}</div>
+                            <div className="text-[10px] text-zinc-400 leading-tight">{item.sub}</div>
+                          </div>
+                        </div>
+                        <div
+                          className={`w-4 h-4 rounded flex items-center justify-center shrink-0 transition ${
+                            isActive ? "bg-purple-600 text-white" : "border border-zinc-600 bg-zinc-900"
+                          }`}
+                        >
+                          {isActive && <Check className="w-3 h-3 stroke-[3]" />}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* 27 Plates & Planetary Computer Trigger */}
           <button
