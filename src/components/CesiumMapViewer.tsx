@@ -41,6 +41,7 @@ import ArchiMapInspectorPanel from "@/components/ArchiMapInspectorPanel";
 import ArchiMapStudioOverlay, { ActivePlotData, ActiveBuildingConfig } from "@/components/ArchiMapStudioOverlay";
 import PlatesManagerPanel from "@/components/PlatesManagerPanel";
 import ExplodedDiagramStudio from "@/components/ExplodedDiagramStudio";
+import BuildingDossierCard from "@/components/BuildingDossierCard";
 import { PlateItem } from "@/types/plates";
 import { DEFAULT_27_PLATES, fetchPlanetaryLiveTelemetry, PlanetaryLiveTelemetry } from "@/utils/planetary-computer";
 import { getClippedBuildings, ClippedSceneData, ClippedBuilding } from "@/utils/ExplodedPlateStackBuilder";
@@ -498,6 +499,7 @@ export default function CesiumMapViewer() {
   const isExplodedRef = useRef(false);
   const [showExplodedStudio, setShowExplodedStudio] = useState<boolean>(false);
   const explodePlumbLinesDSRef = useRef<any>(null);
+  const explodeRequestIdRef = useRef<number>(0);
   const [showPlates, setShowPlates] = useState<boolean>(false);
   const [plates, setPlates] = useState<PlateItem[]>(DEFAULT_27_PLATES);
   const [activePlateId, setActivePlateId] = useState<string | null>(null);
@@ -908,6 +910,39 @@ export default function CesiumMapViewer() {
     }
   }, [baseMap, viewMode]);
 
+  // Thorough cleanup of all in-map exploded strata entities and data sources
+  const cleanupExplodedStrata = useCallback(() => {
+    explodeRequestIdRef.current++;
+    const viewer = viewerRef.current;
+    if (viewer && !viewer.isDestroyed()) {
+      const dsList = viewer.dataSources;
+      for (let i = dsList.length - 1; i >= 0; i--) {
+        const ds = dsList.get(i);
+        if (ds && (ds.name === "archimap-explode-strata-plates" || ds === explodePlumbLinesDSRef.current)) {
+          try {
+            ds.entities.removeAll();
+          } catch {}
+          try {
+            viewer.dataSources.remove(ds, true);
+          } catch {}
+        }
+      }
+    }
+    if (explodePlumbLinesDSRef.current) {
+      try {
+        explodePlumbLinesDSRef.current.entities.removeAll();
+        viewerRef.current?.dataSources.remove(explodePlumbLinesDSRef.current, true);
+      } catch {}
+      explodePlumbLinesDSRef.current = null;
+    }
+    if (osmBuildingsRef.current && cesiumRef.current) {
+      osmBuildingsRef.current.show = true;
+      osmBuildingsRef.current.modelMatrix = cesiumRef.current.Matrix4.IDENTITY;
+    }
+    setIsExploded(false);
+    isExplodedRef.current = false;
+  }, []);
+
   // Archimaps In-Map Exploded Strata View:
   // Base layer IS the 3D map itself on the ground (no artificial floating disc for Plate 0).
   // Generates 13 suspended architectural plates (1 to 13) populated with real 3D geometry,
@@ -919,20 +954,9 @@ export default function CesiumMapViewer() {
     if (!viewer || !Cesium) return;
 
     const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
-    isExplodedRef.current = nextState;
-    setIsExploded(nextState);
-
-    // Clean up existing in-map strata entities
-    if (explodePlumbLinesDSRef.current) {
-      viewer.dataSources.remove(explodePlumbLinesDSRef.current);
-      explodePlumbLinesDSRef.current = null;
-    }
 
     if (!nextState) {
-      if (osmBuildings) {
-        osmBuildings.show = true;
-        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
-      }
+      cleanupExplodedStrata();
       // Revert camera to default site perspective
       const targetCartesian = Cesium.Cartesian3.fromDegrees(
         siteCoordinatesRef.current.lon,
@@ -950,6 +974,12 @@ export default function CesiumMapViewer() {
       });
       return;
     }
+
+    // Clean up any existing strata before starting fresh
+    cleanupExplodedStrata();
+    const reqId = ++explodeRequestIdRef.current;
+    isExplodedRef.current = true;
+    setIsExploded(true);
 
     // When exploding, hide the global OSM buildings tileset so only the ground map + isolated plate geometries show cleanly
     if (osmBuildings) {
@@ -984,6 +1014,19 @@ export default function CesiumMapViewer() {
       telemetry = await fetchPlanetaryLiveTelemetry(lat, lon);
     } catch {
       // Graceful fallback
+    }
+
+    // Cancel if site was cleared or user collapsed while network requests were resolving
+    if (
+      reqId !== explodeRequestIdRef.current ||
+      !isExplodedRef.current ||
+      !hasSelectedAreaRef.current
+    ) {
+      if (osmBuildings) {
+        osmBuildings.show = true;
+        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
+      }
+      return;
     }
 
     // 2. Define the 13 suspended plates (Plates 1 to 13; Plate 0 is the ground map itself)
@@ -1671,7 +1714,36 @@ export default function CesiumMapViewer() {
       });
     });
 
-    viewer.dataSources.add(strataDS);
+    // Check cancellation guard before adding to viewer
+    if (
+      reqId !== explodeRequestIdRef.current ||
+      !isExplodedRef.current ||
+      !hasSelectedAreaRef.current
+    ) {
+      if (osmBuildings) {
+        osmBuildings.show = true;
+        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
+      }
+      return;
+    }
+
+    await viewer.dataSources.add(strataDS);
+
+    if (
+      reqId !== explodeRequestIdRef.current ||
+      !isExplodedRef.current ||
+      !hasSelectedAreaRef.current
+    ) {
+      try {
+        strataDS.entities.removeAll();
+        viewer.dataSources.remove(strataDS, true);
+      } catch {}
+      if (osmBuildings) {
+        osmBuildings.show = true;
+        osmBuildings.modelMatrix = Cesium.Matrix4.IDENTITY;
+      }
+      return;
+    }
     explodePlumbLinesDSRef.current = strataDS;
 
     // 5. Smoothly pitch camera into 3D isometric perspective framing the entire exploded stack
@@ -1706,8 +1778,37 @@ export default function CesiumMapViewer() {
     setSelectedBuilding(null);
   }, []);
 
+  // Camera focus on a specific 3D building in isometric perspective
+  const handleFocusBuildingCamera = useCallback((bLat: number, bLon: number, bHeightM: number) => {
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (!viewer || !Cesium) return;
+
+    let groundZ = 920;
+    try {
+      const carto = Cesium.Cartographic.fromDegrees(bLon, bLat);
+      const h = viewer.scene.globe.getHeight(carto);
+      if (typeof h === "number" && !isNaN(h) && h > 0) {
+        groundZ = h;
+      }
+    } catch {}
+
+    const targetCenter = Cesium.Cartesian3.fromDegrees(bLon, bLat, groundZ + (bHeightM || 20) * 0.5);
+    const bSphere = new Cesium.BoundingSphere(targetCenter, Math.max((bHeightM || 20) * 1.5, 45));
+
+    viewer.camera.flyToBoundingSphere(bSphere, {
+      offset: new Cesium.HeadingPitchRange(
+        Cesium.Math.toRadians(45.0),
+        Cesium.Math.toRadians(-32.0),
+        Math.max((bHeightM || 20) * 3.5, 180)
+      ),
+      duration: 1.2
+    });
+  }, []);
+
   // Clear active parcel selection
   const handleClearArea = useCallback(() => {
+    cleanupExplodedStrata();
     setHasSelectedArea(false);
     hasSelectedAreaRef.current = false;
     handleToggleBuilderFocus(false);
@@ -1725,18 +1826,29 @@ export default function CesiumMapViewer() {
     if (proposedBuildingDSRef.current) {
       proposedBuildingDSRef.current.entities.removeAll();
     }
-    if (explodePlumbLinesDSRef.current && viewerRef.current) {
-      viewerRef.current.dataSources.remove(explodePlumbLinesDSRef.current);
-      explodePlumbLinesDSRef.current = null;
-    }
-    if (osmBuildingsRef.current && cesiumRef.current) {
-      osmBuildingsRef.current.modelMatrix = cesiumRef.current.Matrix4.IDENTITY;
-    }
-    setIsExploded(false);
-    isExplodedRef.current = false;
     setInspectorData(null);
     clearSelectedBuilding();
-  }, [handleToggleBuilderFocus, clearSelectedBuilding]);
+
+    // Smoothly reframe camera back to terrain
+    const viewer = viewerRef.current;
+    const Cesium = cesiumRef.current;
+    if (viewer && Cesium && !viewer.isDestroyed()) {
+      const targetCartesian = Cesium.Cartesian3.fromDegrees(
+        siteCoordinatesRef.current.lon,
+        siteCoordinatesRef.current.lat,
+        siteCoordinatesRef.current.elevation || 920
+      );
+      const bSphere = new Cesium.BoundingSphere(targetCartesian, focusRadiusMRef.current * 0.4);
+      viewer.camera.flyToBoundingSphere(bSphere, {
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(0.0),
+          Cesium.Math.toRadians(-45.0),
+          Math.max(focusRadiusMRef.current * 2.2, 1200)
+        ),
+        duration: 1.0
+      });
+    }
+  }, [cleanupExplodedStrata, handleToggleBuilderFocus, clearSelectedBuilding]);
 
   // Naksha 2D / 3D Mode Switcher (on the exact same map canvas)
   const handleToggleViewMode = useCallback((mode: "2D" | "3D") => {
@@ -2086,9 +2198,15 @@ export default function CesiumMapViewer() {
       // B. MOUSE_MOVE: Hover cursor feedback
       clickHandler.setInputAction((movement: any) => {
         const picked = viewer.scene.pick(movement.endPosition);
-        if (Cesium.defined(picked) && picked.id) {
-          const pinId = picked.id.id;
-          if (pinId === "perimeter-resize-pin" || pinId === "site-center-pin") {
+        if (Cesium.defined(picked)) {
+          if (picked.id) {
+            const pinId = picked.id.id;
+            if (pinId === "perimeter-resize-pin" || pinId === "site-center-pin") {
+              viewer.scene.canvas.style.cursor = "pointer";
+              return;
+            }
+          }
+          if (picked instanceof Cesium.Cesium3DTileFeature) {
             viewer.scene.canvas.style.cursor = "pointer";
             return;
           }
@@ -2402,36 +2520,49 @@ export default function CesiumMapViewer() {
           }
           try {
             originalFeatureColorRef.current = feature.color ? feature.color.clone() : Cesium.Color.WHITE.clone();
-            feature.color = Cesium.Color.fromCssColorString("#f59e0b");
+            feature.color = Cesium.Color.fromCssColorString("#38bdf8");
             selectedFeatureRef.current = feature;
           } catch {}
 
-          // Add / update 3D beacon label pin
+          // Add / update 3D in-situ floating pill label
           const highlightId = "selected_building_highlight_pin";
           const existingPin = viewer.entities.getById(highlightId);
           if (existingPin) {
             viewer.entities.remove(existingPin);
           }
+          const peakElevation = 920 + heightVal + 4;
           viewer.entities.add({
             id: highlightId,
             name: `Selected: ${buildingData.name}`,
-            position: Cesium.Cartesian3.fromDegrees(lon, lat, 920 + heightVal + 4),
+            position: Cesium.Cartesian3.fromDegrees(lon, lat, peakElevation),
             point: {
-              pixelSize: 10,
-              color: Cesium.Color.fromCssColorString("#f59e0b"),
+              pixelSize: 8,
+              color: Cesium.Color.fromCssColorString("#38bdf8"),
               outlineColor: Cesium.Color.WHITE,
               outlineWidth: 2,
               disableDepthTestDistance: Number.POSITIVE_INFINITY
             },
+            polyline: {
+              positions: [
+                Cesium.Cartesian3.fromDegrees(lon, lat, 920 + heightVal),
+                Cesium.Cartesian3.fromDegrees(lon, lat, peakElevation)
+              ],
+              width: 1.5,
+              material: new Cesium.PolylineDashMaterialProperty({
+                color: Cesium.Color.fromCssColorString("#38bdf8").withAlpha(0.85),
+                dashLength: 8.0
+              })
+            },
             label: {
-              text: `${buildingData.name} (${buildingData.heightM}m · ${buildingData.floors}F)`,
-              font: "11px sans-serif",
-              style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+              text: `🏢  ${buildingData.name}\n${buildingData.floors} Storeys (${Math.round(buildingData.heightM)}m) • ${buildingData.typology}`,
+              font: "bold 12px system-ui, -apple-system, sans-serif",
+              style: Cesium.LabelStyle.FILL,
               fillColor: Cesium.Color.WHITE,
-              outlineColor: Cesium.Color.BLACK,
-              outlineWidth: 2,
+              showBackground: true,
+              backgroundColor: Cesium.Color.fromCssColorString("#0f172a").withAlpha(0.95),
+              backgroundPadding: new Cesium.Cartesian2(12, 8),
               verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-              pixelOffset: new Cesium.Cartesian2(0, -12),
+              pixelOffset: new Cesium.Cartesian2(0, -14),
               disableDepthTestDistance: Number.POSITIVE_INFINITY
             }
           });
@@ -4447,6 +4578,15 @@ export default function CesiumMapViewer() {
         siteRadiusM={focusRadiusM}
         siteName="Bengaluru Urban Core"
       />
+
+      {/* Floating 3D Building Dossier Card (User Reference Pattern) */}
+      {selectedBuilding && (
+        <BuildingDossierCard
+          building={selectedBuilding}
+          onClose={clearSelectedBuilding}
+          onFocusCamera={handleFocusBuildingCamera}
+        />
+      )}
     </div>
   );
 }

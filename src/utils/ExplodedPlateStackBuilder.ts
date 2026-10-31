@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import earcut from "earcut";
-import { toLocalMeters, UrbanExportScene } from "./urban-3d-exporter";
+import { toLocalMeters, toGeographicCoords, UrbanExportScene } from "./urban-3d-exporter";
 import { extractRealArea3DScene } from "./urban-3d-generator";
 import { Infrastructure3DBuilder, InfrastructureFeature } from "./Infrastructure3DBuilder";
+import { isPointInsideAnyLake } from "./PlotPlacementValidator";
 
 export interface ClippedBuilding {
   id: string;
@@ -265,13 +266,17 @@ export async function getClippedBuildings(
     }
   }
 
-  // Convert trees to metric positions
+  // Convert trees to metric positions with strict Zero-Tree Lake Exclusion
   const clippedTrees: { x: number; z: number; height: number; radius: number }[] = [];
   if (rawScene.trees) {
     for (const tree of rawScene.trees) {
       const [tx, ty] = toLocalMeters(tree.lon, tree.lat, centerLon, centerLat);
       const tz = -ty;
       if (Math.hypot(tx, tz) <= safeRadius * 0.92) {
+        // Enforce strict zero trees inside lakes
+        if (isPointInsideAnyLake(tree.lon, tree.lat)) {
+          continue;
+        }
         clippedTrees.push({
           x: tx,
           z: tz,
@@ -282,7 +287,7 @@ export async function getClippedBuildings(
     }
   }
 
-  // Fallback tree distribution if sparse
+  // Fallback tree distribution if sparse (with strict zero-tree lake exclusion)
   if (clippedTrees.length < 50) {
     const seed = (centerLon * 1000 + centerLat * 100) % 1;
     for (let ti = 0; ti < 80; ti++) {
@@ -290,6 +295,13 @@ export async function getClippedBuildings(
       const rDist = Math.sqrt((ti + 0.5) / 80) * (safeRadius * 0.88);
       const tx = Math.cos(ang) * rDist;
       const tz = Math.sin(ang) * rDist;
+
+      // Reverse project to check lake boundary
+      const [candidateLon, candidateLat] = toGeographicCoords(tx, -tz, centerLon, centerLat);
+      if (isPointInsideAnyLake(candidateLon, candidateLat)) {
+        continue; // Strictly reject tree if within any lake boundary
+      }
+
       clippedTrees.push({
         x: tx,
         z: tz,

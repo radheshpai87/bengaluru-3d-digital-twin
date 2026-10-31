@@ -276,7 +276,9 @@ const PROMINENT_LAKES = [
   { name: "Agara Lake", lon: 77.6360, lat: 12.9230, radiusM: 650 },
   { name: "Hebbal Lake", lon: 77.5920, lat: 13.0450, radiusM: 850 },
   { name: "Madiwala Lake", lon: 77.6180, lat: 12.9150, radiusM: 780 },
-  { name: "Lalbagh Lake", lon: 77.5870, lat: 12.9460, radiusM: 320 }
+  { name: "Lalbagh Lake", lon: 77.5870, lat: 12.9460, radiusM: 320 },
+  { name: "Doddathoguru Lake (Electronic City)", lon: 77.6560, lat: 12.8480, radiusM: 420 },
+  { name: "Veerasandra Lake (Electronic City)", lon: 77.6740, lat: 12.8420, radiusM: 460 }
 ];
 
 const PROMINENT_PARKS = [
@@ -728,4 +730,118 @@ export function checkCesiumPolygonOccupancy(
   }
 
   return { hasBuilding: false, count: 0 };
+}
+
+export interface JurisdictionInfo {
+  authority: "BBMP" | "ELCITA" | "BDA" | "BMRDA_ANEKAL";
+  zoneName: string;
+  wardName: string;
+  statutoryByeLaws: string;
+  isIndustrialTownship: boolean;
+}
+
+/**
+ * Identify statutory planning jurisdiction across Greater Bengaluru
+ */
+export function identifyJurisdiction(lon: number, lat: number): JurisdictionInfo {
+  // 1. Electronic City Industrial Township Authority (ELCITA)
+  if (lon >= 77.640 && lon <= 77.698 && lat >= 12.825 && lat <= 12.865) {
+    return {
+      authority: "ELCITA",
+      zoneName: "Industrial Township",
+      wardName: "Electronics City Township Authority (Phases I & II)",
+      statutoryByeLaws: "ELCITA Model Industrial Township Bye-Laws & KTCP Act §17",
+      isIndustrialTownship: true
+    };
+  }
+
+  // 2. Anekal Planning Area / Southern fringe
+  if (lat < 12.835 && lon < 77.65) {
+    return {
+      authority: "BMRDA_ANEKAL",
+      zoneName: "Anekal Local Planning Area",
+      wardName: "Anekal Urban Planning District",
+      statutoryByeLaws: "BMRDA Structure Plan & Karnataka Planning Authority Regulations",
+      isIndustrialTownship: false
+    };
+  }
+
+  // 3. Greater Bengaluru BBMP (198 Wards across 8 Zones)
+  let zoneName = "BBMP Central Zone";
+  let wardName = "BBMP Central Municipal Precinct";
+  if (lat > 13.02) {
+    zoneName = "BBMP Yelahanka / North Zone";
+    wardName = "Yelahanka / Hebbal Corridor";
+  } else if (lat < 12.92) {
+    zoneName = "BBMP Bommanahalli / South Zone";
+    wardName = "Bommanahalli / Begur Ward 192";
+  } else if (lon > 77.66) {
+    zoneName = "BBMP Mahadevapura / East Zone";
+    wardName = "Mahadevapura / Whitefield Ward 110";
+  } else if (lon < 77.54) {
+    zoneName = "BBMP Rajarajeshwari Nagar / West Zone";
+    wardName = "RR Nagar / Kengeri Corridor";
+  }
+
+  return {
+    authority: "BBMP",
+    zoneName,
+    wardName,
+    statutoryByeLaws: "Bruhat Bengaluru Mahanagara Palike (BBMP) Building Bye-Laws 2020 & BDA RMP 2031",
+    isIndustrialTownship: false
+  };
+}
+
+/**
+ * Check if coordinate point is inside any verified waterbody across Bengaluru
+ * Used for strict Zero-Tree Lake Exclusion
+ */
+export function isPointInsideAnyLake(lon: number, lat: number): boolean {
+  for (const lake of PROMINENT_LAKES) {
+    const dist = haversineDistanceM(lat, lon, lake.lat, lake.lon);
+    if (dist <= lake.radiusM) return true;
+  }
+  if (cachedLakes) {
+    const bufDeg = 10 / 110852;
+    for (const lake of cachedLakes) {
+      const [minLon, minLat, maxLon, maxLat] = lake.bbox;
+      if (lon >= minLon - bufDeg && lon <= maxLon + bufDeg && lat >= minLat - bufDeg && lat <= maxLat + bufDeg) {
+        for (const ring of lake.rings) {
+          if (isPointInPolygonRing([lon, lat], ring)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export interface BuildableLandVerdict extends PlotValidationResult {
+  verdict: "YES, CAN BUILD" | "CANNOT BUILD";
+  jurisdiction: JurisdictionInfo;
+}
+
+/**
+ * High-level Statutory Buildable Land Feasibility Engine
+ * Evaluates jurisdictional authority, NGT 75m lake buffer, parks, metro RoW, and existing buildings
+ * to return an authoritative "YES, CAN BUILD" or "CANNOT BUILD" verdict.
+ */
+export async function evaluateBuildableLandFeasibility(
+  lon: number,
+  lat: number,
+  corners?: [number, number][]
+): Promise<BuildableLandVerdict> {
+  const jurisdiction = identifyJurisdiction(lon, lat);
+
+  let validation: PlotValidationResult;
+  if (corners && corners.length >= 3) {
+    validation = await validatePolygonPlot(corners);
+  } else {
+    validation = validatePointPlacement(lat, lon);
+  }
+
+  return {
+    ...validation,
+    verdict: validation.isValid ? "YES, CAN BUILD" : "CANNOT BUILD",
+    jurisdiction
+  };
 }

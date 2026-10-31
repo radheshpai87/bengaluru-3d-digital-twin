@@ -35,8 +35,28 @@ export interface UrbanExportScene {
   };
 }
 
+export const BENGALURU_GLOBAL_ORIGIN: [number, number] = [77.5907, 12.9797]; // Vidhana Soudha City Center [lon, lat]
+
+export const BENGALURU_METROPOLITAN_BOUNDS = {
+  west: 77.460,
+  east: 77.780,
+  south: 12.825,
+  north: 13.140,
+  areaSqKm: 709.0
+};
+
+export function isWithinBengaluruBounds(lon: number, lat: number): boolean {
+  return (
+    lon >= BENGALURU_METROPOLITAN_BOUNDS.west &&
+    lon <= BENGALURU_METROPOLITAN_BOUNDS.east &&
+    lat >= BENGALURU_METROPOLITAN_BOUNDS.south &&
+    lat <= BENGALURU_METROPOLITAN_BOUNDS.north
+  );
+}
+
 /**
  * Converts Lon/Lat to local metric coordinates (meters) centered around origin (0, 0)
+ * Uses conformal Local Tangent Plane (DLTP) projection
  */
 export function toLocalMeters(
   lon: number,
@@ -49,6 +69,21 @@ export function toLocalMeters(
   const x = (lon - centerLon) * (111320 * Math.cos(latRad));
   const y = (lat - centerLat) * 110574;
   return [Number(x.toFixed(2)), Number(y.toFixed(2))];
+}
+
+/**
+ * Inverse conversion from local metric coordinates (meters) back to geographic WGS84 [lon, lat]
+ */
+export function toGeographicCoords(
+  x: number,
+  y: number,
+  centerLon: number,
+  centerLat: number
+): [number, number] {
+  const latRad = (centerLat * Math.PI) / 180;
+  const lon = centerLon + x / (111320 * Math.cos(latRad));
+  const lat = centerLat + y / 110574;
+  return [Number(lon.toFixed(6)), Number(lat.toFixed(6))];
 }
 
 /**

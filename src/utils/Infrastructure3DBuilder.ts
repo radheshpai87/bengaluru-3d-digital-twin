@@ -703,3 +703,45 @@ export class Infrastructure3DBuilder {
     };
   }
 }
+
+/**
+ * Parses citywide GeoJSON dataset (public/data/bengaluru_flyovers_3d.geojson)
+ * into typed InfrastructureFeature items ready for 3D construction.
+ */
+export function parseGeoJSONToInfrastructureFeatures(geojsonData: any): InfrastructureFeature[] {
+  if (!geojsonData || !Array.isArray(geojsonData.features)) {
+    return [];
+  }
+
+  const results: InfrastructureFeature[] = [];
+  for (const feat of geojsonData.features) {
+    if (!feat.geometry || feat.geometry.type !== "LineString" || !Array.isArray(feat.geometry.coordinates)) {
+      continue;
+    }
+
+    const props = feat.properties || {};
+    const rawType = String(props.type || "").toLowerCase();
+    const name = String(props.name || "Elevated Corridor");
+
+    let infraType: InfrastructureType = "expressway";
+    if (rawType.includes("metro")) {
+      infraType = "metro";
+    } else if (rawType.includes("ramp") || name.toLowerCase().includes("ramp")) {
+      infraType = "ramp";
+    }
+
+    const height = typeof props.deckHeight === "number" ? props.deckHeight : (infraType === "metro" ? 16.5 : 13.5);
+
+    results.push({
+      id: String(feat.id || props.id || `infra-${results.length}`),
+      name,
+      type: infraType,
+      coordinates: feat.geometry.coordinates as [number, number][],
+      elevationStart: height,
+      elevationEnd: infraType === "ramp" ? 0.5 : height,
+      properties: props
+    });
+  }
+
+  return results;
+}

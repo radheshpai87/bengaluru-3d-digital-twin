@@ -374,6 +374,12 @@ export default function ArchiMapStudioOverlay({
     }
   }, [isExploded]);
 
+  useEffect(() => {
+    if (!hasSelectedArea && activeTool === "explode") {
+      setActiveTool("ratios");
+    }
+  }, [hasSelectedArea, activeTool]);
+
   // Derived Building Massing & Compliance calculations
   const effectivePlotSqFt = activePlot?.areaSqFt || 2400;
   const effectiveFloors = buildingConfig?.floors || 4;
@@ -758,7 +764,10 @@ export default function ArchiMapStudioOverlay({
                 <div className="flex items-center gap-1.5 shrink-0">
                   {hasSelectedArea && (
                     <button
-                      onClick={onClearArea}
+                      onClick={() => {
+                        setActiveTool("ratios");
+                        onClearArea();
+                      }}
                       className="px-2 py-0.5 rounded text-[10px] text-red-300 hover:text-white bg-red-950/50 hover:bg-red-900 border border-red-800/60 transition cursor-pointer shrink-0 font-medium"
                       title="Clear Selected Site Area"
                     >
