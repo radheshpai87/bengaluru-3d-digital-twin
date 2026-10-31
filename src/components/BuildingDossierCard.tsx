@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { X, Target, Building2, Ruler, Layers } from "lucide-react";
+import { X, Target, Building2, Ruler, Layers, Maximize2 } from "lucide-react";
 import { SelectedBuildingData } from "@/types/map";
 
 interface BuildingDossierCardProps {
@@ -77,14 +77,11 @@ export default function BuildingDossierCard({
         {/* Footprint Area Tile (Full Width) */}
         <div className="col-span-2 bg-[#18181c] border border-zinc-800/80 rounded-xl p-3 space-y-1">
           <div className="flex items-center gap-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-            <span>📐</span>
+            <Maximize2 className="w-3 h-3 text-zinc-500" />
             <span>FOOTPRINT AREA</span>
           </div>
           <div className="text-xl font-mono font-bold text-white">
             {building.footprintSqM.toLocaleString()} m²
-            <span className="text-xs text-zinc-500 font-sans font-normal ml-2">
-              ({building.footprintSqFt.toLocaleString()} sq ft)
-            </span>
           </div>
         </div>
       </div>
