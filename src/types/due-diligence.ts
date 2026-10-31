@@ -56,6 +56,7 @@ export interface LandUseZoning {
 }
 
 export interface SiteEvaluationResult {
+  dataCoverage?: { wards: boolean; lakes: boolean; drains: boolean };
   lat: number;
   lon: number;
   elevationM: number;

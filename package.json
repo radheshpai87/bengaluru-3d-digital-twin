@@ -3,14 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "copy-cesium": "mkdir -p public/cesium && cp -r node_modules/cesium/Build/Cesium/* public/cesium/ && cp node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs public/maplibre-gl-worker.mjs",
+    "copy-cesium": "node scripts/copy-cesium.mjs",
     "postinstall": "npm run copy-cesium",
     "dev": "npm run copy-cesium && next dev",
     "build": "npm run copy-cesium && next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "tsx --test tests/*.test.ts",
+    "test:ai": "tsx --test tests/naksha-*.test.ts",
+    "smoke:ai": "tsx scripts/smoke_naksha_ai.ts"
   },
   "dependencies": {
+    "@langchain/core": "^1.3.2",
+    "@langchain/groq": "^1.3.1",
     "@types/three": "^0.186.0",
     "cesium": "^1.146.0",
     "earcut": "^3.2.4",
@@ -21,7 +26,10 @@
     "pg": "^8.23.1",
     "react": "^18",
     "react-dom": "^18",
-    "three": "^0.186.1"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "three": "^0.186.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/earcut": "^3.0.0",

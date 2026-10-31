@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   FileText,
+  Sparkles,
   X
 } from "lucide-react";
 import SiteReportModal from "./SiteReportModal";
@@ -78,6 +79,8 @@ interface ArchiMapStudioOverlayProps {
   onToggleShowPlates?: () => void;
   isExploded?: boolean;
   onToggleExplode?: (exploded: boolean) => void;
+  isAIAgentOpen?: boolean;
+  onToggleAIAgent?: () => void;
   onOpenExplodedStudio?: () => void;
   // Single Building Inspection Props
   selectedBuilding?: SelectedBuildingData | null;
@@ -162,6 +165,9 @@ export default function ArchiMapStudioOverlay({
   siteEvaluation,
   isExploded = false,
   onToggleExplode,
+  isAIAgentOpen = false,
+  onToggleAIAgent = () => {},
+  onOpenExplodedStudio,
   selectedBuilding,
   onClearSelectedBuilding,
   onAdoptBuildingAsPlot
@@ -573,6 +579,34 @@ export default function ArchiMapStudioOverlay({
               </div>
             )}
           </div>
+
+          {/* AI Spatial Planning Copilot & Studio Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onToggleAIAgent}
+              className={`transition flex items-center gap-1.5 px-3 py-1 rounded-md text-[11px] font-bold cursor-pointer shrink-0 ${
+                isAIAgentOpen
+                  ? "bg-emerald-500 text-white shadow-md shadow-emerald-500/30"
+                  : "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30"
+              }`}
+              title="Open Expandable Naksha AI Spatial Copilot"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+              <span>AI COPILOT</span>
+            </button>
+
+            {onOpenExplodedStudio && (
+              <button
+                onClick={onOpenExplodedStudio}
+                className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30 cursor-pointer shrink-0"
+                title="Open 14-Tier Exploded Diagram Studio (Three.js & Swiss Typography Stack)"
+              >
+                <span>🥞</span>
+                <span>EXPLODED STUDIO</span>
+                <span className="text-[9px] px-1 rounded bg-black/40 text-amber-300 font-mono">14</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Right: Controls, 2D/3D pill, Save & User Profile */}
@@ -918,6 +952,7 @@ export default function ArchiMapStudioOverlay({
                       <span>✏️ Outline Custom 4-Corner Plot</span>
                     </button>
                   </div>
+
                 )}
               </div>
 

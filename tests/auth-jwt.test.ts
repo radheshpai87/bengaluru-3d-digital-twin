@@ -27,7 +27,7 @@ describe("JWT Security & Authentication Engine Audit", () => {
     assert.strictEqual(decoded.name, sampleUser.name);
     assert.strictEqual(decoded.email, sampleUser.email);
     assert.strictEqual(decoded.role, sampleUser.role);
-    assert.ok((decoded as any).exp !== undefined, "Expiration timestamp must exist");
+    assert.ok("exp" in decoded && typeof decoded.exp === "number", "Expiration timestamp must exist");
   });
 
   it("3. Rejects tampered / forged JWT Token", async () => {
