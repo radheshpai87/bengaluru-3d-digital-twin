@@ -505,6 +505,10 @@ export default function CesiumMapViewer() {
   const baseImageryLayerRef = useRef<any>(null);
   const google3DTilesetRef = useRef<any>(null);
   const proposedBuildingDSRef = useRef<any>(null);
+  const ecityBuildingsPrimitivesRef = useRef<any[]>([]);
+  const ecityBuildingsMeshesRef = useRef<UrbanBuildingMesh[]>([]);
+  const ecityFlyoverPrimitiveRef = useRef<any>(null);
+  const ecityPiersPrimitiveRef = useRef<any>(null);
 
   // Auth session
   const { user, isAuthenticated, openAuthModal } = useAuth();
@@ -571,10 +575,10 @@ export default function CesiumMapViewer() {
     coordinates: [number, number][];
   } | null>(null);
 
-  // Land Due Diligence & Building Planner State (Defaults to Palace Road & Central College, Bengaluru)
+  // Land Due Diligence & Building Planner State (Defaults to Electronic City Phase 1, Hosur Road Tech Corridor)
   const [siteCoordinates, setSiteCoordinates] = useState({
-    lat: 12.9791,
-    lon: 77.5856,
+    lat: 12.8450,
+    lon: 77.6675,
     elevation: 920
   });
   const siteCoordinatesRef = useRef(siteCoordinates);
@@ -992,6 +996,9 @@ export default function CesiumMapViewer() {
       osmBuildingsRef.current.show = true;
       osmBuildingsRef.current.modelMatrix = cesiumRef.current.Matrix4.IDENTITY;
     }
+    ecityBuildingsPrimitivesRef.current.forEach((p) => {
+      try { p.show = true; } catch {}
+    });
     setIsExploded(false);
     isExplodedRef.current = false;
   }, []);
@@ -1082,35 +1089,102 @@ export default function CesiumMapViewer() {
       east: lon + deltaLon
     };
 
-    // Fast initial building set so plates appear immediately with zero network delay
-    let siteBuildings: UrbanBuildingMesh[] = generateFallbackPrecinctMeshes(bounds);
+    // Fast initial building set, prioritizing preloaded Electronic City dataset from friend's model
+    let siteBuildings: UrbanBuildingMesh[] = [];
 
-    // Fetch live OSM buildings with fallback
-    try {
-      const liveBldgs = await Promise.race([
-        fetchLiveOSMBuildings(bounds, 5),
-        new Promise<UrbanBuildingMesh[]>((resolve) => setTimeout(() => resolve([]), 4500))
-      ]);
-      if (liveBldgs && liveBldgs.length > 0) {
-        siteBuildings = liveBldgs;
-      }
-    } catch {
-      // Use synthesized site buildings
+    if (ecityBuildingsMeshesRef.current && ecityBuildingsMeshesRef.current.length > 0) {
+      siteBuildings = ecityBuildingsMeshesRef.current.filter((b) => {
+        if (!b.coordinates || b.coordinates.length < 3) return false;
+        let sumLon = 0, sumLat = 0;
+        for (const pt of b.coordinates) {
+          sumLon += pt[0];
+          sumLat += pt[1];
+        }
+        const cLon = sumLon / b.coordinates.length;
+        const cLat = sumLat / b.coordinates.length;
+        const d = Math.hypot((cLon - lon) * (111320 * cosLat), (cLat - lat) * 111320);
+        return d <= r * 0.98;
+      });
     }
 
-    // Filter strictly to the circular boundary
-    siteBuildings = siteBuildings.filter((b) => {
-      if (!b.coordinates || b.coordinates.length < 3) return false;
-      let sumLon = 0, sumLat = 0;
-      for (const pt of b.coordinates) {
-        sumLon += pt[0];
-        sumLat += pt[1];
+    // Fetch from internal high-speed GeoJSON route or live OSM if not preloaded
+    if (siteBuildings.length === 0) {
+      try {
+        const routeUrl = `/api/osm/buildings?south=${bounds.south.toFixed(5)}&west=${bounds.west.toFixed(5)}&north=${bounds.north.toFixed(5)}&east=${bounds.east.toFixed(5)}`;
+        const resp = await fetch(routeUrl);
+        if (resp.ok) {
+          const json = await resp.json();
+          if (json.buildings && json.buildings.length > 0) {
+            siteBuildings = json.buildings.filter((b: UrbanBuildingMesh) => {
+              if (!b.coordinates || b.coordinates.length < 3) return false;
+              let sumLon = 0, sumLat = 0;
+              for (const pt of b.coordinates) {
+                sumLon += pt[0];
+                sumLat += pt[1];
+              }
+              const cLon = sumLon / b.coordinates.length;
+              const cLat = sumLat / b.coordinates.length;
+              const d = Math.hypot((cLon - lon) * (111320 * cosLat), (cLat - lat) * 111320);
+              return d <= r * 0.98;
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("Direct /api/osm/buildings fetch note:", err);
       }
-      const cLon = sumLon / b.coordinates.length;
-      const cLat = sumLat / b.coordinates.length;
-      const d = Math.hypot((cLon - lon) * (111320 * cosLat), (cLat - lat) * 111320);
-      return d <= r * 0.98;
-    });
+    }
+
+    if (siteBuildings.length === 0) {
+      try {
+        const liveBldgs = await Promise.race([
+          fetchLiveOSMBuildings(bounds, 5),
+          new Promise<UrbanBuildingMesh[]>((resolve) => setTimeout(() => resolve([]), 4500))
+        ]);
+        if (liveBldgs && liveBldgs.length > 0) {
+          siteBuildings = liveBldgs.filter((b) => {
+            if (!b.coordinates || b.coordinates.length < 3) return false;
+            let sumLon = 0, sumLat = 0;
+            for (const pt of b.coordinates) {
+              sumLon += pt[0];
+              sumLat += pt[1];
+            }
+            const cLon = sumLon / b.coordinates.length;
+            const cLat = sumLat / b.coordinates.length;
+            const d = Math.hypot((cLon - lon) * (111320 * cosLat), (cLat - lat) * 111320);
+            return d <= r * 0.98;
+          });
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    if (siteBuildings.length === 0) {
+      siteBuildings = generateFallbackPrecinctMeshes(bounds).filter((b) => {
+        if (!b.coordinates || b.coordinates.length < 3) return false;
+        let sumLon = 0, sumLat = 0;
+        for (const pt of b.coordinates) {
+          sumLon += pt[0];
+          sumLat += pt[1];
+        }
+        const cLon = sumLon / b.coordinates.length;
+        const cLat = sumLat / b.coordinates.length;
+        const d = Math.hypot((cLon - lon) * (111320 * cosLat), (cLat - lat) * 111320);
+        return d <= r * 0.98;
+      });
+    }
+
+    let maxHeight = 12;
+    for (const b of siteBuildings) {
+      if (b.height > maxHeight) maxHeight = b.height;
+    }
+
+    // Sort buildings by prominence and cap to top 280 for ultra-fluid 60fps Cesium rendering
+    if (siteBuildings.length > 280) {
+      siteBuildings = siteBuildings
+        .sort((a, b) => (b.height || 10) - (a.height || 10))
+        .slice(0, 280);
+    }
 
     // Helper to sanitize polygon coordinates
     const getCleanCoords = (coords: [number, number][]): [number, number][] => {
@@ -1180,10 +1254,10 @@ export default function CesiumMapViewer() {
 
     // 3. Define the 13 suspended plates (Plates 1 to 13; Plate 0 is the ground map itself)
     const plates = [
-      { index: 1, id: "building", title: "building", subtitle: "monolithic massing (Cesium 3D Tiles)", color: "#94a3b8", discTint: "#f8fafc", opacity: 0.18 },
+      { index: 1, id: "building", title: "building", subtitle: `monolithic massing (${siteBuildings.length} bldgs)`, color: "#94a3b8", discTint: "#f8fafc", opacity: 0.18 },
       { index: 2, id: "city_block", title: "city block", subtitle: "cadastral parcel & block boundaries", color: "#1e293b", discTint: "#f8fafc", opacity: 0.15 },
       { index: 3, id: "building_use", title: "building use", subtitle: "tech office • commercial • residential", color: "#2563eb", discTint: "#eff6ff", opacity: 0.16 },
-      { index: 4, id: "building_height", title: "building height", subtitle: "height gradient 4m – 147m", color: "#f43f5e", discTint: "#fff1f2", opacity: 0.16 },
+      { index: 4, id: "building_height", title: "building height", subtitle: `height gradient 4m – ${Math.round(maxHeight)}m`, color: "#f43f5e", discTint: "#fff1f2", opacity: 0.16 },
       { index: 5, id: "building_floor", title: "building floor", subtitle: "3.4m architectural floor slabs & landmark tower", color: "#8b5cf6", discTint: "#f5f3ff", opacity: 0.16 },
       { index: 6, id: "floor_area", title: "floor area", subtitle: "gross floor area envelope (GFA)", color: "#0284c7", discTint: "#f0f9ff", opacity: 0.16 },
       { index: 7, id: "green", title: "green", subtitle: "parks & localized tree canopy", color: "#16a34a", discTint: "#eefdf5", opacity: 0.45 },
@@ -2147,6 +2221,305 @@ export default function CesiumMapViewer() {
     }
   }, [layers.buildings]);
 
+  // Real High-Fidelity Electronic City 3D Digital Twin Loader (from friend's verified dataset)
+  const loadElectronicCityDataset = useCallback(async (Cesium: any, viewer: any) => {
+    try {
+      const quadrantFiles = [
+        "/data/buildings_sw.geojson",
+        "/data/buildings_se.geojson",
+        "/data/buildings_nw.geojson",
+        "/data/buildings_ne.geojson"
+      ];
+
+      const allMeshes: UrbanBuildingMesh[] = [];
+
+      for (const fileUrl of quadrantFiles) {
+        try {
+          const resp = await fetch(fileUrl);
+          if (!resp.ok) continue;
+          const geojson = await resp.json();
+          if (!geojson.features || geojson.features.length === 0) continue;
+
+          const instances: any[] = [];
+
+          for (const feat of geojson.features) {
+            const geom = feat.geometry;
+            if (!geom) continue;
+            const props = feat.properties || {};
+            const height = Number(props.height) || 10.0;
+            const name = props.name || "";
+            const cat = (props.category || "").toLowerCase();
+
+            let color = Cesium.Color.fromCssColorString("#f8fafc");
+            if (height >= 70) {
+              color = Cesium.Color.fromCssColorString("#ef4444");
+            } else if (cat.includes("commercial") || height >= 25 || name.includes("Infosys") || name.includes("Wipro") || name.includes("TCS") || name.includes("Tech")) {
+              color = Cesium.Color.fromCssColorString("#2563eb");
+            } else if (name.includes("Mall") || name.includes("Hotel") || name.includes("Plaza") || cat.includes("retail")) {
+              color = Cesium.Color.fromCssColorString("#f59e0b");
+            } else if (name.includes("Apartment") || name.includes("Villa") || name.includes("Residency") || cat.includes("residential")) {
+              color = Cesium.Color.fromCssColorString("#10b981");
+            }
+
+            const rings = geom.type === "Polygon" ? [geom.coordinates] : geom.type === "MultiPolygon" ? geom.coordinates : [];
+            for (const ringCoords of rings) {
+              if (!ringCoords || ringCoords.length === 0) continue;
+              const outer = ringCoords[0];
+              if (!outer || outer.length < 3) continue;
+
+              const positions: any[] = [];
+              const meshCoords: [number, number][] = [];
+              for (const pt of outer) {
+                positions.push(Cesium.Cartesian3.fromDegrees(pt[0], pt[1]));
+                meshCoords.push([pt[0], pt[1]]);
+              }
+
+              allMeshes.push({
+                id: feat.id || props.id || `ecity_${allMeshes.length}`,
+                name: name || (height >= 70 ? "Skyscraper Landmark" : height >= 25 ? "Corporate Tech Campus" : "Residential Structure"),
+                type: (cat.includes("commercial") || height >= 25) ? "commercial" : "residential",
+                baseHeight: 0,
+                height,
+                coordinates: meshCoords
+              });
+
+              try {
+                const polyGeom = new Cesium.PolygonGeometry({
+                  polygonHierarchy: new Cesium.PolygonHierarchy(positions),
+                  extrudedHeight: height,
+                  height: 0,
+                  vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT,
+                  closeTop: true,
+                  closeBottom: false
+                });
+
+                instances.push(
+                  new Cesium.GeometryInstance({
+                    geometry: polyGeom,
+                    id: feat.id || props.id,
+                    attributes: {
+                      color: Cesium.ColorGeometryInstanceAttribute.fromColor(color)
+                    }
+                  })
+                );
+              } catch {
+                // Skip invalid geometry
+              }
+            }
+          }
+
+          if (instances.length > 0) {
+            const CHUNK_SIZE = 1000;
+            for (let i = 0; i < instances.length; i += CHUNK_SIZE) {
+              const chunk = instances.slice(i, i + CHUNK_SIZE);
+              try {
+                const primitive = new Cesium.Primitive({
+                  geometryInstances: chunk,
+                  appearance: new Cesium.PerInstanceColorAppearance({
+                    translucent: false,
+                    closed: true
+                  }),
+                  asynchronous: true
+                });
+                viewer.scene.primitives.add(primitive);
+                ecityBuildingsPrimitivesRef.current.push(primitive);
+              } catch (primErr) {
+                console.warn("Chunk primitive creation error:", primErr);
+              }
+            }
+          }
+        } catch (qErr) {
+          console.warn("Failed loading quadrant", fileUrl, qErr);
+        }
+      }
+
+      ecityBuildingsMeshesRef.current = allMeshes;
+
+      // 2. Load BETL Elevated Expressway 3D Deck
+      try {
+        const flyoverResp = await fetch("/data/flyover.geojson");
+        if (flyoverResp.ok) {
+          const flyoverGeo = await flyoverResp.json();
+          const deckInstances: any[] = [];
+          const concreteColor = Cesium.Color.fromCssColorString("#475569");
+          const asphaltColor = Cesium.Color.fromCssColorString("#1e293b");
+
+          for (const feat of flyoverGeo.features || []) {
+            const coords = feat.geometry?.coordinates;
+            if (!coords) continue;
+            const deckElev = feat.properties?.deck_elevation || 13.5;
+            const lines = feat.geometry.type === "LineString" ? [coords] : coords;
+
+            for (const line of lines) {
+              const cleanLine: number[] = [];
+              for (let i = 0; i < line.length; i++) {
+                const pt = line[i];
+                if (i === 0 || Math.abs(pt[0] - line[i - 1][0]) > 1e-7 || Math.abs(pt[1] - line[i - 1][1]) > 1e-7) {
+                  cleanLine.push(pt[0], pt[1]);
+                }
+              }
+              if (cleanLine.length < 4) continue;
+              const positions = Cesium.Cartesian3.fromDegreesArray(cleanLine);
+              const underside = Math.max(0.5, deckElev - 1.8);
+
+              try {
+                deckInstances.push(
+                  new Cesium.GeometryInstance({
+                    geometry: new Cesium.CorridorGeometry({
+                      positions,
+                      width: 14.0,
+                      height: deckElev,
+                      extrudedHeight: underside,
+                      cornerType: Cesium.CornerType.ROUNDED,
+                      vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+                    }),
+                    attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(concreteColor) }
+                  })
+                );
+                deckInstances.push(
+                  new Cesium.GeometryInstance({
+                    geometry: new Cesium.CorridorGeometry({
+                      positions,
+                      width: 13.0,
+                      height: deckElev + 0.15,
+                      extrudedHeight: deckElev,
+                      cornerType: Cesium.CornerType.ROUNDED,
+                      vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+                    }),
+                    attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(asphaltColor) }
+                  })
+                );
+              } catch {}
+            }
+          }
+
+          if (deckInstances.length > 0) {
+            const flyoverPrimitive = new Cesium.Primitive({
+              geometryInstances: deckInstances,
+              appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }),
+              asynchronous: true
+            });
+            viewer.scene.primitives.add(flyoverPrimitive);
+            ecityFlyoverPrimitiveRef.current = flyoverPrimitive;
+          }
+        }
+      } catch (err) {
+        console.warn("Failed loading BETL expressway:", err);
+      }
+
+      // 3. Load BETL Piers
+      try {
+        const piersResp = await fetch("/data/flyover_piers.geojson");
+        if (piersResp.ok) {
+          const piersGeo = await piersResp.json();
+          const pierInstances: any[] = [];
+          const pierColor = Cesium.Color.fromCssColorString("#94a3b8");
+
+          for (const feat of (piersGeo.features || []).slice(0, 500)) {
+            const pt = feat.geometry?.coordinates;
+            if (!pt || pt.length < 2) continue;
+            const h = feat.properties?.height || 13.5;
+            const colH = Math.max(1.0, h - 1.8);
+            const matrix = Cesium.Transforms.eastNorthUpToFixedFrame(
+              Cesium.Cartesian3.fromDegrees(pt[0], pt[1], colH / 2.0)
+            );
+            pierInstances.push(
+              new Cesium.GeometryInstance({
+                geometry: new Cesium.CylinderGeometry({
+                  length: colH,
+                  topRadius: 1.25,
+                  bottomRadius: 1.45,
+                  slices: 8,
+                  vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+                }),
+                modelMatrix: matrix,
+                attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(pierColor) }
+              })
+            );
+          }
+
+          if (pierInstances.length > 0) {
+            const piersPrimitive = new Cesium.Primitive({
+              geometryInstances: pierInstances,
+              appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }),
+              asynchronous: true
+            });
+            viewer.scene.primitives.add(piersPrimitive);
+            ecityPiersPrimitiveRef.current = piersPrimitive;
+          }
+        }
+      } catch (err) {
+        console.warn("Failed loading BETL piers:", err);
+      }
+
+      // 4. Load 3D Trees from trees.geojson
+      try {
+        const treesResp = await fetch("/data/trees.geojson");
+        if (treesResp.ok) {
+          const treesGeo = await treesResp.json();
+          const treeInstances: any[] = [];
+          const foliageColor = Cesium.Color.fromCssColorString("#15803d");
+          const trunkColor = Cesium.Color.fromCssColorString("#78350f");
+
+          for (const feat of (treesGeo.features || []).slice(0, 1500)) {
+            const pt = feat.geometry?.coordinates;
+            if (!pt || pt.length < 2) continue;
+            const props = feat.properties || {};
+            const trunkH = Number(props.trunk_height) || 2.2;
+            const crownR = Number(props.crown_radius) || 2.5;
+
+            // Trunk cylinder
+            const trunkMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(
+              Cesium.Cartesian3.fromDegrees(pt[0], pt[1], trunkH / 2.0)
+            );
+            treeInstances.push(
+              new Cesium.GeometryInstance({
+                geometry: new Cesium.CylinderGeometry({
+                  length: trunkH,
+                  topRadius: 0.35,
+                  bottomRadius: 0.45,
+                  slices: 6,
+                  vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+                }),
+                modelMatrix: trunkMatrix,
+                attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(trunkColor) }
+              })
+            );
+
+            // Foliage sphere / ellipsoid
+            const crownMatrix = Cesium.Transforms.eastNorthUpToFixedFrame(
+              Cesium.Cartesian3.fromDegrees(pt[0], pt[1], trunkH + crownR * 0.8)
+            );
+            treeInstances.push(
+              new Cesium.GeometryInstance({
+                geometry: new Cesium.EllipsoidGeometry({
+                  radii: new Cesium.Cartesian3(crownR, crownR, crownR * 0.9),
+                  vertexFormat: Cesium.PerInstanceColorAppearance.VERTEX_FORMAT
+                }),
+                modelMatrix: crownMatrix,
+                attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(foliageColor) }
+              })
+            );
+          }
+
+          if (treeInstances.length > 0) {
+            const treesPrimitive = new Cesium.Primitive({
+              geometryInstances: treeInstances,
+              appearance: new Cesium.PerInstanceColorAppearance({ translucent: false, closed: true }),
+              asynchronous: true
+            });
+            viewer.scene.primitives.add(treesPrimitive);
+            treePrimitivesRef.current = treesPrimitive;
+          }
+        }
+      } catch (err) {
+        console.warn("Failed loading Electronic City trees:", err);
+      }
+    } catch (err) {
+      console.warn("Electronic City dataset loader error:", err);
+    }
+  }, []);
+
   // Initialize Cesium & Digital Twin Models
   useEffect(() => {
     let viewer: any = null;
@@ -2256,6 +2629,13 @@ export default function CesiumMapViewer() {
         }
       } catch (err) {
         console.warn("Cesium OSM Buildings load failed:", err);
+      }
+
+      // 2b. Load Real High-Fidelity Electronic City 3D Digital Twin Massing & BETL Elevated Infrastructure
+      try {
+        loadElectronicCityDataset(Cesium, viewer);
+      } catch (err) {
+        console.warn("Electronic City dataset load note:", err);
       }
 
       // 3. Add 3D Elevated Namma Metro Viaducts, Tracks, Pillars, Stations & Trains
@@ -2905,8 +3285,8 @@ export default function CesiumMapViewer() {
         }
       });
 
-      // Fly to initial camera target: 3D Isometric Axonometric Perspective (Archimaps standard)
-      const initTargetCartesian = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
+      // Fly to initial camera target: 3D Isometric Axonometric Perspective (Archimaps standard - Electronic City)
+      const initTargetCartesian = Cesium.Cartesian3.fromDegrees(77.6675, 12.8450, 920);
       const initBSphere = new Cesium.BoundingSphere(initTargetCartesian, 350);
       viewer.camera.flyToBoundingSphere(initBSphere, {
         offset: new Cesium.HeadingPitchRange(

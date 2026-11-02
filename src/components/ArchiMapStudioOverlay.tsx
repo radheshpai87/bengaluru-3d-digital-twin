@@ -36,6 +36,9 @@ import { LayerState, SelectedBuildingData } from "@/types/map";
 
 // Quick preset locations in Bengaluru
 const BENGALURU_PRESETS = [
+  { name: "Electronic City Phase 1 (Infosys / ELCITA)", lat: 12.8450, lon: 77.6675 },
+  { name: "Electronic City Phase 2 (TCS / Wipro / Skyscraper)", lat: 12.8369, lon: 77.6682 },
+  { name: "Electronic City BETL Expressway Corridor", lat: 12.8420, lon: 77.6635 },
   { name: "Palace Road & Central College", lat: 12.9791, lon: 77.5856 },
   { name: "MG Road & Brigade Road", lat: 12.9754, lon: 77.6066 },
   { name: "Indiranagar 100ft Road", lat: 12.9719, lon: 77.6412 },

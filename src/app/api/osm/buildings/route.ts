@@ -1,5 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { UrbanBuildingMesh } from "@/utils/urban-3d-exporter";
+import fs from "fs";
+import path from "path";
+
+let cachedGeoJsonBuildings: any[] | null = null;
+
+function getLocalElectronicCityBuildings(): any[] {
+  if (cachedGeoJsonBuildings) return cachedGeoJsonBuildings;
+  try {
+    const p = path.join(process.cwd(), "public", "data", "buildings.geojson");
+    if (fs.existsSync(p)) {
+      const raw = fs.readFileSync(p, "utf-8");
+      const parsed = JSON.parse(raw);
+      cachedGeoJsonBuildings = parsed.features || [];
+      return cachedGeoJsonBuildings || [];
+    }
+  } catch (err) {
+    console.warn("Could not load local buildings.geojson:", err);
+  }
+  return [];
+}
 
 /**
  * Server-side route to fetch and parse real OpenStreetMap buildings within a bounding box.
@@ -14,6 +34,74 @@ export async function GET(req: NextRequest) {
 
   if (isNaN(south) || isNaN(west) || isNaN(north) || isNaN(east)) {
     return NextResponse.json({ error: "Invalid bounding box parameters" }, { status: 400 });
+  }
+
+  // 1. Check if the requested bounding box intersects Electronic City Phase I & II
+  // Electronic City Bbox: [77.640, 12.825, 77.695, 12.865]
+  const isElectronicCityOverlap = !(
+    east < 77.635 ||
+    west > 77.705 ||
+    north < 12.820 ||
+    south > 12.875
+  );
+
+  if (isElectronicCityOverlap) {
+    const localFeatures = getLocalElectronicCityBuildings();
+    if (localFeatures.length > 0) {
+      const matched: UrbanBuildingMesh[] = [];
+      for (const feat of localFeatures) {
+        const rings = feat.geometry?.type === "Polygon" ? feat.geometry?.coordinates : feat.geometry?.coordinates?.[0];
+        const outer = rings?.[0] || rings;
+        if (!outer || outer.length < 3) continue;
+
+        let inBbox = false;
+        for (const pt of outer) {
+          if (pt[0] >= west && pt[0] <= east && pt[1] >= south && pt[1] <= north) {
+            inBbox = true;
+            break;
+          }
+        }
+        if (!inBbox) continue;
+
+        const props = feat.properties || {};
+        let h = Number(props.height);
+        if (!h || isNaN(h)) {
+          const floors = Number(props.num_floors) || Number(props["building:levels"]) || 3;
+          h = floors * 3.4;
+        }
+        h = Math.max(4.0, h);
+
+        const cleanCoords: [number, number][] = [];
+        for (let i = 0; i < outer.length; i++) {
+          cleanCoords.push([outer[i][0], outer[i][1]]);
+        }
+        if (
+          cleanCoords.length >= 4 &&
+          Math.abs(cleanCoords[0][0] - cleanCoords[cleanCoords.length - 1][0]) < 1e-7 &&
+          Math.abs(cleanCoords[0][1] - cleanCoords[cleanCoords.length - 1][1]) < 1e-7
+        ) {
+          cleanCoords.pop();
+        }
+
+        matched.push({
+          id: feat.id || props.id || `ecity_${matched.length}`,
+          name: props.name || (h >= 70 ? "Skyscraper Landmark Tower" : h >= 25 ? "Corporate Tech Campus" : "Residential Structure"),
+          type: props.category === "commercial" || h >= 25 ? "commercial" : "residential",
+          baseHeight: 0,
+          height: h,
+          coordinates: cleanCoords
+        });
+      }
+
+      if (matched.length > 0) {
+        return NextResponse.json({
+          success: true,
+          count: matched.length,
+          buildings: matched,
+          source: "local_electronic_city_vector_db"
+        });
+      }
+    }
   }
 
   // Constrain bbox size to avoid oversized requests (max 0.025 degrees ~ 2.8 km)
