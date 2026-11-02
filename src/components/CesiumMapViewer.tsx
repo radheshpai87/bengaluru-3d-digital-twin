@@ -191,6 +191,16 @@ function createArchitecturalShader(
     },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        // In Electronic City precinct, hand off seamlessly to verified high-density 3D vector model
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float latRad = asin(clamp(upWC.z, -1.0, 1.0));
+        float lonRad = atan(upWC.y, upWC.x);
+        float latDeg = degrees(latRad);
+        float lonDeg = degrees(lonRad);
+        if (lonDeg >= 77.640 && lonDeg <= 77.695 && latDeg >= 12.825 && latDeg <= 12.865) {
+          discard;
+        }
+
         // Builder Focus Mode: Clip buildings beyond the active site precinct (Horizontal Ground Distance)
         if (u_focusEnabled > 0.5) {
           vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
@@ -275,6 +285,16 @@ function createGeoLibreTypologyShader(
     },
     fragmentShaderText: `
       void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        // In Electronic City precinct, hand off seamlessly to verified high-density 3D vector model
+        vec3 upWC = normalize(fsInput.attributes.positionWC);
+        float latRad = asin(clamp(upWC.z, -1.0, 1.0));
+        float lonRad = atan(upWC.y, upWC.x);
+        float latDeg = degrees(latRad);
+        float lonDeg = degrees(lonRad);
+        if (lonDeg >= 77.640 && lonDeg <= 77.695 && latDeg >= 12.825 && latDeg <= 12.865) {
+          discard;
+        }
+
         // Builder Focus Mode: Clip buildings beyond the active site precinct (Horizontal Ground Distance)
         if (u_focusEnabled > 0.5) {
           vec3 diff = fsInput.attributes.positionWC - u_focusCenterWC;
@@ -556,8 +576,9 @@ export default function CesiumMapViewer() {
   const [hasSelectedArea, setHasSelectedArea] = useState<boolean>(true);
   const hasSelectedAreaRef = useRef<boolean>(true);
   const [viewMode, setViewMode] = useState<"2D" | "3D">("3D");
-  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(true);
-  const builderFocusModeRef = useRef<boolean>(true);
+  // Builder Focus Mode: When false (default), renders 3D buildings citywide across ENTIRE Bengaluru!
+  const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
+  const builderFocusModeRef = useRef<boolean>(false);
   const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
   const focusRadiusMRef = useRef<number>(1000);
   const focusCircleDSRef = useRef<any>(null);
@@ -692,12 +713,11 @@ export default function CesiumMapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "osm" || style === "google-streets") {
-        // OpenStreetMap / ArcGIS World Street Map (Level 17 is max available in South Asia)
-        // Clamping to maximumLevel: 17 enables Cesium's automatic tile upsampling
-        // so zooming in close never requests missing z=18/19 tiles or displays "Map data not yet available"
+        // High-resolution architectural street map with crystal clear roads, parks, lakes & labels across Bengaluru
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
-          maximumLevel: 17
+          url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+          subdomains: ["a", "b", "c", "d"],
+          maximumLevel: 20
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
 
@@ -2552,10 +2572,11 @@ export default function CesiumMapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: ArcGIS World Street Map (clamped to level 17 to prevent "Map data not yet available")
+      // Base imagery provider: CartoDB Voyager high-res architectural street map with crystal clear roads, parks & labels
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://services.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
-        maximumLevel: 17
+        url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        subdomains: ["a", "b", "c", "d"],
+        maximumLevel: 20
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
@@ -2590,9 +2611,10 @@ export default function CesiumMapViewer() {
       });
 
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
+      viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#e2e8f0");
+      viewer.scene.globe.depthTestAgainstTerrain = true;
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = false; // 2x faster fragment shading
-      viewer.scene.globe.depthTestAgainstTerrain = false;
       viewer.scene.globe.maximumScreenSpaceError = 3.5; // Optimal terrain streaming (prevents CPU choking)
       viewer.scene.globe.tileCacheSize = 100;
       viewer.scene.globe.preloadAncestors = false;
@@ -2603,18 +2625,17 @@ export default function CesiumMapViewer() {
       viewer.resolutionScale = 1.0; // Locked to 1.0 for silky smooth native performance
       viewer.useBrowserRecommendedResolution = true;
 
-      // 2. Add Cesium OSM 3D Buildings - With "that color thing" GeoLibre Typology Shader
-      setLoadingMessage("Synthesizing 3D buildings with colorful typology shaders...");
+      // 2. Add Cesium OSM 3D Buildings - Streams across ENTIRE Bengaluru metropolitan area
+      setLoadingMessage("Synthesizing 3D buildings with colorful typology shaders across Bengaluru...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
-        const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
         osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
-        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, false, initCenter, 1000);
+        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, false, null, 1000);
 
-        // High-Fidelity 3D OSM Buildings streaming
+        // High-Fidelity 3D OSM Buildings streaming for entire Bengaluru
         osmBuildings.maximumScreenSpaceError = 8.0;
-        osmBuildings.maximumMemoryUsage = 512;
-        osmBuildings.skipLevelOfDetail = false;
+        osmBuildings.maximumMemoryUsage = 1024;
+        osmBuildings.skipLevelOfDetail = true;
         osmBuildings.loadSiblings = true;
         osmBuildings.cullRequestsWhileMoving = false;
         osmBuildings.progressiveResolutionHeightFactor = 0.5;
