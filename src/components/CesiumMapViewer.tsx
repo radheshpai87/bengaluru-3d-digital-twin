@@ -1197,11 +1197,9 @@ export default function CesiumMapViewer() {
       if (b.height > maxHeight) maxHeight = b.height;
     }
 
-    // Sort buildings by prominence and cap to top 280 for ultra-fluid 60fps Cesium rendering
-    if (siteBuildings.length > 280) {
-      siteBuildings = siteBuildings
-        .sort((a, b) => (b.height || 10) - (a.height || 10))
-        .slice(0, 280);
+    // Lift the complete precinct building collection (up to 1,500 buildings) so the suspended plates 100% reflect the ground base map
+    if (siteBuildings.length > 1500) {
+      siteBuildings = siteBuildings.slice(0, 1500);
     }
 
     // Helper to sanitize polygon coordinates
