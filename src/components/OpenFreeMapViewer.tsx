@@ -105,7 +105,7 @@ export default function OpenFreeMapViewer({
     flyovers: false,
     roads: true,
     parks: true,
-    trees: true,
+    trees: false,
     lakes: true,
     drains: false,
     wards: false,
@@ -178,13 +178,13 @@ export default function OpenFreeMapViewer({
     if (theme === "geolibre-typology") {
       map.setPaintProperty("building-3d", "fill-extrusion-color", [
         "case",
-        [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12], 45],
+        [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 14], 45],
         "#f59e0b",
-        [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12], 28],
+        [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 14], 28],
         "#c084fc",
-        [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12], 14],
+        [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 14], 16],
         "#38bdf8",
-        "#fb7185"
+        "#64748b"
       ]);
     } else if (theme === "architectural" || theme === "urban-clay") {
       map.setPaintProperty("building-3d", "fill-extrusion-color", "#f1f5f9");
@@ -249,6 +249,9 @@ export default function OpenFreeMapViewer({
       if (map.getLayer("building-3d")) {
         map.setLayoutProperty("building-3d", "visibility", "none");
       }
+      if (map.getLayer("building")) {
+        map.setLayoutProperty("building", "visibility", "visible");
+      }
     } else {
       map.easeTo({
         pitch: 50,
@@ -257,6 +260,9 @@ export default function OpenFreeMapViewer({
       });
       if (map.getLayer("building-3d")) {
         map.setLayoutProperty("building-3d", "visibility", "visible");
+      }
+      if (map.getLayer("building")) {
+        map.setLayoutProperty("building", "visibility", "none");
       }
     }
   }, []);
@@ -303,6 +309,20 @@ export default function OpenFreeMapViewer({
       // 1. Configure OpenFreeMap Native 3D Building Extrusions ("that color thing")
       if (map.getLayer("building-3d")) {
         map.setPaintProperty("building-3d", "fill-extrusion-opacity", 0.95);
+        // Ensure all buildings extrude worldwide even if OSM lacks explicit render_height
+        map.setPaintProperty("building-3d", "fill-extrusion-height", [
+          "coalesce",
+          ["get", "render_height"],
+          ["*", ["get", "levels"], 3.5],
+          ["*", ["get", "building:levels"], 3.5],
+          14
+        ]);
+        map.setPaintProperty("building-3d", "fill-extrusion-base", [
+          "coalesce",
+          ["get", "render_min_height"],
+          ["*", ["get", "min_level"], 3.5],
+          0
+        ]);
         applyBuildingColorTheme(map, "geolibre-typology");
       } else {
         // Fallback: If style didn't declare building-3d, add it directly from openmaptiles vector source
@@ -315,24 +335,30 @@ export default function OpenFreeMapViewer({
           paint: {
             "fill-extrusion-color": [
               "case",
-              [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12], 45],
+              [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 14], 45],
               "#f59e0b",
-              [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12], 28],
+              [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 14], 28],
               "#c084fc",
-              [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 12], 14],
+              [">", ["coalesce", ["get", "render_height"], ["*", ["get", "levels"], 3.5], 14], 16],
               "#38bdf8",
-              "#fb7185"
+              "#64748b"
             ],
             "fill-extrusion-height": [
               "coalesce",
               ["get", "render_height"],
               ["*", ["get", "levels"], 3.5],
-              12
+              ["*", ["get", "building:levels"], 3.5],
+              14
             ],
             "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
             "fill-extrusion-opacity": 0.95
           }
         });
+      }
+
+      // Hide flat 2D building footprints in 3D mode so flat pink polygons don't bleed underneath
+      if (map.getLayer("building")) {
+        map.setLayoutProperty("building", "visibility", "none");
       }
 
       // 2. Add Site Focus Precinct Circle Boundary
@@ -386,6 +412,9 @@ export default function OpenFreeMapViewer({
         id: "tree-shadow",
         type: "circle",
         source: "openfreemap-trees",
+        layout: {
+          visibility: "none"
+        },
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 4, 17, 10],
           "circle-color": "#1e293b",
@@ -398,6 +427,9 @@ export default function OpenFreeMapViewer({
         id: "tree-canopy",
         type: "circle",
         source: "openfreemap-trees",
+        layout: {
+          visibility: "none"
+        },
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 3.5, 17, 8.5],
           "circle-color": [
@@ -506,6 +538,25 @@ export default function OpenFreeMapViewer({
       map.remove();
     };
   }, [initialLat, initialLon, initialRadiusM, applyBuildingColorTheme, createCircleGeoJSON, updateTreeSource]);
+
+  // Synchronize layer visibility toggles with MapLibre GL
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+
+    if (map.getLayer("building-3d")) {
+      map.setLayoutProperty("building-3d", "visibility", layers.buildings && viewMode === "3D" ? "visible" : "none");
+    }
+    if (map.getLayer("building")) {
+      map.setLayoutProperty("building", "visibility", layers.buildings && viewMode === "2D" ? "visible" : "none");
+    }
+    if (map.getLayer("tree-canopy")) {
+      map.setLayoutProperty("tree-canopy", "visibility", layers.trees ? "visible" : "none");
+    }
+    if (map.getLayer("tree-shadow")) {
+      map.setLayoutProperty("tree-shadow", "visibility", layers.trees ? "visible" : "none");
+    }
+  }, [layers.buildings, layers.trees, viewMode]);
 
   // Navigation Handlers
   const handleZoomIn = () => mapRef.current?.zoomIn();

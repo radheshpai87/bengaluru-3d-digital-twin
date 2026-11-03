@@ -777,53 +777,25 @@ export function generateBengaluruUrbanTrees(
       }
     }
 
-    // 2. Generate lush street-verge avenues and courtyard garden groves
-    // Total count scaled to area: ~220 to 520 trees
-    const targetTreeCount = Math.min(520, Math.max(180, Math.round((r / 1000) * 320)));
-
-    // A. Street Verge Avenues (Linear trees along main avenues spaced ~22m apart)
-    const avenueAngles = [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI, (5 * Math.PI) / 4, (3 * Math.PI) / 2, (7 * Math.PI) / 4];
-    for (const ang of avenueAngles) {
-      const stepM = 22;
-      const steps = Math.floor((r * 0.90) / stepM);
-      for (let s = 2; s < steps; s++) {
-        const dist = s * stepM;
-        // Offset slightly to road sidewalk verge (+- 7m)
-        const perpAng = ang + Math.PI / 2;
-        const sideOffset = ((s % 2 === 0 ? 1 : -1) * 8.5) + ((s * 7) % 3 - 1.0);
-        const tX = Math.cos(ang) * dist + Math.cos(perpAng) * sideOffset;
-        const tY = Math.sin(ang) * dist + Math.sin(perpAng) * sideOffset;
-
-        if (Math.hypot(tX, tY) <= r * 0.94) {
-          const dLat = tY / 111320;
-          const dLon = tX / (111320 * cosLat);
-          const h = 8.5 + ((s * 3) % 4) * 1.1;
-          trees.push({
-            lon: centerLon + dLon,
-            lat: centerLat + dLat,
-            height: h,
-            canopyRadius: Math.max(3.4, h * 0.38),
-            elevation: 920
-          });
-        }
-      }
-    }
-
-    // B. Courtyard & Park Garden Clusters (Organic groupings of 3 to 6 trees)
-    const remaining = Math.max(60, targetTreeCount - trees.length);
-    const clusterCount = Math.max(8, Math.round(remaining / 18));
+    // 2. Generate natural park groves and green space clusters (Organic distribution, NO artificial radial spokes)
+    // Total count scaled to area: ~120 to 280 trees
+    const targetTreeCount = Math.min(280, Math.max(90, Math.round((r / 1000) * 180)));
+    const clusterCount = Math.max(6, Math.round(targetTreeCount / 20));
     const clusters: Array<{ dX: number; dY: number; spread: number }> = [];
 
+    // Seed organic cluster centers avoiding a radial spoke pattern
     for (let c = 0; c < clusterCount; c++) {
-      const angle = (c / clusterCount) * Math.PI * 2 + (c * 0.55);
-      const dist = (0.20 + (c % 5) * 0.16) * r * 0.85;
+      // Golden ratio angle distribution for natural clustering
+      const angle = c * 2.39996 + 0.45;
+      const dist = (0.25 + ((c * 7) % 5) * 0.12) * r * 0.85;
       clusters.push({
         dX: Math.cos(angle) * dist,
         dY: Math.sin(angle) * dist,
-        spread: 32 + (c % 4) * 22
+        spread: 28 + (c % 4) * 16
       });
     }
 
+    const remaining = Math.max(40, targetTreeCount - trees.length);
     for (let i = 0; i < remaining; i++) {
       const cluster = clusters[i % clusterCount];
       const theta = (i * 2.39996) + (cluster.dX * 0.01);
@@ -835,12 +807,12 @@ export function generateBengaluruUrbanTrees(
       if (Math.hypot(tX, tY) <= r * 0.94) {
         const dLat = tY / 111320;
         const dLon = tX / (111320 * cosLat);
-        const h = 9.5 + (i % 6) * 1.3;
+        const h = 8.5 + (i % 6) * 1.2;
         trees.push({
           lon: centerLon + dLon,
           lat: centerLat + dLat,
           height: h,
-          canopyRadius: Math.max(3.8, h * 0.40),
+          canopyRadius: Math.max(3.5, h * 0.38),
           elevation: 920
         });
       }
