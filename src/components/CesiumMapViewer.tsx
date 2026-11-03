@@ -167,7 +167,7 @@ function createArchitecturalShader(
   focusCenterWC: any = null,
   focusRadius: number = 1000
 ) {
-  const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
+  const centerWC = focusCenterWC || Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.REPLACE_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
@@ -214,7 +214,6 @@ function createArchitecturalShader(
 
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
-        vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
         float isRoof = smoothstep(0.40, 0.72, dotUp);
 
@@ -308,7 +307,6 @@ function createGeoLibreTypologyShader(
 
         vec3 normalEC = normalize(fsInput.attributes.normalEC);
         vec3 normalWC = normalize(mat3(czm_inverseView) * normalEC);
-        vec3 upWC = normalize(fsInput.attributes.positionWC);
         float dotUp = dot(normalWC, upWC);
         float isRoof = smoothstep(0.40, 0.72, dotUp);
 
@@ -410,7 +408,7 @@ function createCyberDarkShader(
   focusCenterWC: any = null,
   focusRadius: number = 1000
 ) {
-  const centerWC = focusCenterWC || new Cesium.Cartesian3(0, 0, 0);
+  const centerWC = focusCenterWC || Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
   return new Cesium.CustomShader({
     mode: Cesium.CustomShaderMode.MODIFY_MATERIAL,
     lightingModel: Cesium.LightingModel.PBR,
@@ -2612,7 +2610,7 @@ export default function CesiumMapViewer() {
 
       // High-Performance Engine Tuning: 60 FPS guaranteed without stutter
       viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#e2e8f0");
-      viewer.scene.globe.depthTestAgainstTerrain = true;
+      viewer.scene.globe.depthTestAgainstTerrain = false;
       viewer.scene.globe.enableLighting = false;
       viewer.scene.highDynamicRange = false; // 2x faster fragment shading
       viewer.scene.globe.maximumScreenSpaceError = 3.5; // Optimal terrain streaming (prevents CPU choking)
@@ -2629,8 +2627,9 @@ export default function CesiumMapViewer() {
       setLoadingMessage("Synthesizing 3D buildings with colorful typology shaders across Bengaluru...");
       try {
         const osmBuildings = await Cesium.createOsmBuildingsAsync();
+        const initCenter = Cesium.Cartesian3.fromDegrees(77.5856, 12.9791, 920);
         osmBuildings.style = new Cesium.Cesium3DTileStyle({ color: 'color("#ffffff")' });
-        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, false, null, 1000);
+        osmBuildings.customShader = createGeoLibreTypologyShader(Cesium, true, false, initCenter, 1000);
 
         // High-Fidelity 3D OSM Buildings streaming for entire Bengaluru
         osmBuildings.maximumScreenSpaceError = 8.0;
@@ -4911,13 +4910,13 @@ export default function CesiumMapViewer() {
           onSetFocusRadiusM={(radiusM) => {
             setFocusRadiusM(radiusM);
             focusRadiusMRef.current = radiusM;
-            handleToggleBuilderFocus(true, radiusM, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
+            handleToggleBuilderFocus(builderFocusModeRef.current, radiusM, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon);
           }}
           onFlyToLocation={(lat, lon, height, pitch, heading) => {
             setSiteCoordinates((prev) => ({ ...prev, lat, lon }));
             setHasSelectedArea(true);
             hasSelectedAreaRef.current = true;
-            handleToggleBuilderFocus(true, focusRadiusM, lat, lon);
+            handleToggleBuilderFocus(builderFocusModeRef.current, focusRadiusM, lat, lon);
             flyToLocation(lat, lon, height || 750, pitch || -35, heading || 10);
           }}
           onOpen3DModeling={() => setShowUrbanStudio(true)}
