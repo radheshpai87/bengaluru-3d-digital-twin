@@ -1392,10 +1392,10 @@ export default function CesiumMapViewer() {
                 hierarchy: new Cesium.PolygonHierarchy(positions),
                 height: layerHeight,
                 extrudedHeight: layerHeight + b.height,
-                material: Cesium.Color.fromCssColorString("#f8fafc"),
+                material: Cesium.Color.fromCssColorString(b.height >= 30 ? "#e2e8f0" : "#f1f5f9"),
                 outline: true,
-                outlineColor: Cesium.Color.fromCssColorString("#94a3b8").withAlpha(0.65),
-                outlineWidth: 1.0
+                outlineColor: Cesium.Color.fromCssColorString("#64748b").withAlpha(0.75),
+                outlineWidth: 1.5
               }
             });
           });
@@ -2034,14 +2034,14 @@ export default function CesiumMapViewer() {
     }
     explodePlumbLinesDSRef.current = strataDS;
 
-    // 5. Smoothly pitch camera into 3D isometric perspective framing the entire exploded stack
+    // 5. Smoothly pitch camera into 3D architectural axonometric perspective framing the entire exploded stack
     const targetCartesian = Cesium.Cartesian3.fromDegrees(lon, lat, groundZ + (13 * step) * 0.45);
     const bSphere = new Cesium.BoundingSphere(targetCartesian, Math.max(r * 1.5, (13 * step) * 0.85));
     viewer.camera.flyToBoundingSphere(bSphere, {
       offset: new Cesium.HeadingPitchRange(
         Cesium.Math.toRadians(38.0),
-        Cesium.Math.toRadians(-26.0),
-        Math.max(r * 2.8, (13 * step) * 1.4, 1400)
+        Cesium.Math.toRadians(-48.0),
+        Math.max(r * 3.0, (13 * step) * 1.6, 1600)
       ),
       duration: 1.5
     });
