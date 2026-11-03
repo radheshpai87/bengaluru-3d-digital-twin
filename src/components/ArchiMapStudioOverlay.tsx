@@ -524,9 +524,9 @@ export default function ArchiMapStudioOverlay({
                   ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="Cesium 3D (3D Buildings, Bengaluru Elevation Terrain & Infrastructure)"
+              title="OpenStreetMap (Official OSM tiles, roads, parks & labels)"
             >
-              <span>🌐 3D City</span>
+              <span>🗺️ OpenStreetMap</span>
             </button>
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}
@@ -1065,6 +1065,38 @@ export default function ArchiMapStudioOverlay({
                       }`}
                     >
                       💧 Lakes &amp; Water
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("parks")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.parks ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      🌳 Parks &amp; Green
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("wards")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.wards ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      🏛️ BBMP Wards
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("flyovers")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.flyovers ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      🌉 BETL Flyover
+                    </button>
+                    <button
+                      onClick={() => onToggleLayer("trees")}
+                      className={`p-1.5 rounded border text-left transition cursor-pointer ${
+                        layers.trees ? "bg-amber-500/15 text-amber-300 border-amber-500/30 font-semibold" : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                      }`}
+                    >
+                      🌲 Urban Trees
                     </button>
                   </div>
                 </div>

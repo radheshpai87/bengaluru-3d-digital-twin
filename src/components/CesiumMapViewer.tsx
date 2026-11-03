@@ -711,11 +711,11 @@ export default function CesiumMapViewer() {
       viewer.imageryLayers.removeAll();
 
       if (style === "osm" || style === "google-streets") {
-        // High-resolution architectural street map with crystal clear roads, parks, lakes & labels across Bengaluru
+        // OpenStreetMap authentic tiles with complete roads, street names, parks & water bodies
         const provider = new Cesium.UrlTemplateImageryProvider({
-          url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-          subdomains: ["a", "b", "c", "d"],
-          maximumLevel: 20
+          url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+          subdomains: ["a", "b", "c"],
+          maximumLevel: 19
         });
         baseImageryLayerRef.current = viewer.imageryLayers.add(new Cesium.ImageryLayer(provider));
 
@@ -2570,11 +2570,11 @@ export default function CesiumMapViewer() {
         initialTerrain = new Cesium.EllipsoidTerrainProvider();
       }
 
-      // Base imagery provider: CartoDB Voyager high-res architectural street map with crystal clear roads, parks & labels
+      // Base imagery provider: OpenStreetMap standard tiles
       const initialBaseProvider = new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-        subdomains: ["a", "b", "c", "d"],
-        maximumLevel: 20
+        url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        subdomains: ["a", "b", "c"],
+        maximumLevel: 19
       });
 
       viewer = new Cesium.Viewer(containerRef.current, {
