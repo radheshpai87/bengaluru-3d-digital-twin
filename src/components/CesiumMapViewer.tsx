@@ -501,7 +501,19 @@ function generateSupportPillars(
   }
 }
 
-export default function CesiumMapViewer() {
+export interface CesiumMapViewerProps {
+  initialLat?: number;
+  initialLon?: number;
+  initialRadiusM?: number;
+  onSwitchToOpenFreeMap?: (coords: { lat: number; lon: number }, radiusM: number) => void;
+}
+
+export default function CesiumMapViewer({
+  initialLat = 12.8450,
+  initialLon = 77.6675,
+  initialRadiusM = 1000,
+  onSwitchToOpenFreeMap
+}: CesiumMapViewerProps = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<any>(null);
   const cesiumRef = useRef<any>(null);
@@ -577,8 +589,8 @@ export default function CesiumMapViewer() {
   // Builder Focus Mode: When false (default), renders 3D buildings citywide across ENTIRE Bengaluru!
   const [builderFocusMode, setBuilderFocusMode] = useState<boolean>(false);
   const builderFocusModeRef = useRef<boolean>(false);
-  const [focusRadiusM, setFocusRadiusM] = useState<number>(1000);
-  const focusRadiusMRef = useRef<number>(1000);
+  const [focusRadiusM, setFocusRadiusM] = useState<number>(initialRadiusM);
+  const focusRadiusMRef = useRef<number>(initialRadiusM);
   const focusCircleDSRef = useRef<any>(null);
   const draggingPinRef = useRef<"center" | "perimeter" | null>(null);
   const justDraggedRef = useRef<boolean>(false);
@@ -596,8 +608,8 @@ export default function CesiumMapViewer() {
 
   // Land Due Diligence & Building Planner State (Defaults to Electronic City Phase 1, Hosur Road Tech Corridor)
   const [siteCoordinates, setSiteCoordinates] = useState({
-    lat: 12.8450,
-    lon: 77.6675,
+    lat: initialLat,
+    lon: initialLon,
     elevation: 920
   });
   const siteCoordinatesRef = useRef(siteCoordinates);
@@ -703,6 +715,11 @@ export default function CesiumMapViewer() {
 
   // Update base map imagery (OpenStreetMap / Carto vs Satellite Map)
   const applyBaseMap = useCallback(async (style: BaseMapStyle) => {
+    if ((style === "osm" || style === "google-streets") && onSwitchToOpenFreeMap) {
+      onSwitchToOpenFreeMap(siteCoordinatesRef.current, focusRadiusMRef.current);
+      return;
+    }
+
     const viewer = viewerRef.current;
     const Cesium = cesiumRef.current;
     if (!viewer || !Cesium) return;
@@ -775,7 +792,7 @@ export default function CesiumMapViewer() {
     } catch (err) {
       console.warn("Failed to switch base map imagery:", err);
     }
-  }, [showInkOutlines]);
+  }, [showInkOutlines, onSwitchToOpenFreeMap]);
 
   // Switch Digital Twin visual shader styles (UrbanExport & GeoLibre)
   const handleSwitchTwinStyle = useCallback((style: DigitalTwinStyle) => {
@@ -1032,6 +1049,9 @@ export default function CesiumMapViewer() {
     if (!viewer || !Cesium) return;
 
     const nextState = forcedState !== undefined ? forcedState : !isExplodedRef.current;
+    if (nextState) {
+      setShowExplodedStudio(true);
+    }
 
     if (!nextState) {
       cleanupExplodedStrata();

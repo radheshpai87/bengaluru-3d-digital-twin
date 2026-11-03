@@ -515,7 +515,7 @@ export default function ArchiMapStudioOverlay({
             </div>
           </div>
 
-          {/* Base Map Switcher: Cesium 3D vs Satellite Map */}
+          {/* Base Map Switcher: OpenFreeMap 3D vs Cesium Satellite */}
           <div className="hidden sm:flex items-center bg-zinc-900/90 p-0.5 rounded-lg border border-zinc-700/80 shadow-sm text-[11px]">
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("osm")}
@@ -524,9 +524,9 @@ export default function ArchiMapStudioOverlay({
                   ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="OpenStreetMap (Official OSM tiles, roads, parks & labels)"
+              title="OpenFreeMap 3D (Native vector cartography, roads, parks & 3D buildings)"
             >
-              <span>🗺️ OpenStreetMap</span>
+              <span>🏙️ 3D City</span>
             </button>
             <button
               onClick={() => onSwitchBaseMap && onSwitchBaseMap("google-hybrid")}
@@ -535,7 +535,7 @@ export default function ArchiMapStudioOverlay({
                   ? "bg-amber-400 text-zinc-950 font-bold shadow"
                   : "text-zinc-400 hover:text-white"
               }`}
-              title="Satellite Map (Esri World Imagery)"
+              title="Satellite Map (Cesium 3D Globe with Esri World Imagery)"
             >
               <span>🛰️ Satellite</span>
             </button>

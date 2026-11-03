@@ -2,8 +2,10 @@
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { X, Sliders, Eye, EyeOff, Layers, RotateCcw, Sparkles, Sun, Moon, Loader2, FileText } from "lucide-react";
 import SiteReportModal, { SiteReportData } from "./SiteReportModal";
+import { MapTileTextureService } from "@/services/MapTileTextureService";
 import {
   getClippedBuildings,
   buildExplodedPlate,
@@ -111,6 +113,21 @@ export default function ExplodedDiagramStudio({
   // Dynamic spatial clipping state
   const [clippedData, setClippedData] = useState<ClippedSceneData | null>(null);
   const [loadingData, setLoadingData] = useState<boolean>(true);
+  const [mapTexture, setMapTexture] = useState<THREE.CanvasTexture | null>(null);
+
+  // Fetch real GIS raster map texture for circular base pedestal disc
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    MapTileTextureService.getMapTexture(centerLon, centerLat, siteRadiusM, "liberty").then((tex) => {
+      if (active && tex) {
+        setMapTexture(tex);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, centerLon, centerLat, siteRadiusM]);
 
   const reportData: SiteReportData = useMemo(() => {
     const bldgCount = clippedData?.buildings?.length || 0;
@@ -190,19 +207,43 @@ export default function ExplodedDiagramStudio({
   const tierGroupsRef = useRef<THREE.Group[]>([]);
   const plumbLineGroupRef = useRef<THREE.Group | null>(null);
   const reqAnimRef = useRef<number | null>(null);
-  const isMouseDownRef = useRef<boolean>(false);
-  const mousePosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const cameraAngleRef = useRef<{ theta: number; phi: number; radius: number }>({
-    theta: Math.PI * 0.20,
-    phi: Math.PI * 0.36,
-    radius: siteRadiusM * 3.8
-  });
 
   // Toggle single tier visibility
   const handleToggleTier = useCallback((id: string) => {
     setTiers((prev) =>
       prev.map((t) => (t.id === id ? { ...t, visible: !t.visible } : t))
     );
+  }, []);
+
+  // Create green badge sprites (Center Datum Pin & Boundary Limit)
+  const createBadgeSprite = useCallback((text: string, bgColor: string, textColor: string) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return new THREE.Sprite();
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.beginPath();
+    ctx.roundRect(10, 10, 492, 108, 20);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.stroke();
+
+    ctx.font = "bold 40px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+    ctx.fillStyle = textColor;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 256, 64);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(110, 27.5, 1);
+    return sprite;
   }, []);
 
   // Generate crisp Swiss typography text label matching Screenshot 1 (title + subtitle)
@@ -216,21 +257,51 @@ export default function ExplodedDiagramStudio({
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Title: bold lowercase Swiss typography (60px)
-      ctx.font = "bold 60px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
-      ctx.fillStyle = isWhite ? "#09090b" : "#f4f4f5";
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      ctx.fillText(title.toLowerCase(), 24, 30);
+      // Card pill with dark/white backdrop matching Screenshot 1
+      const cardX = 12;
+      const cardY = 12;
+      const cardW = 1000;
+      const cardH = 256;
+      const r = 24;
 
-      // Dynamic subtitle (32px regular gray)
+      ctx.beginPath();
+      ctx.roundRect(cardX, cardY, cardW, cardH, r);
+      ctx.fillStyle = isWhite ? "rgba(255, 255, 255, 0.96)" : "rgba(15, 17, 23, 0.94)";
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = isWhite ? "#cbd5e1" : "#334155";
+      ctx.stroke();
+
+      // Pin circle (○)
+      ctx.beginPath();
+      ctx.arc(65, 80, 16, 0, Math.PI * 2);
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = isWhite ? "#0f172a" : "#f8fafc";
+      ctx.stroke();
+
+      // Dash connector (—)
+      ctx.beginPath();
+      ctx.moveTo(95, 80);
+      ctx.lineTo(135, 80);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = isWhite ? "#0f172a" : "#f8fafc";
+      ctx.stroke();
+
+      // Title (52px bold Swiss)
+      ctx.font = "bold 52px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
+      ctx.fillStyle = isWhite ? "#0f172a" : "#f8fafc";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(title.toLowerCase(), 150, 80);
+
+      // Subtitle (32px regular)
       let sub = subtitle;
       if (title.toLowerCase() === "building" && bldgCount && bldgCount > 0) {
         sub = `monolithic massing (${bldgCount} bldgs)`;
       }
       ctx.font = "normal 32px -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif";
-      ctx.fillStyle = isWhite ? "#71717a" : "#a1a1aa";
-      ctx.fillText(sub, 24, 115);
+      ctx.fillStyle = isWhite ? "#64748b" : "#94a3b8";
+      ctx.fillText(sub, 55, 180);
 
       const texture = new THREE.CanvasTexture(canvas);
       texture.minFilter = THREE.LinearFilter;
@@ -278,8 +349,8 @@ export default function ExplodedDiagramStudio({
       return;
     }
 
-    // 2. Camera Setup
-    const camera = new THREE.PerspectiveCamera(45, width / height, 1, 25000);
+    // 2. Telephoto Architectural Camera Setup (FOV 34)
+    const camera = new THREE.PerspectiveCamera(34, width / (height || 1), 5, 30000);
     cameraRef.current = camera;
 
     // 3. Lighting Setup
@@ -303,7 +374,7 @@ export default function ExplodedDiagramStudio({
     const totalHeight = (tiers.length - 1) * currentGap;
     tierGroupsRef.current = [];
 
-    // Master cage & plumb lines group
+    // Master cage & vertical plumb lines group
     const cage = createHelicalCylindricalCage(siteRadiusM, totalHeight, isWhiteTheme);
     scene.add(cage);
     plumbLineGroupRef.current = cage;
@@ -325,14 +396,26 @@ export default function ExplodedDiagramStudio({
         tierY,
         effectiveData,
         siteRadiusM,
-        isWhiteTheme
+        isWhiteTheme,
+        mapTexture
       );
       tierGroup.visible = tier.visible;
+
+      // On Base Plate (index 0): add Center Datum Pin and Boundary badges matching reference
+      if (tier.index === 0) {
+        const centerBadge = createBadgeSprite("● Site Center (Locked)", "#064e3b", "#34d399");
+        centerBadge.position.set(0, 15, 0);
+        tierGroup.add(centerBadge);
+
+        const boundaryBadge = createBadgeSprite(`↔ ${(siteRadiusM / 1000).toFixed(2)} km • Boundary`, "#064e3b", "#34d399");
+        boundaryBadge.position.set(0, 15, siteRadiusM * 0.95);
+        tierGroup.add(boundaryBadge);
+      }
 
       // Swiss Typography Leader Line, Rim Dot & Text Sprite on right edge (+X)
       const anchorPos = new THREE.Vector3(siteRadiusM, 1.0, 0);
 
-      // Black dot on disc rim matching Screenshot 1
+      // Dot on disc rim matching Screenshot 1
       const dotGeo = new THREE.SphereGeometry(Math.max(2.8, siteRadiusM * 0.009), 16, 16);
       const dotMat = new THREE.MeshBasicMaterial({ color: isWhiteTheme ? 0x18181b : 0xf4f4f5 });
       const dotMesh = new THREE.Mesh(dotGeo, dotMat);
@@ -369,77 +452,39 @@ export default function ExplodedDiagramStudio({
       tierGroupsRef.current.push(tierGroup);
     });
 
-    // 5. Camera Framing Target at [0, totalHeight * 0.5, 0]
-    const targetY = totalHeight * 0.5;
-    const camDist = Math.max(siteRadiusM * 3.4, totalHeight * 1.55);
-    cameraAngleRef.current.radius = camDist;
+    // 5. Camera Framing Target at [0, totalHeight * 0.45, 0]
+    const targetY = totalHeight * 0.45;
+    camera.position.set(siteRadiusM * 0.35, totalHeight * 0.58 + siteRadiusM * 1.5, siteRadiusM * 2.8);
 
-    const updateCameraPosition = () => {
-      const { theta, phi, radius } = cameraAngleRef.current;
-      camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
-      camera.position.y = targetY + radius * Math.cos(phi);
-      camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
-      camera.lookAt(0, targetY, 0);
-    };
-    updateCameraPosition();
+    // 6. Native Three.js OrbitControls with inertia damping
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxPolarAngle = Math.PI * 0.48; // keep slightly above horizon
+    controls.minDistance = 30;
+    controls.maxDistance = 30000;
+    controls.target.set(0, targetY, 0);
+    controls.update();
 
-    // 6. Render Loop with smooth mouse drag rotation
+    // 7. Render Loop
     const animate = () => {
       if (isDisposed) return;
       reqAnimRef.current = requestAnimationFrame(animate);
 
-      if (autoRotate) {
-        cameraAngleRef.current.theta += 0.003;
-        updateCameraPosition();
-      }
+      controls.autoRotate = autoRotate;
+      controls.autoRotateSpeed = 1.0;
+      controls.update();
 
       renderer.render(scene, camera);
     };
     animate();
-
-    // 7. Interactive Mouse Drag Orbit Controls
-    const canvasEl = canvasRef.current;
-
-    const onMouseDown = (e: MouseEvent) => {
-      isMouseDownRef.current = true;
-      mousePosRef.current = { x: e.clientX, y: e.clientY };
-    };
-
-    const onMouseMove = (e: MouseEvent) => {
-      if (!isMouseDownRef.current) return;
-      const dx = e.clientX - mousePosRef.current.x;
-      const dy = e.clientY - mousePosRef.current.y;
-      mousePosRef.current = { x: e.clientX, y: e.clientY };
-
-      cameraAngleRef.current.theta -= dx * 0.006;
-      cameraAngleRef.current.phi = Math.max(0.05, Math.min(Math.PI / 2 - 0.05, cameraAngleRef.current.phi - dy * 0.006));
-      updateCameraPosition();
-    };
-
-    const onMouseUp = () => {
-      isMouseDownRef.current = false;
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      cameraAngleRef.current.radius = Math.max(
-        siteRadiusM * 1.5,
-        Math.min(siteRadiusM * 7.0, cameraAngleRef.current.radius + e.deltaY * 0.8)
-      );
-      updateCameraPosition();
-    };
-
-    canvasEl.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-    canvasEl.addEventListener("wheel", onWheel, { passive: false });
 
     // Handle Resize
     const handleResize = () => {
       if (!containerRef.current || !rendererRef.current || !cameraRef.current) return;
       const w = containerRef.current.clientWidth;
       const h = containerRef.current.clientHeight;
-      cameraRef.current.aspect = w / h;
+      cameraRef.current.aspect = w / (h || 1);
       cameraRef.current.updateProjectionMatrix();
       rendererRef.current.setSize(w, h);
     };
@@ -449,12 +494,8 @@ export default function ExplodedDiagramStudio({
     return () => {
       isDisposed = true;
       if (reqAnimRef.current) cancelAnimationFrame(reqAnimRef.current);
-
-      canvasEl.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-      canvasEl.removeEventListener("wheel", onWheel);
       window.removeEventListener("resize", handleResize);
+      controls.dispose();
 
       scene.traverse((obj) => {
         if ((obj as any).geometry) {
@@ -482,6 +523,8 @@ export default function ExplodedDiagramStudio({
     centerLon,
     isWhiteTheme,
     clippedData,
+    mapTexture,
+    createBadgeSprite,
     createSwissLabelSprite
   ]);
 

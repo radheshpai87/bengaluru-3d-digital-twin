@@ -482,7 +482,8 @@ export function buildExplodedPlate(
   tierY: number,
   sceneData: ClippedSceneData,
   siteRadiusM: number,
-  isWhiteTheme: boolean = true
+  isWhiteTheme: boolean = true,
+  mapTexture?: THREE.CanvasTexture | null
 ): THREE.Group {
   const tierGroup = new THREE.Group();
   tierGroup.name = `tier-${tierId}`;
@@ -520,6 +521,14 @@ export function buildExplodedPlate(
     opacity: discOpacity
   });
 
+  // Plate 0 (basic/base): Apply genuine high-res GIS map texture from MapTileTextureService
+  if ((tierId === "basic" || tierId === "base") && mapTexture) {
+    discMat.map = mapTexture;
+    discMat.color.setHex(0xffffff);
+    discMat.opacity = 1.0;
+    discMat.transparent = false;
+  }
+
   // Plate 9 (contour_line): Radial hypsometric tint (890m - 935m MSL) procedural canvas
   if (tierId === "contour_line" && typeof document !== "undefined") {
     try {
@@ -545,6 +554,43 @@ export function buildExplodedPlate(
     } catch {
       // Graceful fallback to flat color in non-DOM/test contexts
     }
+  }
+
+  // Plate 12 (wind): Aerodynamic fluid flow streamlines with aquamarine gradient
+  if (tierId === "wind" && typeof document !== "undefined") {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
+        grad.addColorStop(0, "#bae6fd");
+        grad.addColorStop(0.5, "#7dd3fc");
+        grad.addColorStop(1, "#38bdf8");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(512, 512, 500, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(2, 132, 199, 0.45)";
+        ctx.lineWidth = 4;
+        for (let y = 100; y < 950; y += 75) {
+          ctx.beginPath();
+          for (let x = 80; x < 950; x += 10) {
+            const waveY = y + Math.sin(x * 0.02 + y * 0.01) * 20;
+            if (x === 80) ctx.moveTo(x, waveY);
+            else ctx.lineTo(x, waveY);
+          }
+          ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        discMat.map = tex;
+        discMat.transparent = true;
+        discMat.opacity = 0.90;
+      }
+    } catch {}
   }
 
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1.8, 64), discMat);
