@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
+import Link from "next/link";
 import {
   Search,
   ChevronDown,
@@ -16,6 +17,7 @@ import {
   AlertTriangle,
   FileText,
   Sparkles,
+  Home,
   X
 } from "lucide-react";
 import SiteReportModal from "./SiteReportModal";
@@ -767,14 +769,15 @@ export default function ArchiMapStudioOverlay({
             </button>
           )}
 
-          {/* Return to Classic Twin Button */}
-          <button
-            onClick={onCloseStudio}
-            className="px-2 py-1 rounded bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-800/40 text-[11px] font-semibold transition cursor-pointer"
-            title="Switch back to standard GIS twin viewer"
+          {/* Return to Landing Page */}
+          <Link
+            href="/"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700/80 text-xs font-semibold transition cursor-pointer shadow-sm"
+            title="Return to Landing Page"
           >
-            ✕ Exit
-          </button>
+            <Home className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Home</span>
+          </Link>
         </div>
       </header>
 
