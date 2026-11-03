@@ -58,7 +58,6 @@ interface ArchiMapStudioOverlayProps {
   onOpen3DModeling: () => void;
   onOpenArchiInspector: () => void;
   onOpenSolarClimate: () => void;
-  onCloseStudio: () => void;
   onToggleLayer: (layerKey: keyof LayerState) => void;
   layers: LayerState;
   viewMode: "2D" | "3D";
@@ -149,7 +148,6 @@ export default function ArchiMapStudioOverlay({
   onOpen3DModeling,
   onOpenArchiInspector,
   onOpenSolarClimate,
-  onCloseStudio,
   onToggleLayer,
   layers,
   viewMode,

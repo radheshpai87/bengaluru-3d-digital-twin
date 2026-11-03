@@ -4923,7 +4923,6 @@ export default function CesiumMapViewer() {
           onOpen3DModeling={() => setShowUrbanStudio(true)}
           onOpenArchiInspector={() => setShowArchiInspector(true)}
           onOpenSolarClimate={() => setShowArchiMap(true)}
-          onCloseStudio={() => setStudioMode(false)}
           onToggleLayer={handleToggleLayer}
           layers={layers}
           viewMode={viewMode}
