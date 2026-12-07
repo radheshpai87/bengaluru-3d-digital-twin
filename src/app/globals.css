@@ -1,99 +1,61 @@
+@import "@fontsource-variable/bricolage-grotesque/index.css";
+@import "@fontsource-variable/instrument-sans/index.css";
+@import "@fontsource-variable/jetbrains-mono/index.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-@import "maplibre-gl/dist/maplibre-gl.css";
 
 :root {
-  --background: #121214;
-  --foreground: #e4e4e7;
+  color-scheme: light;
+  --bg: 238 242 236; --panel: 250 252 248; --ink: 18 32 26; --muted: 82 98 90; --line: 207 216 207; --shade: 18 32 26;
+  --accent: 196 42 97; --on-accent: 255 255 255; --leaf: 24 112 72; --warn: 154 80 4; --bad: 176 36 28; --sky: 28 106 130;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: 10 18 15; --panel: 17 27 23; --ink: 230 239 232; --muted: 152 172 161; --line: 40 56 49; --shade: 0 0 0;
+  --accent: 255 118 163; --on-accent: 44 4 20; --leaf: 92 204 148; --warn: 240 176 92; --bad: 255 138 128; --sky: 112 190 212;
 }
 
-html {
-  min-height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scroll-behavior: smooth;
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-bg font-sans text-ink antialiased; transition: background-color .25s, color .25s; }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.02em; text-wrap: balance; }
+  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 4px; }
+  ::selection { background: rgb(var(--accent) / .25); }
+  button, a, input, select, textarea { font: inherit; }
+}
+@layer components {
+  .sheet { @apply rounded-sheet border border-line bg-panel shadow-sheet; }
+  .btn { @apply inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold transition-[background-color,color,border-color,transform] active:translate-y-px disabled:pointer-events-none disabled:opacity-50; }
+  .btn-primary { @apply btn bg-accent text-on-accent hover:bg-accent/90; }
+  .btn-line { @apply btn border border-line bg-panel hover:border-ink/40; }
+  .btn-quiet { @apply btn px-3 text-muted hover:bg-ink/5 hover:text-ink; }
+  .field { @apply h-11 w-full rounded-md border border-line bg-bg/60 px-3 text-sm placeholder:text-muted/80 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25; }
+  .num { font-variant-numeric: tabular-nums; }
+  .link { @apply underline decoration-accent/50 underline-offset-4 hover:decoration-accent; }
 }
 
-body {
-  min-height: 100%;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  background-color: #121214;
-  color: #e4e4e7;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
+/* Lenis */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
 
-/* Cesium container adjustments */
-#cesiumContainer {
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-}
+input[type="range"] { -webkit-appearance: none; appearance: none; height: 20px; width: 100%; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgb(var(--accent)) var(--v, 0%), rgb(var(--line)) var(--v, 0%)); }
+input[type="range"]::-moz-range-track { height: 3px; border-radius: 2px; background: rgb(var(--line)); }
+input[type="range"]::-moz-range-progress { height: 3px; background: rgb(var(--accent)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6.5px; border-radius: 50%; background: rgb(var(--panel)); border: 3px solid rgb(var(--accent)); }
+input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--panel)); border: 3px solid rgb(var(--accent)); }
 
-.cesium-widget,
-.cesium-widget canvas {
-  width: 100% !important;
-  height: 100% !important;
-  touch-action: none;
-}
+.maplibregl-map { font: inherit; }
+.maplibregl-ctrl-attrib { background: rgb(var(--panel) / .85) !important; color: rgb(var(--muted)); font-size: 11px; }
+.maplibregl-ctrl-attrib a { color: inherit; }
+.maplibregl-ctrl-scale { background: transparent; border-color: rgb(var(--ink) / .55); color: rgb(var(--ink)); font-size: 11px; }
+[data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
-/* Discreet Google Earth style credit container */
-.cesium-viewer-bottom {
-  bottom: 6px !important;
-  left: 12px !important;
-  font-size: 11px !important;
-  color: rgba(255, 255, 255, 0.45) !important;
-  z-index: 10;
-}
+.thin-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
 
-.cesium-viewer-bottom a {
-  color: rgba(255, 255, 255, 0.6) !important;
-  text-decoration: none !important;
-}
-
-/* Hide default Cesium clutter widgets, credit overlays, and error panels */
-.cesium-viewer-toolbar,
-.cesium-navigation-help,
-.cesium-viewer-animationContainer,
-.cesium-viewer-timelineContainer,
-.cesium-widget-errorPanel,
-.cesium-viewer-errorPanel,
-.cesium-viewer-bottom,
-.cesium-widget-credits,
-.cesium-credit-container,
-.cesium-credit-logoContainer,
-.cesium-credit-textContainer,
-.cesium-credit-expand-link {
-  display: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
-}
-
-/* Custom scrollbars for clean sidebar */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.2);
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.35);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
