@@ -81,6 +81,8 @@ with open(OUT / "terrain.pmtiles.part", "wb") as f:
 con.register("cv", pa.table({"e": ce, "wkb": pa.array(cl, pa.binary())})); table("contours", f"SELECT e::INT e, {wkb()} g FROM cv")
 
 for t in ("roads", "ground", "places", "trees", "bus"): clip(t)
+# weeds and hyacinth on lakes read as canopy: no trees on water
+con.execute("CREATE TABLE wt AS SELECT DISTINCT trees.rowid r FROM trees JOIN (SELECT g FROM ground WHERE k='water' AND ST_Area(g)>300) w ON ST_Intersects(w.g, trees.g)"); con.execute("DELETE FROM trees WHERE rowid IN (SELECT r FROM wt)"); print("trees after removing those on water", con.execute("select count(*) from trees").fetchall()[0][0], flush=True)
 
 R = 20037508.342789244
 IV = Transformer.from_crs('EPSG:3857', 'EPSG:4326', always_xy=True); BX = Transformer.from_crs('EPSG:4326', 'EPSG:3857', always_xy=True); bx0, by0 = BX.transform(WEST, SOUTH); bx1, by1 = BX.transform(EAST, NORTH)
