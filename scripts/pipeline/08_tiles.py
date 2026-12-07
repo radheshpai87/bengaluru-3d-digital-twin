@@ -67,7 +67,7 @@ for lv in range(600, 1500, 5):
     for ln in cg.lines(lv):
         if len(ln) > 14: 
             for a in range(0, len(ln)-1, 200): cl.append(shapely.to_wkb(shapely.LineString(ln[a:a+201]))) if len(ln[a:a+201]) > 1 else None; ce.append(lv) if len(ln[a:a+201]) > 1 else None
-with open(OUT / "terrain.pmtiles", "wb") as f:
+with open(OUT / "terrain.pmtiles.part", "wb") as f:
     w = Writer(f); ids = []
     for q in range(7, 13):
         tx = lambda lo: int((lo+180)/360*2**q); ty = lambda la: int((1-np.arcsinh(np.tan(np.radians(la)))/np.pi)/2*2**q)
@@ -106,12 +106,14 @@ for z in range(9, 16):
     if z >= 13: emit("buildings", "n,h,hs,e,u,um", z, where={13: "area>350 OR h>220 OR e>0", 14: "area>70 OR e>0"}.get(z, "true"), own=True, simp={13: 4, 14: 1.2}.get(z, 0), fid="fid"); emit("decks", "k,n,c,w,b,z", z, own=True)
     if z >= 14: emit("deckx", "c,b,t", z, own=True); emit("bus", "n", z); emit("places", "n,c", z, where="true" if z > 14 else "hash(n)%6=0"); emit("piers", "h,gen,m", z, own=True); emit("trees", "h,r", z, where="true" if z > 14 else "h>=12 AND r<35", own=True)
     print("zoom", z, f"{time.time()-t0:.0f}s", flush=True)
-with open(OUT / "bengaluru.pmtiles", "wb") as f:
+with open(OUT / "bengaluru.pmtiles.part", "wb") as f:
     w = Writer(f)
     for k in sorted(tiles, key=lambda k: zxy_to_tileid(*k)): w.write_tile(zxy_to_tileid(*k), gzip.compress(b"".join(tiles[k]), 7, mtime=0))
     e7 = lambda v: int(v*1e7)
     w.finalize({"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_lon_e7": e7(WEST), "min_lat_e7": e7(SOUTH), "max_lon_e7": e7(EAST), "max_lat_e7": e7(NORTH), "center_zoom": 12, "center_lon_e7": e7(77.5946), "center_lat_e7": e7(12.9716)},
       {"name": "Bengaluru", "attribution": "OpenStreetMap, Overture Maps", "vector_layers": [{"id": k, "fields": {}, "minzoom": 9, "maxzoom": 15} for k in size]})
+# swap in only when complete, so a running server never reads half a file
+for n in ("terrain", "bengaluru"): (OUT / f"{n}.pmtiles.part").replace(OUT / f"{n}.pmtiles")
 S = {}
 for sql, kind in (("SELECT n, ST_X(c), ST_Y(c) FROM (SELECT n, ST_Centroid(g) c FROM stations)", "station"), ("SELECT n, ST_X(c), ST_Y(c) FROM (SELECT regexp_replace(n,'^[0-9]+ - ','') n, ST_Centroid(g) c FROM wards)", "ward"),
   ("SELECT n, avg(cx), avg(cy) FROM ground WHERE k='water' AND n IS NOT NULL GROUP BY n, floor(cx/3000), floor(cy/3000)", "lake"), ("SELECT n, avg(cx), avg(cy) FROM ground WHERE k<>'water' AND n IS NOT NULL GROUP BY n, floor(cx/3000), floor(cy/3000)", "place"),
