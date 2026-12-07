@@ -31,6 +31,9 @@ def metro_line(w):
     if any(s in nm for s in ("reach 1", "reach 2", "ug1")): return "Purple"
     if any(s in nm for s in ("reach 3", "reach 4", "ug2")): return "Green"
 
+# OSM tags finished track as a running line before it opens. Checked 8 December 2026:
+# Blue is not open, and Pink runs only on its elevated section (since 14 November 2026). Review when a section opens.
+NOT_OPEN = lambda line, underground: line == "Blue" or (line == "Pink" and underground)
 WIDTH = {"motorway": 12, "trunk": 11, "primary": 10, "secondary": 9, "tertiary": 7.5, "residential": 6, "footway": 3}
 LANE = 3.5
 ways, rails = [], []
@@ -38,6 +41,7 @@ for w in metro:
     if w["type"] != "way" or "railway" not in w["tags"]: continue
     t = w["tags"]; ln = metro_line(w); yard = t.get("service") in ("yard", "siding")
     building = 2 if t["railway"] == "proposed" else int(t["railway"] == "construction" or t.get("construction") == "subway")
+    building = building or int(NOT_OPEN(ln, t.get("tunnel") == "yes"))
     pts = [(p["lon"], p["lat"]) for p in w["geometry"]]
     if ln and not yard and t.get("service") != "crossover":
         rails.append(dict(line=ln, color=COL.get(ln, "#888"), underground=int(t.get("tunnel") == "yes"), building=int(building), pts=pts))

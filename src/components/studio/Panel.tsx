@@ -50,7 +50,7 @@ function LayersTab() {
       <Switch label="Windows" hint="Drawn for scale. Real facades are not in the data." on={s.extras.windows} onChange={(v) => s.set({ extras: { ...s.extras, windows: v } })} /><Switch label="Contours, every 5 m" on={s.extras.contours} onChange={(v) => s.set({ extras: { ...s.extras, contours: v } })} />
       <Switch label="Open ground" on={s.extras.open} onChange={(v) => s.set({ extras: { ...s.extras, open: v } })} /><Switch label="Lost lakebeds" on={s.extras.lost} onChange={(v) => s.set({ extras: { ...s.extras, lost: v } })} />
     </Section><Legend /></>);
-  return (<>{G.map(([t, ks]) => <Section key={t} title={t}>{ks.map((k) => <Switch key={k} label={CITY_LAYERS[k].label} hint={k === "open" ? "Nothing mapped here and outside lake, drain and reserved land" : undefined} on={s.layers[k]} onChange={() => s.toggle(k)} />)}</Section>)}<Legend /></>);
+  return (<>{G.map(([t, ks]) => <Section key={t} title={t}>{ks.map((k) => <Switch key={k} label={CITY_LAYERS[k].label} hint={k === "open" ? "Nothing mapped here and outside lake, drain and reserved land" : k === "transit" ? "Dashed metro lines are underground or not open yet" : undefined} on={s.layers[k]} onChange={() => s.toggle(k)} />)}</Section>)}<Legend /></>);
 }
 
 function WaterTab() {
