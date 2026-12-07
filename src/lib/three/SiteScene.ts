@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { area, bbox, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
-import { FLAG, type Building, type SiteModel } from "../geo/site";
+import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { beam, buildingsMesh, crown, disc, extrude, flat, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { LAYERS, LAYER_LABEL, type LayerKey } from "./layers";
@@ -12,6 +12,8 @@ export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "wind
 export interface Label { key: string; text: string; sub?: string; kind: "layer" | "station" | "place"; x: number; y: number; visible: boolean }
 export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void }
 
+/** The stretches of a deck that lie inside the site. */
+const runs = (d: Deck, ok: (p: P) => boolean): Deck[] => { const out: Deck[] = []; let a = -1; for (let i = 0; i <= d.line.length; i++) { const on = i < d.line.length && ok(d.line[i]); if (on && a < 0) a = i; if (!on && a >= 0) { if (i - a > 1) out.push({ ...d, line: d.line.slice(a, i), z: d.z.slice(a, i) }); a = -1; } } return out; };
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const EYE = 1.65, BODY = 0.35;
 
@@ -48,7 +50,7 @@ export class SiteScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.ratio = Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(this.ratio); this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     el.appendChild(this.renderer.domElement); Object.assign(this.renderer.domElement.style, { display: "block", touchAction: "none" });
     const R = site.radius; this.camera = new THREE.PerspectiveCamera(38, 1, 1, R * 14);
     this.camera.position.set(R * 1.15, R * 1.25, R * 1.75);
@@ -99,8 +101,7 @@ export class SiteScene {
     if (marks.count) this.add("roads", marks.build(), this.mat({ polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }), { tag: "mark", order: 7 });
     // elevated metro and flyovers
     const deck = new Mesher(), trim = new Map<string, Mesher>();
-    for (const x of s.decks) {
-      if (!x.line.some(inR)) continue;
+    for (const x0 of s.decks) for (const x of runs(x0, inR)) {
       const h = x.k === "metro" ? 1.9 : x.k === "road" ? 1.5 : 0.5; beam(deck, x, x.w, -h, 0, g);
       const t = trim.get(x.color) ?? new Mesher(); trim.set(x.color, t);
       if (x.k === "metro") { for (const o of [-0.72, 0.72]) beam(deck, x, 0.12, 0, 0.18, g, o); for (const o of [-1, 1]) beam(t, x, 0.16, -0.1, 0.75, g, (o * x.w) / 2); } else for (const o of [-1, 1]) beam(deck, x, 0.25, 0, 0.95, g, (o * x.w) / 2);
@@ -265,9 +266,9 @@ if(vWall.x>=0.){
     const p = at && !this.blocked(at) ? at : this.streetNear([0, 0]), g = this.ground(p); this.controls.enabled = false;
     const r = this.site.roads.find((x) => x.line.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)), i = r ? r.line.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) : 0, n = r ? r.line[i + 1] ?? r.line[i - 1] : ([p[0], p[1] + 1] as P), yaw = Math.atan2(-(n[0] - p[0]), n[1] - p[1]);
     const back: [THREE.Vector3, THREE.Vector3] = [this.camera.position.clone(), this.controls.target.clone()], eye = new THREE.Vector3(p[0], g + EYE, -p[1]);
-    this.go(eye, eye.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))), 1400, () => { this.walk = { yaw, pitch: 0, keys: new Set(), bob: 0, back }; this.camera.near = 0.1; this.camera.fov = 68; this.camera.updateProjectionMatrix(); this.light(); this.ev.walk?.(true); });
+    this.go(eye, eye.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))), 1400, () => { this.walk = { yaw, pitch: 0, keys: new Set(), bob: 0, back }; this.camera.near = 0.1; this.camera.fov = 68; this.resize(); this.light(); this.ev.walk?.(true); });
   }
-  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.camera.updateProjectionMatrix(); this.light(); this.go(w.back[0], w.back[1], 1100, () => { this.controls.enabled = true; }); this.ev.walk?.(false); }
+  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); this.go(w.back[0], w.back[1], 1100, () => { this.controls.enabled = true; }); this.ev.walk?.(false); }
   key(k: string, on: boolean) { if (this.walk) { if (on) this.walk.keys.add(k); else this.walk.keys.delete(k); this.touch(); } }
   look(dx: number, dy: number) { if (!this.walk) return; this.walk.yaw -= dx * 0.0023; this.walk.pitch = Math.max(-1.3, Math.min(1.3, this.walk.pitch - dy * 0.0023)); this.touch(); }
   private streetNear(c: P): P { let best: P = c, m = Infinity; for (const r of this.site.roads) if (!r.bridge && !r.tunnel && r.c !== "standard_gauge") for (const p of r.line) { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < m && Math.hypot(...p) < this.site.radius * 0.95 && !this.blocked(p)) { m = d; best = p; } } return best; }
@@ -293,7 +294,10 @@ if(vWall.x>=0.){
 
   // ---------------------------------------------------------------- loop
   touch() { this.dirty = true; }
-  private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.touch(); }
+  private free = { left: 0, top: 0 };
+  /** Pixels covered by panels on the left and top, so the model stays centred in what is left. */
+  setInsets(left: number, top: number) { this.free = { left, top }; this.resize(); }
+  private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; const k = this.walk ? 0 : 0.5; this.camera.setViewOffset(w, h, -this.free.left * k, -this.free.top * k, w, h); this.camera.updateProjectionMatrix(); this.touch(); }
   private tick = (now: number) => {
     if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
     if (this.explode.now !== this.explode.to) busy = this.stepExplode(now) || busy;

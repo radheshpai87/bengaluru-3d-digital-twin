@@ -1,5 +1,5 @@
 import { VectorTile, type VectorTileFeature } from "@mapbox/vector-tile";
-import Pbf from "pbf";
+import { PbfReader } from "pbf";
 import { PMTiles } from "pmtiles";
 import { area, bbox, centroid, dist, Frame, insidePoly, type P, type Ring } from "./geometry";
 import type { Building, SiteModel } from "./site";
@@ -13,7 +13,7 @@ type Props = Record<string, string | number | undefined>;
 
 export async function loadTile(x: number, y: number, signal?: AbortSignal) {
   const t = await cityTiles().getZxy(Z, x, y, signal);
-  return t ? new VectorTile(new Pbf(new Uint8Array(t.data))) : null;
+  return t ? new VectorTile(new PbfReader(new Uint8Array(t.data))) : null;
 }
 export function tileRange(f: Frame, r: number) {
   const s = (2 * MERC) / 2 ** Z, m = r / f.k;

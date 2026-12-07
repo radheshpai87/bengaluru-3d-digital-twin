@@ -35,6 +35,7 @@ export default function SiteView() {
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);
   useEffect(() => { if (scene) scene.setDesign(s.design?.ring ?? null, s.mass?.envelope ?? [], s.design?.floors ?? 0, s.design?.floorHeight ?? 3, !s.mass?.problems.length); }, [scene, s.design, s.mass]);
   useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
+  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, 60); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab]);
   const exploded = s.exploded, was = useRef(false);
   useEffect(() => { if (scene && exploded !== was.current) { was.current = exploded; scene.setExplode(exploded); } }, [scene, exploded]);
   useEffect(() => { was.current = false; }, [site]);
