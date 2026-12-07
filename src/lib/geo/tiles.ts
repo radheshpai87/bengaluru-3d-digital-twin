@@ -4,7 +4,7 @@ import { PMTiles } from "pmtiles";
 import { area, bbox, centroid, dist, Frame, insidePoly, type P, type Ring } from "./geometry";
 import type { Building, SiteModel } from "./site";
 
-export const TILES = "/tiles/bengaluru.pmtiles", TERRAIN = "/tiles/terrain.pmtiles";
+export const TILES = "/tiles/bengaluru.pmtiles", GROUND = "/tiles/ground.pmtiles";
 let city: PMTiles | undefined, terrain: PMTiles | undefined;
 export const cityTiles = () => (city ??= new PMTiles(TILES));
 
@@ -80,19 +80,17 @@ export async function loadSite(lon: number, lat: number, radius: number, name: s
   return m;
 }
 
-/** Bilinear sampler over the terrarium ground tiles at zoom 12 (about 37 m per pixel). */
+/** Bilinear sampler over the int16 ground tiles at zoom 12 (about 37 m per sample). */
 async function loadElevation(f: Frame, radius: number, signal?: AbortSignal): Promise<(p: P) => number> {
-  terrain ??= new PMTiles(TERRAIN);
+  terrain ??= new PMTiles(GROUND);
   const z = 12, size = (2 * MERC) / 2 ** z, m = (radius + 200) / f.k;
   const x0 = Math.floor((f.mx - m + MERC) / size), x1 = Math.floor((f.mx + m + MERC) / size), y0 = Math.floor((MERC - f.my - m) / size), y1 = Math.floor((MERC - f.my + m) / size);
   const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256, g = new Float32Array(W * H).fill(NaN);
   await Promise.all(Array.from({ length: (x1 - x0 + 1) * (y1 - y0 + 1) }, async (_, i) => {
     const x = x0 + (i % (x1 - x0 + 1)), y = y0 + Math.floor(i / (x1 - x0 + 1)), t = await terrain!.getZxy(z, x, y, signal);
     if (!t) return;
-    const img = await createImageBitmap(new Blob([t.data], { type: "image/webp" }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
-    const c = new OffscreenCanvas(256, 256).getContext("2d", { willReadFrequently: true })!; c.drawImage(img, 0, 0);
-    const d = c.getImageData(0, 0, 256, 256).data;
-    for (let r = 0; r < 256; r++) for (let k = 0; k < 256; k++) { const o = (r * 256 + k) * 4; g[((y - y0) * 256 + r) * W + (x - x0) * 256 + k] = d[o] * 256 + d[o + 1] + d[o + 2] / 256 - 32768; }
+    const d = new DataView(t.data);
+    for (let r = 0; r < 256; r++) for (let k = 0; k < 256; k++) g[((y - y0) * 256 + r) * W + (x - x0) * 256 + k] = d.getInt16((r * 256 + k) * 2, true) / 10;
   }));
   if (g.every(Number.isNaN)) throw new Error("Ground height data is missing for this place");
   const at = (c: number, r: number) => g[Math.max(0, Math.min(H - 1, r)) * W + Math.max(0, Math.min(W - 1, c))];

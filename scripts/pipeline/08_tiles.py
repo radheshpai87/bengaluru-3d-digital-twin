@@ -11,6 +11,7 @@ from pmtiles.writer import Writer
 from pyproj import Transformer
 from scipy import ndimage as nd
 from collections import defaultdict
+from surface import ground
 from config import DISTRICTS, RAW, OUT, WEST, SOUTH, EAST, NORTH, OVERTURE_RELEASE
 
 t0 = time.time(); con = duckdb.connect(); con.execute("INSTALL spatial; LOAD spatial; SET preserve_insertion_order=false; SET geometry_always_xy=true")
@@ -59,9 +60,7 @@ table("places", f"SELECT name n, category c, {wkb()} g FROM '{RAW}/places.parque
 bs = json.loads((RAW / "bus_stops.json").read_text()); con.register("bsv", pa.table({k: [b[k] for b in bs] for k in ("name", "lon", "lat")})); table("bus", f"SELECT name n, {M.format('ST_Point(lon,lat)')} g FROM bsv")
 table("trees", f"SELECT h::INT h, (hash(lon,lat)%100)::INT r, {M.format('ST_Point(lon,lat)')} g FROM '{RAW}/trees.parquet'")
 # ground surface for the whole region: Copernicus is a surface model, so open and smooth it first
-with rasterio.open(RAW / "dem_30m.tif") as ds: z = ds.read(1); T = ds.transform
-bad = z < 400; z = z[tuple(nd.distance_transform_edt(bad, return_distances=False, return_indices=True))] if bad.any() else z
-z = nd.gaussian_filter(nd.grey_opening(z, size=(5, 5)), 1.3); xs = T.c+(np.arange(z.shape[1])+.5)*T.a; ys = T.f+(np.arange(z.shape[0])+.5)*T.e
+z, T = ground(); xs = T.c+(np.arange(z.shape[1])+.5)*T.a; ys = T.f+(np.arange(z.shape[0])+.5)*T.e
 cg = contourpy.contour_generator(xs, ys, z); cl, ce = [], []
 for lv in range(600, 1500, 5):
     for ln in cg.lines(lv):
