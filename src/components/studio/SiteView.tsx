@@ -1,0 +1,53 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { useTheme } from "@/components/ui/theme";
+import { rectangle, type P, type Ring } from "@/lib/geo/geometry";
+import { checkPlot } from "@/lib/geo/placement";
+import { useStudio } from "@/lib/store";
+import { SiteScene, type Extra, type Label, type LayerKey } from "@/lib/three/SiteScene";
+
+/** The 3D site. React owns the settings; SiteScene owns the pixels. */
+export default function SiteView() {
+  const el = useRef<HTMLDivElement>(null), tags = useRef<HTMLDivElement>(null), nodes = useRef(new Map<string, HTMLDivElement>()), cursor = useRef<P | null>(null);
+  const theme = useTheme(), s = useStudio(), { site, scene } = s, [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (!site) return; const st = useStudio.getState();
+    const draw = (l: Label[]) => { for (const x of l) { let n = nodes.current.get(x.key); if (!n) { n = document.createElement("div"); n.className = x.kind === "layer" ? "absolute left-0 top-0 whitespace-nowrap rounded-[3px] bg-ink px-2.5 py-1 font-display text-[13px] font-semibold text-bg transition-opacity duration-300" : "absolute left-0 top-0 whitespace-nowrap rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs font-semibold shadow-sheet transition-opacity"; n.textContent = x.text; tags.current?.appendChild(n); nodes.current.set(x.key, n); } n.style.opacity = x.visible ? "1" : "0"; n.style.transform = `translate(${x.x}px,${x.y}px) translate(${x.kind === "layer" ? "14px,-50%" : "-50%,-100%"})`; } };
+    const pointer = (p: P | null, click: boolean) => {
+      const q = useStudio.getState(), pl = q.placing, sc = q.scene; if (!pl || !sc || !q.site) return; cursor.current = p ?? cursor.current; if (!p) return;
+      if (pl.kind === "rect") { const r = rectangle(p, pl.w, pl.d, pl.angle), c = checkPlot(r, q.site); sc.preview(r, c.allowed); q.set({ preview: c }); if (click && q.place(r)?.allowed) sc.preview(null, true); return; }
+      if (click) { const near = pl.pts.length > 2 && Math.hypot(p[0] - pl.pts[0][0], p[1] - pl.pts[0][1]) < 3; if (near) { if (q.place(pl.pts)?.allowed) sc.preview(null, true); return; } if (pl.pts.length < 24) q.set({ placing: { kind: "draw", pts: [...pl.pts, p] } }); }
+      const pts: Ring = [...(useStudio.getState().placing as { pts: Ring }).pts, ...(click ? [] : [p])], c = pts.length > 2 ? checkPlot(pts, q.site) : null; sc.preview(pts, c?.allowed ?? true); q.set({ preview: c });
+    };
+    let sc: SiteScene;
+    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer }); }
+    catch { st.set({ error: "The 3D view could not start. Your browser may have graphics acceleration turned off." }); st.closeSite(); return; }
+    st.set({ scene: sc }); (window as unknown as { __scene?: SiteScene }).__scene = sc; const t = requestAnimationFrame(() => setShown(true)), map = nodes.current;
+    return () => { cancelAnimationFrame(t); setShown(false); sc.dispose(); map.forEach((n) => n.remove()); map.clear(); };
+  }, [site]);
+
+  useEffect(() => { scene?.setTheme(theme); }, [scene, theme]);
+  useEffect(() => { scene?.colorBuildings(s.color); }, [scene, s.color]);
+  useEffect(() => { if (scene) for (const k in s.siteLayers) scene.setLayer(k as LayerKey, s.siteLayers[k as LayerKey]); }, [scene, s.siteLayers]);
+  useEffect(() => { if (scene) for (const k in s.extras) scene.setExtra(k as Extra, s.extras[k as Extra]); }, [scene, s.extras]);
+  useEffect(() => { scene?.setTime(s.day, s.minutes); }, [scene, s.day, s.minutes, s.extras.sunpath]);
+  useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);
+  useEffect(() => { if (scene) scene.setDesign(s.design?.ring ?? null, s.mass?.envelope ?? [], s.design?.floors ?? 0, s.design?.floorHeight ?? 3, !s.mass?.problems.length); }, [scene, s.design, s.mass]);
+  useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
+  const exploded = s.exploded, was = useRef(false);
+  useEffect(() => { if (scene && exploded !== was.current) { was.current = exploded; scene.setExplode(exploded); } }, [scene, exploded]);
+  useEffect(() => { was.current = false; }, [site]);
+  // R turns the plot while placing, Escape cancels
+  useEffect(() => {
+    if (!s.placing) return; const k = (e: KeyboardEvent) => { const q = useStudio.getState(); if ((e.target as HTMLElement).closest("input,textarea")) return; if (e.key === "Escape") q.set({ placing: null, preview: null }); if (e.key.toLowerCase() === "r" && q.placing?.kind === "rect" && q.site) { const placing = { ...q.placing, angle: q.placing.angle + (e.shiftKey ? -1 : 1) * (Math.PI / 36) }; q.set({ placing }); if (cursor.current) { const r = rectangle(cursor.current, placing.w, placing.d, placing.angle), c = checkPlot(r, q.site); q.scene?.preview(r, c.allowed); q.set({ preview: c }); } } };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [s.placing]);
+
+  return (
+    <div className={`absolute inset-0 bg-bg transition-opacity duration-700 ${shown ? "" : "opacity-0"}`}>
+      <div ref={el} className="h-full w-full" role="application" aria-label={`3D model of ${site?.name ?? "the site"}`} />
+      <div ref={tags} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
+    </div>
+  );
+}
