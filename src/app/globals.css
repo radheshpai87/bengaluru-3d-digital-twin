@@ -49,8 +49,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: rgb(var(--panel)); border: 3px solid rgb(var(--accent)); }
 
 .maplibregl-map { font: inherit; }
-.maplibregl-ctrl-attrib { background: rgb(var(--panel) / .85) !important; color: rgb(var(--muted)); font-size: 11px; }
-.maplibregl-ctrl-attrib a { color: inherit; }
+.maplibregl-ctrl-attrib { background: rgb(var(--panel) / .85) !important; font-size: 11px; }
+.maplibregl-ctrl-attrib, .maplibregl-ctrl-attrib a { color: rgb(var(--muted)) !important; }
 .maplibregl-ctrl-scale { background: transparent; border-color: rgb(var(--ink) / .55); color: rgb(var(--ink)); font-size: 11px; }
 [data-theme="dark"] .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
