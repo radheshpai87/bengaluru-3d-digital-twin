@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build every map file from open data. Needs about 15 GB of disk, 16 GB of memory and an hour or two.
+# Build every map file from open data. Needs about 5 GB of disk, 16 GB of memory and an hour or two.
 # Downloads already in data/raw are reused. Delete that folder to start from fresh data.
 set -eu
 cd "$(dirname "$0")"

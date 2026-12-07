@@ -65,7 +65,7 @@ flowchart LR
 
 ## 🚀 Run it
 
-You need [Docker](https://docs.docker.com/get-docker/), Python 3.11 or newer, about 15 GB of free disk and 16 GB of memory.
+You need [Docker](https://docs.docker.com/get-docker/), Python 3.11 or newer, about 5 GB of free disk and 16 GB of memory.
 
 ```sh
 ./scripts/pipeline/run.sh   # once: downloads open data and builds the map files, an hour or two
