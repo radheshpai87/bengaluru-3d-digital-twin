@@ -51,3 +51,5 @@ Naksha_3D/
 /public/tiles/
 __pycache__/
 /data/
+.venv-data/
+.env.docker

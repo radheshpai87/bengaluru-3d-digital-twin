@@ -1,39 +1,38 @@
+# Run ./scripts/docker-up.sh: it creates .env.docker with a random database password, then starts this.
+name: naksha
 services:
   db:
-    image: postgres:16-alpine
-    container_name: naksha-postgres
-    restart: always
+    image: postgres:17-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgrespassword
-      POSTGRES_DB: naksha_3d
-    ports:
-      - "5432:5432"
-    volumes:
-      - naksha_pgdata:/var/lib/postgresql/data
+      POSTGRES_USER: naksha
+      POSTGRES_DB: naksha
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/docker-up.sh to create .env.docker}
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [private] # no ports: only the app can reach the database
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d naksha_3d"]
+      test: ["CMD-SHELL", "pg_isready -U naksha -d naksha"]
       interval: 5s
       timeout: 5s
-      retries: 5
-
+      retries: 10
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: naksha-3d-app
-    restart: always
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "3000:3000"
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:${PORT:-3000}:3000"] # this computer only; put a TLS proxy in front to go public
+    env_file: [{ path: .env.local, required: false }] # optional GROQ_API_KEY
     environment:
-      NODE_ENV: production
-      DATABASE_URL: postgresql://postgres:postgrespassword@db:5432/naksha_3d
-      NEXT_PUBLIC_CESIUM_ION_TOKEN: ${NEXT_PUBLIC_CESIUM_ION_TOKEN:-}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      JWT_SECRET: ${JWT_SECRET:-naksha-production-enterprise-secret-key-32chars}
-
+      DATABASE_URL: postgresql://naksha:${DB_PASSWORD}@db:5432/naksha
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    volumes: ["./public/tiles:/app/public/tiles:ro"] # city data stays out of the image
+    networks: [private, web]
+    read_only: true
+    tmpfs: [/tmp, "/app/.next/cache:uid=1000,gid=1000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  private: { internal: true }
+  web: {}
 volumes:
-  naksha_pgdata:
+  db:
