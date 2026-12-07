@@ -115,7 +115,7 @@ Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to
 
 ## ⚠️ What it does not do
 
-- **It does not check ownership or zoning.** Bhoomi, Kaveri and e-Aasthi have no open API and sit behind logins and captchas, so the app links to them.
+- **It does not check ownership or zoning.** We found no published open API for Bhoomi, Kaveri or e-Aasthi, so the app links to them instead of reading them.
 - **It does not approve a building.** The placement check compares mapped shapes. Floor area ratio is a number you enter from your zoning certificate.
 - **It does not forecast floods.** The waterlogging map ranks places. It scored 12 places widely reported as flooding above a random spot 78% of the time.
 - **"On water land" is not a legal finding.** It means a footprint overlaps a mapped lake, lost lake or drain buffer.
