@@ -1,0 +1,70 @@
+"use client";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, ImageSource, Map as MapGL } from "maplibre-gl";
+import { Protocol } from "pmtiles";
+import { useEffect, useRef, useState } from "react";
+import { useTheme } from "@/components/ui/theme";
+import { Frame } from "@/lib/geo/geometry";
+import { loadRisk, paintRisk } from "@/lib/geo/risk";
+import { cityTiles } from "@/lib/geo/tiles";
+import { buildingColor, CITY_LAYERS, cityStyle, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
+import { BOUNDS, CENTER, inRegion } from "@/lib/region";
+import { useStudio } from "@/lib/store";
+
+let ready = false;
+function setup() { if (ready) return; ready = true; maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs"); const p = new Protocol(); maplibregl.addProtocol("pmtiles", p.tile); }
+const circle = (lon: number, lat: number, r: number): GeoJSON.Feature => { const f = new Frame(lon, lat); return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [Array.from({ length: 73 }, (_, i) => f.to([Math.cos(i / 11.459) * r, Math.sin(i / 11.459) * r]))] } }; };
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+export const cityMap: { current: MapGL | null } = { current: null };
+
+export default function CityMap({ hidden }: { hidden: boolean }) {
+  const el = useRef<HTMLDivElement>(null), theme = useTheme(), { layers, color, rain, choosing, radius, picked } = useStudio(), [styleAt, setStyleAt] = useState(0), [problem, setProblem] = useState<string | null>(null);
+  const first = useRef(true);
+
+  useEffect(() => {
+    setup(); let map: MapGL; const h = new URLSearchParams(location.search), lon = Number(h.get("lon")), lat = Number(h.get("lat")), here = inRegion(lon, lat);
+    try {
+      map = new maplibregl.Map({ container: el.current!, style: cityStyle(document.documentElement.dataset.theme === "dark" ? "dark" : "light", location.origin, useStudio.getState().color), center: here ? [lon, lat] : [CENTER.lon, CENTER.lat], zoom: here ? 15.6 : 14.6, pitch: 55, bearing: -18, minZoom: 8.8, maxZoom: 19.5, maxPitch: 72,
+        maxBounds: [[BOUNDS.west - 0.12, BOUNDS.south - 0.12], [BOUNDS.east + 0.12, BOUNDS.north + 0.12]], attributionControl: { compact: true }, fadeDuration: 120, maxTileCacheSize: 120 });
+    } catch { setProblem("This browser cannot show 3D maps. Turn on hardware acceleration, or try a current version of Chrome, Edge or Firefox."); return; }
+    cityMap.current = map; map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right"); map.keyboard.enable();
+    map.on("error", (e) => { if (/bengaluru\.pmtiles|wrong magic|404/i.test(String(e.error?.message))) setProblem("The city data has not been built on this server yet. See “Build the city data” in the README."); });
+    map.on("style.load", () => {
+      map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
+    });
+    const show = (p: maplibregl.LngLat) => (map.getSource("pick") as GeoJSONSource | undefined)?.setData(circle(p.lng, p.lat, useStudio.getState().radius));
+    map.on("mousemove", (e) => { const s = useStudio.getState(); if (s.choosing) show(e.lngLat); });
+    map.on("mousemove", "buildings", () => { if (!useStudio.getState().choosing) map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", "buildings", () => { if (!useStudio.getState().choosing) map.getCanvas().style.cursor = ""; });
+    map.on("click", (e) => {
+      const s = useStudio.getState();
+      if (s.choosing) { if (!inRegion(e.lngLat.lng, e.lngLat.lat)) return; show(e.lngLat); const w = map.queryRenderedFeatures(e.point, { layers: ["road", "green"].filter((l) => map.getLayer(l)) }).find((f) => f.properties.n); void s.openSite(e.lngLat.lng, e.lngLat.lat, s.radius, w?.properties.n ? `Near ${w.properties.n}` : "Selected site"); return; }
+      const f = map.queryRenderedFeatures(e.point, { layers: ["buildings"].filter((l) => map.getLayer(l)) })[0];
+      s.set({ picked: f ? { kind: "building", id: Number(f.id), name: f.properties.n, h: f.properties.h / 10, hs: f.properties.hs, e: f.properties.e, use: f.properties.u, useMapped: f.properties.um === 1, lon: e.lngLat.lng, lat: e.lngLat.lat } : null });
+    });
+    cityTiles().getHeader().catch(() => setProblem("The city data has not been built on this server yet. See “Build the city data” in the README."));
+    return () => { cityMap.current = null; map.remove(); };
+  }, []);
+
+  useEffect(() => { if (first.current) { first.current = false; return; } cityMap.current?.setStyle(cityStyle(theme, location.origin, useStudio.getState().color), { diff: false }); }, [theme]);
+  // heat layers are painted in the browser so the rain slider can recolour them instantly
+  useEffect(() => {
+    const map = cityMap.current; if (!map || !styleAt || !(layers.risk || layers.encroach)) return; let on = true;
+    loadRisk().then((r) => {
+      if (!on || cityMap.current !== map) return; const [w, s, e, n] = r.meta.bounds, coordinates: [[number, number], [number, number], [number, number], [number, number]] = [[w, n], [e, n], [e, s], [w, s]];
+      for (const l of RISK_LAYERS) { if (!layers[l.id]) continue; const url = paintRisk(r, l.id, rain), src = map.getSource(l.id) as ImageSource | undefined; if (src) src.updateImage({ url, coordinates }); else { map.addSource(l.id, { type: "image", url, coordinates }); map.addLayer(l, map.getLayer("buildings") ? "buildings" : undefined); } map.setLayoutProperty(l.id, "visibility", "visible"); }
+    }).catch((e) => useStudio.getState().set({ error: e.message }));
+    return () => { on = false; };
+  }, [styleAt, layers, rain]);
+  useEffect(() => { const map = cityMap.current; if (!map || !styleAt) return; for (const [k, v] of Object.entries(CITY_LAYERS)) for (const id of v.ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", layers[k as CityLayer] ? "visible" : "none"); }, [layers, styleAt]);
+  useEffect(() => { const map = cityMap.current; if (!map || !styleAt || !map.getLayer("buildings")) return; map.setPaintProperty("buildings", "fill-extrusion-color", ["case", ["boolean", ["feature-state", "on"], false], "#e0457b", buildingColor(color, theme)]); }, [color, styleAt, theme]);
+  useEffect(() => { const map = cityMap.current; if (!map || !styleAt || !picked || hidden) return; const f = { source: "city", sourceLayer: "buildings", id: picked.id }; map.setFeatureState(f, { on: true }); return () => { if (cityMap.current === map && map.getSource("city")) map.setFeatureState(f, { on: false }); }; }, [picked, styleAt, hidden]);
+  useEffect(() => { const map = cityMap.current; if (!map || !styleAt) return; map.getCanvas().style.cursor = choosing ? "crosshair" : ""; const s = map.getSource("pick") as GeoJSONSource | undefined; if (choosing) { const c = map.getCenter(); s?.setData(circle(c.lng, c.lat, radius)); } else s?.setData(EMPTY); }, [choosing, radius, styleAt]);
+
+  return (
+    <div className={`absolute inset-0 transition-opacity duration-500 ${hidden ? "pointer-events-none opacity-0" : ""}`} aria-hidden={hidden}>
+      <div ref={el} className="h-full w-full" role="application" aria-label="3D map of Bengaluru" />
+      {problem && <div className="absolute inset-0 grid place-items-center bg-bg p-6 text-center"><p className="max-w-md text-balance text-lg">{problem}</p></div>}
+    </div>
+  );
+}
