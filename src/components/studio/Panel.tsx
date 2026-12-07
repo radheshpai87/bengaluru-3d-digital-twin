@@ -42,7 +42,7 @@ function Legend() {
   );
 }
 function LayersTab() {
-  const s = useStudio(), G: [string, CityLayer[]][] = [["City", ["buildings", "roads", "transit", "green", "satellite"]], ["Water and ground", ["water", "drains", "lost", "contours", "relief"]], ["Places", ["wards", "bus", "places"]], ["Planning", ["open"]]];
+  const s = useStudio(), G: [string, CityLayer[]][] = [["City", ["buildings", "roads", "transit", "trees", "green", "satellite"]], ["Water and ground", ["water", "drains", "lost", "contours", "relief"]], ["Places", ["wards", "bus", "places"]], ["Planning", ["open"]]];
   if (s.site) return (<>
     <Section title="Show">{LAYERS.map((k) => <Switch key={k} label={LAYER_LABEL[k]} on={s.siteLayers[k]} onChange={(v) => s.set({ siteLayers: { ...s.siteLayers, [k]: v } })} />)}</Section>
     <Section title="Extras">

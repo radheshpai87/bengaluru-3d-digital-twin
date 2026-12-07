@@ -6,6 +6,7 @@ export const CITY_LAYERS = {
   buildings: { label: "Buildings", ids: ["buildings"] },
   roads: { label: "Roads", ids: ["road-path", "road-case", "road", "rail", "road-name"] },
   transit: { label: "Metro and flyovers", ids: ["metro-ug", "metro-case", "metro", "metro-soon", "decks", "stations", "station-name"] },
+  trees: { label: "Trees", ids: ["trees-3d"] },
   green: { label: "Parks and land use", ids: ["green", "green-name"] },
   water: { label: "Lakes", ids: ["water", "water-name"] },
   drains: { label: "Stormwater drains", ids: ["drains"] },
@@ -21,10 +22,10 @@ export const CITY_LAYERS = {
   satellite: { label: "Satellite image", ids: ["satellite"] },
 } as const;
 export type CityLayer = keyof typeof CITY_LAYERS;
-export const CITY_DEFAULT: Record<CityLayer, boolean> = { buildings: true, roads: true, transit: true, green: true, water: true, drains: false, lost: false, wards: false, open: false, contours: false, relief: true, bus: false, places: false, risk: false, encroach: false, satellite: false };
+export const CITY_DEFAULT: Record<CityLayer, boolean> = { buildings: true, roads: true, transit: true, trees: true, green: true, water: true, drains: false, lost: false, wards: false, open: false, contours: false, relief: true, bus: false, places: false, risk: false, encroach: false, satellite: false };
 
 const PAL = {
-  light: { out: "#dfe4dc", land: "#eef0e9", water: "#8fbfcb", waterText: "#1c5f74", road: "#ffffff", casing: "#cfd4cc", major: "#fbe3c0", majorCase: "#d9bd90", path: "#d8d3c4", rail: "#8c8f8a", text: "#26352d", halo: "#f7f9f4", ward: "#6f7f76", base: "#ebe7dc", top: "#cfc9bb" },
+  light: { out: "#dfe4dc", land: "#eef0e9", water: "#8fbfcb", waterText: "#1c5f74", road: "#ffffff", casing: "#cfd4cc", major: "#fbe3c0", majorCase: "#d9bd90", path: "#d8d3c4", rail: "#8c8f8a", text: "#26352d", halo: "#f7f9f4", ward: "#6f7f76", base: "#f7f5ef", top: "#e2dccf" },
   dark: { out: "#080e0c", land: "#111b17", water: "#163f4d", waterText: "#7fc0d1", road: "#2c3a34", casing: "#0d1512", major: "#4b5a4a", majorCase: "#18221d", path: "#23302a", rail: "#55605a", text: "#d5e0d8", halo: "#0c1512", ward: "#8fa398", base: "#52645c", top: "#8da198" },
 } as const;
 
@@ -73,7 +74,7 @@ export function cityStyle(theme: Theme, origin: string, mode: ColorMode): StyleS
     { id: "stations", type: "circle", ...src, "source-layer": "stations", minzoom: 10, paint: { "circle-radius": w(1.4, 3, 5, 8), "circle-color": p.halo, "circle-stroke-color": p.text, "circle-stroke-width": w(0.8, 1.6, 2, 3) } },
     { id: "road-name", type: "symbol", ...src, "source-layer": "roads", minzoom: 13, filter: ["all", ["has", "n"], isRoad], layout: { "symbol-placement": "line", "text-field": ["get", "n"], "text-font": reg, "text-size": ["interpolate", ["linear"], ["zoom"], 13, 10, 17, 13], "symbol-spacing": 420 }, paint: { ...text, "text-opacity": 0.85 } },
     { id: "contour-name", type: "symbol", ...src, "source-layer": "contours", minzoom: 13, filter: ["==", ["%", ["get", "e"], 20], 0], layout: { "symbol-placement": "line", "text-field": ["concat", ["get", "e"], " m"], "text-font": reg, "text-size": 10 }, paint: { "text-color": "#9a5722", "text-halo-color": p.halo, "text-halo-width": 1.2 } },
-    { id: "green-name", type: "symbol", ...src, "source-layer": "ground", minzoom: 13.5, filter: ["all", ["has", "n"], ["in", ["get", "k"], ["literal", ["park", "campus", "wood", "medical", "sport"]]]], layout: { "text-field": ["get", "n"], "text-font": reg, "text-size": 11, "text-max-width": 8 }, paint: { ...text, "text-color": theme === "dark" ? "#9fcfae" : "#2b5f3d" } },
+    { id: "green-name", type: "symbol", ...src, "source-layer": "ground", minzoom: 13.5, filter: ["all", ["has", "n"], ["step", ["zoom"], ["in", ["get", "k"], ["literal", ["park", "wood"]]], 15.5, ["in", ["get", "k"], ["literal", ["park", "campus", "wood", "medical"]]]]], layout: { "text-padding": 24, "text-field": ["get", "n"], "text-font": reg, "text-size": 11, "text-max-width": 8 }, paint: { ...text, "text-color": theme === "dark" ? "#9fcfae" : "#2b5f3d" } },
     { id: "water-name", type: "symbol", ...src, "source-layer": "ground", minzoom: 11.5, filter: ["all", ["has", "n"], ["==", ["get", "k"], "water"]], layout: { "text-field": ["get", "n"], "text-font": reg, "text-size": 11.5, "text-max-width": 8 }, paint: { ...text, "text-color": p.waterText } },
     { id: "lost-name", type: "symbol", ...src, "source-layer": "lakes_lost", minzoom: 12.5, filter: ["!=", ["get", "n"], "Unknown"], layout: { "text-field": ["get", "n"], "text-font": reg, "text-size": 11 }, paint: { ...text, "text-color": theme === "dark" ? "#c0a6f0" : "#5a3aa0" } },
     { id: "places", type: "symbol", ...src, "source-layer": "places", minzoom: 15.5, layout: { "text-field": ["get", "n"], "text-font": reg, "text-size": 10.5, "text-max-width": 8 }, paint: text },

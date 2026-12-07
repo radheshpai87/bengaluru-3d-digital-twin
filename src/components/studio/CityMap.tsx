@@ -10,6 +10,7 @@ import { cityTiles } from "@/lib/geo/tiles";
 import { buildingColor, CITY_LAYERS, cityStyle, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
 import { BOUNDS, CENTER, inRegion } from "@/lib/region";
 import { useStudio } from "@/lib/store";
+import { CityTrees } from "@/lib/three/CityTrees";
 
 let ready = false;
 function setup() { if (ready) return; ready = true; maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs"); const p = new Protocol(); maplibregl.addProtocol("pmtiles", p.tile); }
@@ -31,7 +32,7 @@ export default function CityMap({ hidden }: { hidden: boolean }) {
     cityMap.current = map; map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right"); map.keyboard.enable();
     map.on("error", (e) => { if (/bengaluru\.pmtiles|wrong magic|404/i.test(String(e.error?.message))) setProblem("The city data has not been built on this server yet. See “Build the city data” in the README."); });
     map.on("style.load", () => {
-      map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
+      map.addLayer(new CityTrees(document.documentElement.dataset.theme === "dark" ? "dark" : "light"), "bus"); map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
     });
     const show = (p: maplibregl.LngLat) => (map.getSource("pick") as GeoJSONSource | undefined)?.setData(circle(p.lng, p.lat, useStudio.getState().radius));
     map.on("mousemove", (e) => { const s = useStudio.getState(); if (s.choosing) show(e.lngLat); });
