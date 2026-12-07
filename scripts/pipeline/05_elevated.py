@@ -115,6 +115,16 @@ w = lambda g: pa.array([shapely.to_wkb(x) for x in g], pa.binary())
 pq2.write_table(pa.table({**{k: [f[k] for f in feats] for k in ("kind", "name", "color", "w", "building", "z")}, "wkb": w([f["geom"] for f in feats])}), RAW / "decks.parquet")
 pq2.write_table(pa.table({**{k: [float(q[k]) if k == "h" else q[k] for q in piers] for k in ("h", "gen", "metro")}, "wkb": w([shapely.Point(B.transform(*q["p"])) for q in piers])}), RAW / "piers.parquet")
 pq2.write_table(pa.table({**{k: [r[k] for r in rails] for k in ("line", "color", "underground", "building")}, "wkb": w([shapely.LineString(r["pts"]) for r in rails])}), RAW / "metro_lines.parquet")
+# the city map cannot raise lines, so also write each deck as short raised quads and each pier as a hexagon
+q_g, q_c, q_b, q_t = [], [], [], []
+for f in feats:
+    xy = f["xy"]; d = np.gradient(xy[:, :2], axis=0); d /= np.maximum(1e-6, np.hypot(*d.T))[:, None]; nrm = np.column_stack([-d[:, 1], d[:, 0]]) * f["w"] / 2; th = 1.9 if f["kind"] == "metro" else 1.4
+    for i in range(len(xy) - 1):
+        c = np.array([xy[i, :2] + nrm[i], xy[i+1, :2] + nrm[i+1], xy[i+1, :2] - nrm[i+1], xy[i, :2] - nrm[i]]); z = (xy[i, 2] + xy[i+1, 2]) / 2
+        q_g.append(shapely.Polygon(np.column_stack(B.transform(*c.T)))); q_c.append(f["color"] if f["kind"] == "metro" else ""); q_b.append(max(0.0, z - th)); q_t.append(float(z))
+hx = np.array([(math.cos(a), math.sin(a)) for a in np.arange(6) * math.pi / 3]) * 1.1
+for q in piers: q_g.append(shapely.Polygon(np.column_stack(B.transform(*(hx + q["p"]).T)))); q_c.append(""); q_b.append(0.0); q_t.append(float(q["h"]))
+pq2.write_table(pa.table({"c": q_c, "b": q_b, "t": q_t, "wkb": w(q_g)}), RAW / "deckx.parquet")
 sts = {}
 for e in metro:
     if e["type"] == "node" and e["tags"].get("station") == "subway" and e["tags"].get("railway") in ("station", "construction", "stop") and e["tags"].get("name"):

@@ -51,6 +51,7 @@ table("drains", geo("drains_primary", "'primary' k, \"Drain num\" n, valley v") 
 table("wards", geo("gba_wards", "ward_name n, ward_name_kn kn, ward_id no, Corporation co")); table("city", geo("gba_boundary", "1 a"))
 table("decks", f"SELECT kind k, name n, color c, w, building b, z, {wkb()} g FROM '{RAW}/decks.parquet'")
 table("piers", f"SELECT round(h*10)::INT h, gen, metro m, {wkb()} g FROM '{RAW}/piers.parquet'")
+table("deckx", f"SELECT c, round(b*10)::INT b, round(t*10)::INT t, {wkb()} g FROM '{RAW}/deckx.parquet'")
 table("metro", f"SELECT line l, color c, underground u, building b, {wkb()} g FROM '{RAW}/metro_lines.parquet'")
 table("stations", f"SELECT name n, name_kn kn, {wkb()} g FROM '{RAW}/metro_stations.parquet'")
 table("openland", f"SELECT round(area)::INT a, {wkb()} g FROM '{RAW}/openland.parquet'")
@@ -82,7 +83,7 @@ con.register("cv", pa.table({"e": ce, "wkb": pa.array(cl, pa.binary())})); table
 for t in ("roads", "ground", "places", "trees", "bus"): clip(t)
 
 R = 20037508.342789244
-BX = Transformer.from_crs('EPSG:4326', 'EPSG:3857', always_xy=True); bx0, by0 = BX.transform(WEST, SOUTH); bx1, by1 = BX.transform(EAST, NORTH)
+IV = Transformer.from_crs('EPSG:3857', 'EPSG:4326', always_xy=True); BX = Transformer.from_crs('EPSG:4326', 'EPSG:3857', always_xy=True); bx0, by0 = BX.transform(WEST, SOUTH); bx1, by1 = BX.transform(EAST, NORTH)
 def emit(layer, cols, z, where="true", own=False, simp=0, fid=None, buf=64):
     n = 2**z; s = f"{2*R/n!r}::DOUBLE"; col = cols + (f", {fid}" if fid else "")
     if own: src = f"SELECT *, floor((cx+{R})/{s})::INT tx, floor(({R}-cy)/{s})::INT ty FROM {layer} WHERE {where}"
@@ -103,7 +104,7 @@ for z in range(9, 16):
     if z >= 10: emit("drains", "k,n,v", z, where="k='primary'" if z < 12 else "true", simp=s)
     if z >= 12: emit("openland", "a", z, where=f"a>{ {12: 3000, 13: 1000, 14: 300}.get(z, 0)}", simp=s); emit("contours", "e", z, where="e%20=0" if z < 14 else "true", simp=s)
     if z >= 13: emit("buildings", "n,h,hs,e,u,um", z, where={13: "area>350 OR h>220 OR e>0", 14: "area>70 OR e>0"}.get(z, "true"), own=True, simp={13: 4, 14: 1.2}.get(z, 0), fid="fid"); emit("decks", "k,n,c,w,b,z", z, own=True)
-    if z >= 14: emit("bus", "n", z); emit("places", "n,c", z, where="true" if z > 14 else "hash(n)%6=0"); emit("piers", "h,gen,m", z, own=True); emit("trees", "h,r", z, where="true" if z > 14 else "h>=12 AND r<35", own=True)
+    if z >= 14: emit("deckx", "c,b,t", z, own=True); emit("bus", "n", z); emit("places", "n,c", z, where="true" if z > 14 else "hash(n)%6=0"); emit("piers", "h,gen,m", z, own=True); emit("trees", "h,r", z, where="true" if z > 14 else "h>=12 AND r<35", own=True)
     print("zoom", z, f"{time.time()-t0:.0f}s", flush=True)
 with open(OUT / "bengaluru.pmtiles", "wb") as f:
     w = Writer(f)
@@ -111,6 +112,13 @@ with open(OUT / "bengaluru.pmtiles", "wb") as f:
     e7 = lambda v: int(v*1e7)
     w.finalize({"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_lon_e7": e7(WEST), "min_lat_e7": e7(SOUTH), "max_lon_e7": e7(EAST), "max_lat_e7": e7(NORTH), "center_zoom": 12, "center_lon_e7": e7(77.5946), "center_lat_e7": e7(12.9716)},
       {"name": "Bengaluru", "attribution": "OpenStreetMap, Overture Maps", "vector_layers": [{"id": k, "fields": {}, "minzoom": 9, "maxzoom": 15} for k in size]})
+S = {}
+for sql, kind in (("SELECT n, ST_X(c), ST_Y(c) FROM (SELECT n, ST_Centroid(g) c FROM stations)", "station"), ("SELECT n, ST_X(c), ST_Y(c) FROM (SELECT regexp_replace(n,'^[0-9]+ - ','') n, ST_Centroid(g) c FROM wards)", "ward"),
+  ("SELECT n, avg(cx), avg(cy) FROM ground WHERE k='water' AND n IS NOT NULL GROUP BY n, floor(cx/3000), floor(cy/3000)", "lake"), ("SELECT n, avg(cx), avg(cy) FROM ground WHERE k<>'water' AND n IS NOT NULL GROUP BY n, floor(cx/3000), floor(cy/3000)", "place"),
+  ("SELECT n, arg_max(cx, ST_Length(g)), arg_max(cy, ST_Length(g)) FROM roads WHERE n IS NOT NULL GROUP BY n, floor(cx/4000), floor(cy/4000)", "road"), ("SELECT n, cx, cy FROM buildings WHERE n IS NOT NULL", "building"), ("SELECT n, cx, cy FROM places", "place")):
+    for n, x, y in con.execute(sql).fetchall():
+        if n and len(n) > 1: S.setdefault((n.strip().lower(), round(x/400), round(y/400)), [n.strip(), kind, *(round(v, 5) for v in IV.transform(x, y))])
+(OUT / "search.json").write_text(json.dumps(list(S.values()), ensure_ascii=False, separators=(",", ":"))); print("search entries", len(S))
 hr = json.loads((RAW / "height_report.json").read_text()); cnt = lambda t: con.execute(f"select count(*) from {t}").fetchall()[0][0]
 (OUT / "meta.json").write_text(json.dumps({"built": time.strftime("%Y-%m-%d"), "overture": OVERTURE_RELEASE, "bounds": [WEST, SOUTH, EAST, NORTH], "heights": hr, "counts": {k: cnt(k) for k in ("buildings", "trees", "roads", "lakes_lost", "drains", "wards", "bus", "places", "stations", "openland")}}))
 big = sorted(((sum(map(len, v)), k) for k, v in tiles.items()), reverse=True)[:4]; print({k: f"{v/1e6:.1f}MB" for k, v in size.items()}, len(tiles), "tiles", f"{(OUT/'bengaluru.pmtiles').stat().st_size/1e6:.1f} MB", "largest raw", big)
