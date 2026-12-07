@@ -1,0 +1,121 @@
+import * as THREE from "three";
+import { ccw, type P, type Ring } from "../geo/geometry";
+import type { Building, Deck, SiteModel } from "../geo/site";
+
+export type Ground = (p: P) => number; // local height, 0 at the site centre
+export const V = (p: P, y: number) => new THREE.Vector3(p[0], y, -p[1]);
+
+/** Growable buffers. Plain arrays are far slower at a few hundred thousand vertices. */
+export class Mesher {
+  pos: number[] = []; nor: number[] = []; wall: number[] = []; idx: number[] = [];
+  get count() { return this.pos.length / 3; }
+  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = -1, v = -1) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.wall.push(u, v); return this.count - 1; }
+  quad(a: number, b: number, c: number, d: number) { this.idx.push(a, b, c, a, c, d); }
+  build(extra: Record<string, THREE.BufferAttribute> = {}) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute("aWall", new THREE.Float32BufferAttribute(this.wall, 2));
+    for (const k in extra) g.setAttribute(k, extra[k]);
+    g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    return g;
+  }
+}
+
+/** Walls and flat roof for a footprint with holes. aWall = (metres along the wall, metres above base); -1 marks a roof. */
+export function extrude(m: Mesher, rings: Ring[], base: number, top: number, sink = 1.5) {
+  const out = ccw(rings[0]), holes = rings.slice(1).map((h) => [...ccw(h)].reverse());
+  for (const r of [out, ...holes]) {
+    let u = 0;
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.02) continue;
+      const nx = (b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
+      const A = m.vert(a[0], base - sink, -a[1], nx, 0, nz, u, -sink), B = m.vert(b[0], base - sink, -b[1], nx, 0, nz, u + L, -sink), C = m.vert(b[0], top, -b[1], nx, 0, nz, u + L, top - base), D = m.vert(a[0], top, -a[1], nx, 0, nz, u, top - base);
+      m.quad(A, B, C, D); u += L;
+    }
+  }
+  flat(m, [out, ...holes], () => top);
+}
+export function flat(m: Mesher, rings: Ring[], y: (p: P) => number) {
+  const to = (r: Ring) => r.map((p) => new THREE.Vector2(p[0], p[1])), all = rings.flat(), s = m.count;
+  const tri = THREE.ShapeUtils.triangulateShape(to(rings[0]), rings.slice(1).map(to));
+  for (const p of all) m.vert(p[0], y(p), -p[1], 0, 1, 0);
+  for (const [a, b, c] of tri) { const A = all[a], B = all[b], C = all[c], up = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0; m.idx.push(s + a, s + (up ? b : c), s + (up ? c : b)); }
+}
+
+export function buildingsMesh(list: Building[], ground: Ground) {
+  const m = new Mesher(), ranges = new Uint32Array(list.length + 1), verts = new Uint32Array(list.length + 1), base = new Float32Array(list.length);
+  list.forEach((b, i) => {
+    const g = Math.min(...b.rings[0].map(ground)); base[i] = g; extrude(m, b.rings, g, g + b.h);
+    ranges[i + 1] = m.idx.length / 3; verts[i + 1] = m.count;
+  });
+  const n = m.count, seed = new Float32Array(n), tall = new Float32Array(n);
+  list.forEach((b, i) => { const s = (Math.abs(Math.sin(b.at[0] * 12.9898 + b.at[1] * 78.233)) * 43758.5453) % 1; seed.fill(s, verts[i], verts[i + 1]); tall.fill(b.h, verts[i], verts[i + 1]); });
+  const color = new THREE.Uint8BufferAttribute(new Uint8Array(n * 3).fill(255), 3, true);
+  return { geometry: m.build({ color, aSeed: new THREE.BufferAttribute(seed, 1), aTall: new THREE.BufferAttribute(tall, 1) }), ranges, verts, base };
+}
+
+/** Resample a line so it follows the ground, then give each point a mitred sideways vector. */
+export function path(line: P[], step: number, z?: number[]) {
+  const p: P[] = [], h: number[] = [];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const a = line[i], b = line[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+    for (let k = 0; k < n; k++) { const t = k / n; p.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); if (z) h.push(z[i] + (z[i + 1] - z[i]) * t); }
+  }
+  p.push(line[line.length - 1]); if (z) h.push(z[z.length - 1]);
+  const side = p.map((_, i): P => {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[Math.min(p.length - 1, i + 1)], u = unit(a, b) ?? unit(b, c) ?? [1, 0], v = unit(b, c) ?? u, mx = u[0] + v[0], my = u[1] + v[1], L = Math.hypot(mx, my) || 1, t: P = [mx / L, my / L];
+    const k = Math.min(1.6, 1 / Math.max(0.3, t[0] * v[0] + t[1] * v[1])); return [-t[1] * k, t[0] * k];
+  });
+  return { p, side, h };
+}
+const unit = (a: P, b: P): P | null => { const x = b[0] - a[0], y = b[1] - a[1], L = Math.hypot(x, y); return L < 1e-6 ? null : [x / L, y / L]; };
+
+/** A flat strip draped on the ground. Round caps hide the joints between road segments. */
+export function ribbon(m: Mesher, line: P[], w: number, y: Ground, caps = true, step = 10) {
+  const { p, side } = path(line, step), s = m.count;
+  p.forEach((q, i) => { for (const k of [1, -1]) { const e: P = [q[0] + (side[i][0] * w * k) / 2, q[1] + (side[i][1] * w * k) / 2]; m.vert(e[0], y(e), -e[1], 0, 1, 0, (k * w) / 2, i); } });
+  for (let i = 0; i + 1 < p.length; i++) { const a = s + i * 2; m.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  if (caps) for (const e of [p[0], p[p.length - 1]]) { const c = m.vert(e[0], y(e), -e[1], 0, 1, 0, 0, 0), N = 10; for (let i = 0; i <= N; i++) { const t = (i / N) * 2 * Math.PI, q: P = [e[0] + (Math.cos(t) * w) / 2, e[1] + (Math.sin(t) * w) / 2]; m.vert(q[0], y(q), -q[1], 0, 1, 0, w / 2, 0); if (i) m.idx.push(c, c + i, c + i + 1); } }
+}
+
+/** A solid box-section beam along a deck: `lo`/`hi` are offsets from the deck surface, `o` the sideways offset. */
+export function beam(m: Mesher, d: Deck, w: number, lo: number, hi: number, ground: Ground, o = 0) {
+  const { p, side, h } = path(d.line, 12, d.z), N = p.length, s = m.count;
+  const c = p.map((q, i) => { const y = ground(q) + h[i], L: P = [q[0] + side[i][0] * (o + w / 2), q[1] + side[i][1] * (o + w / 2)], R: P = [q[0] + side[i][0] * (o - w / 2), q[1] + side[i][1] * (o - w / 2)]; return { L, R, a: Math.max(y + lo, ground(q) - 0.5), b: y + hi, n: side[i] }; });
+  for (const { L, R, a, b, n } of c) {
+    m.vert(L[0], b, -L[1], 0, 1, 0); m.vert(R[0], b, -R[1], 0, 1, 0);
+    m.vert(L[0], a, -L[1], n[0], 0, -n[1]); m.vert(L[0], b, -L[1], n[0], 0, -n[1]);
+    m.vert(R[0], a, -R[1], -n[0], 0, n[1]); m.vert(R[0], b, -R[1], -n[0], 0, n[1]);
+    m.vert(L[0], a, -L[1], 0, -1, 0); m.vert(R[0], a, -R[1], 0, -1, 0);
+  }
+  for (let i = 0; i + 1 < N; i++) { const a = s + i * 8, b = a + 8; m.idx.push(a, a + 1, b + 1, a, b + 1, b, a + 2, a + 3, b + 3, a + 2, b + 3, b + 2, a + 5, a + 4, b + 4, a + 5, b + 4, b + 5, a + 7, a + 6, b + 6, a + 7, b + 6, b + 7); }
+}
+
+/** The ground itself: a disc that follows the terrain, with a cut edge like a physical site model. */
+export function disc(radius: number, ground: Ground, o: { skirt?: number; lift?: number } = {}) {
+  const A = 96, Rn = Math.max(12, Math.round(radius / 12)), pos: number[] = [0, ground([0, 0]) + (o.lift ?? 0), 0], uv: number[] = [0.5, 0.5], idx: number[] = [];
+  for (let r = 1; r <= Rn; r++) for (let a = 0; a < A; a++) { const t = (a / A) * 2 * Math.PI, q = (r / Rn) * radius, p: P = [Math.cos(t) * q, Math.sin(t) * q]; pos.push(p[0], ground(p) + (o.lift ?? 0), -p[1]); uv.push(0.5 + p[0] / radius / 2, 0.5 + p[1] / radius / 2); }
+  const at = (r: number, a: number) => (r ? 1 + (r - 1) * A + (a % A) : 0);
+  for (let a = 0; a < A; a++) { idx.push(0, at(1, a), at(1, a + 1)); for (let r = 1; r < Rn; r++) idx.push(at(r, a), at(r + 1, a), at(r + 1, a + 1), at(r, a), at(r + 1, a + 1), at(r, a + 1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+export function skirt(radius: number, ground: Ground, bottom: number) {
+  const m = new Mesher(), A = 192;
+  for (let a = 0; a <= A; a++) { const t = (a / A) * 2 * Math.PI, c = Math.cos(t), s = Math.sin(t), p: P = [c * radius, s * radius]; m.vert(p[0], bottom, -p[1], c, 0, -s); m.vert(p[0], ground(p), -p[1], c, 0, -s); if (a) { const k = m.count - 4; m.quad(k, k + 2, k + 3, k + 1); } }
+  return m.build();
+}
+
+/** Three broad crown shapes: each a few overlapping lumps, rounder below, uneven on top. */
+export function crown(seed: number) {
+  let n = seed * 9301; const rnd = () => ((n = (n * 16807) % 2147483647) / 2147483647), pos: number[] = [], nor: number[] = [], col: number[] = [];
+  const lumps = [[0, 0.62, 0, 0.5], ...Array.from({ length: 4 }, (_, i) => { const t = (i / 4) * 6.283 + rnd(); return [Math.cos(t) * 0.36, 0.5 + rnd() * 0.18, Math.sin(t) * 0.36, 0.3 + rnd() * 0.1]; })];
+  for (const [x, y, z, r] of lumps) {
+    const g = new THREE.IcosahedronGeometry(r, 1), p = g.getAttribute("position"), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); const w = 1 + 0.16 * Math.sin(v.x * 19 + seed) * Math.cos(v.z * 17 + v.y * 13); v.multiplyScalar(w); const q = v.clone(); v.y *= 0.78; v.add(new THREE.Vector3(x, y, z));
+      pos.push(v.x, v.y, v.z); q.add(new THREE.Vector3(x, (y - 0.5) * 1.4, z)).normalize(); nor.push(q.x, q.y, q.z); const s = 0.58 + 0.5 * Math.min(1, Math.max(0, (v.y - 0.25) / 0.7)); col.push(s, s, s * 0.94);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); return g;
+}
+export const relative = (s: SiteModel): Ground => { const z = s.elevation([0, 0]); return (p) => s.elevation(p) - z; };
