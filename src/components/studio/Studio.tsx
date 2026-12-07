@@ -1,0 +1,69 @@
+"use client";
+import { Boxes, Box, Footprints, Layers2, Minus, Pause, Play, Plus, X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { Mark, Row } from "@/components/ui/bits";
+import { FLAG, HEIGHT_SOURCE } from "@/lib/geo/site";
+import { daylight } from "@/lib/geo/sun";
+import { api, useStudio, type User } from "@/lib/store";
+import { USE } from "@/lib/three/palette";
+import CityMap, { cityMap } from "./CityMap";
+import Copilot from "./Copilot";
+import Panel, { clock } from "./Panel";
+import TopBar from "./TopBar";
+
+const SiteView = dynamic(() => import("./SiteView"), { ssr: false });
+
+function Inspector() {
+  const s = useStudio(), p = s.picked; if (!p || s.walking) return null;
+  const flags = [p.e & FLAG.lake && "on a mapped lake", p.e & FLAG.overDrain && "over a stormwater drain", !(p.e & FLAG.overDrain) && p.e & FLAG.drainBuffer && "inside a drain buffer", p.e & FLAG.lostLake && "on a lost lakebed"].filter(Boolean);
+  return (
+    <motion.aside key={p.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="sheet absolute inset-x-3 bottom-20 z-30 p-4 md:inset-x-auto md:bottom-auto md:right-3 md:top-[5.25rem] md:w-72" aria-label="Building details">
+      <div className="flex items-start justify-between gap-3"><h2 className="font-bold leading-snug">{p.name ?? "Building"}</h2><button type="button" aria-label="Close" onClick={() => s.set({ picked: null })} className="text-muted hover:text-ink"><X size={17} /></button></div>
+      <dl className="mt-2"><Row k="Height" v={p.hs === 3 ? "Not known" : `${p.hs === 2 ? "about " : ""}${p.h.toFixed(p.hs === 2 ? 0 : 1)} m`} /><Row k="Use" v={`${(USE[p.use] ?? USE.unknown).label}${p.use !== "unknown" && !p.useMapped ? ", from its area" : ""}`} /></dl><p className="text-xs text-muted">{HEIGHT_SOURCE[p.hs as 0]}</p>
+      {flags.length > 0 && <p className="mt-3 rounded-md bg-warn/10 px-3 py-2 text-[13px] text-warn">Footprint is {flags.join(" and ")}. This is a map overlap, not a legal finding.</p>}
+      {!s.site && <button type="button" onClick={() => void s.openSite(p.lon, p.lat, s.radius, p.name ?? "Selected site")} className="btn-primary mt-4 w-full"><Box size={16} />Open this site in 3D</button>}
+    </motion.aside>
+  );
+}
+function SunBar() {
+  const s = useStudio(), [play, setPlay] = useState(false), f = s.site!.frame, d = daylight(s.day, f.lat, f.lon);
+  useEffect(() => { if (!play) return; let r = 0, last = performance.now(), acc = useStudio.getState().minutes; const t = (n: number) => { acc += ((n - last) / 1000) * 60; last = n; if (acc > d.set + 20) acc = d.rise - 20; useStudio.getState().set({ minutes: Math.round(acc) }); r = requestAnimationFrame(t); }; r = requestAnimationFrame(t); return () => cancelAnimationFrame(r); }, [play, d.rise, d.set]);
+  return <div className="sheet pointer-events-auto flex items-center gap-3 px-3 py-2"><button type="button" onClick={() => setPlay(!play)} aria-label={play ? "Pause the day" : "Play the day"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent">{play ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}</button><input type="range" aria-label="Time of day" min={300} max={1200} value={s.minutes} onChange={(e) => { setPlay(false); s.set({ minutes: +e.target.value }); }} style={{ "--v": `${((s.minutes - 300) / 900) * 100}%` } as React.CSSProperties} /><span className="num w-[4.6rem] shrink-0 text-right text-sm font-semibold">{clock(s.minutes)}</span></div>;
+}
+function ViewBar() {
+  const s = useStudio(), B = ({ on, label, icon, go }: { on: boolean; label: string; icon: React.ReactNode; go: () => void }) => <button type="button" aria-pressed={on} onClick={go} className={`flex h-10 items-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${on ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>{icon}{label}</button>;
+  return (
+    <div className="pointer-events-none absolute inset-x-3 bottom-[5.5rem] z-10 flex flex-col items-center gap-2 md:bottom-3 md:left-[26rem]">
+      {(s.tab === "sun" || s.extras.sunpath) && !s.exploded && <div className="w-full max-w-md"><SunBar /></div>}
+      <div className="sheet pointer-events-auto flex p-1"><B on={!s.exploded} label="Model" icon={<Boxes size={17} />} go={() => s.set({ exploded: false })} /><B on={s.exploded} label="Explode" icon={<Layers2 size={17} />} go={() => s.set({ exploded: !s.exploded, placing: null })} /><B on={false} label="Walk" icon={<Footprints size={17} />} go={() => { s.set({ exploded: false, placing: null, picked: null }); s.scene?.startWalk(); }} /></div>
+    </div>
+  );
+}
+function WalkHud() {
+  const s = useStudio(), pad = (k: string, l: string, c: string) => <button type="button" aria-label={l} className={`h-14 w-14 touch-none rounded-full border border-line bg-panel/90 text-lg font-bold ${c}`} onPointerDown={() => s.scene?.key(k, true)} onPointerUp={() => s.scene?.key(k, false)} onPointerLeave={() => s.scene?.key(k, false)}>{{ w: "↑", s: "↓", a: "←", d: "→" }[k]}</button>;
+  return (<><div className="pointer-events-none absolute left-1/2 top-1/2 z-10 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white mix-blend-difference" aria-hidden />
+    <div className="sheet absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-4 whitespace-nowrap px-4 py-2.5 text-sm"><span className="hidden text-muted md:inline">Click to look around. <b className="text-ink">W A S D</b> to walk, <b className="text-ink">Shift</b> to run, <b className="text-ink">Esc</b> frees the mouse.</span><span className="text-muted md:hidden">Drag to look around</span><button type="button" onClick={() => s.scene?.stopWalk()} className="btn-line h-9">Leave the street</button></div>
+    <div className="absolute bottom-24 left-5 z-30 grid grid-cols-3 gap-1.5 md:hidden">{pad("w", "Forward", "col-start-2")}{pad("a", "Left", "col-start-1")}{pad("s", "Back", "")}{pad("d", "Right", "")}</div></>);
+}
+function Hint() {
+  const s = useStudio(), p = s.placing; const text = s.choosing ? "Click the map to open that circle in 3D" : p?.kind === "rect" ? "Move over the ground. Press R to turn it, click to place." : p?.kind === "draw" ? p.pts.length < 3 ? "Click each corner of the plot" : "Click the first corner again to finish" : null, why = p && s.preview && !s.preview.allowed ? s.preview.findings.find((f) => f.level === "block") : null;
+  return <AnimatePresence>{text && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="pointer-events-none absolute inset-x-3 top-[5.25rem] z-20 flex justify-center" role="status"><div className={`sheet pointer-events-auto flex max-w-full items-center gap-3 px-4 py-2.5 text-sm ${why ? "!border-bad" : ""}`}><span>{why ? <><b className="text-bad">{why.title}.</b> {why.detail}</> : text}</span>{p?.kind === "rect" && <button type="button" onClick={() => s.set({ placing: { ...p, angle: p.angle + Math.PI / 12 } })} className="btn-line h-8 shrink-0 md:hidden">Turn</button>}{p?.kind === "draw" && p.pts.length > 2 && <button type="button" onClick={() => s.place(p.pts)} className="btn-primary h-8 shrink-0">Finish</button>}<button type="button" aria-label="Cancel" onClick={() => s.set({ choosing: false, placing: null, preview: null })} className="shrink-0 text-muted hover:text-ink"><X size={16} /></button></div></motion.div>}</AnimatePresence>;
+}
+function Zoom() { const s = useStudio(), z = (d: number) => cityMap.current?.easeTo({ zoom: cityMap.current.getZoom() + d, duration: 250 }); if (s.site) return null; return <div className="sheet absolute bottom-10 right-3 z-10 hidden flex-col p-1 md:flex"><button type="button" aria-label="Zoom in" onClick={() => z(1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"><Plus size={17} /></button><button type="button" aria-label="Zoom out" onClick={() => z(-1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"><Minus size={17} /></button><button type="button" onClick={() => { const m = cityMap.current; m?.easeTo(m.getPitch() > 5 ? { pitch: 0, bearing: 0, duration: 600 } : { pitch: 55, bearing: -18, duration: 600 }); }} className="grid h-9 w-9 place-items-center rounded-md text-xs font-bold hover:bg-ink/5" aria-label="Switch between flat and tilted view">3D</button></div>; }
+
+export default function Studio({ user }: { user: User | null }) {
+  const s = useStudio(), once = useRef(false);
+  useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); }, [user]);
+  useEffect(() => { const f = () => { if (document.visibilityState === "visible") api<{ user: User | null }>("/api/auth/me").then((r) => useStudio.getState().set({ user: r.user })).catch(() => {}); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
+  return (
+    <main className="fixed inset-0 overflow-hidden bg-bg"><h1 className="sr-only">Naksha studio</h1>
+      <CityMap hidden={!!s.site} />{s.site && <SiteView />}
+      {!s.walking && <TopBar />}<Panel />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
+      <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>
+      <AnimatePresence>{s.loading && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm" role="status"><div className="flex flex-col items-center gap-4"><motion.div animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1.1, ease: "easeInOut" }}><Mark size={52} /></motion.div><p className="font-display font-bold">{s.loading}</p></div></motion.div>}</AnimatePresence>
+      {s.error && <div role="alert" className="sheet absolute bottom-24 left-1/2 z-50 flex w-[min(30rem,calc(100%-1.5rem))] -translate-x-1/2 items-start gap-3 !border-bad p-4 text-sm md:bottom-5"><p className="flex-1">{s.error}</p><button type="button" aria-label="Dismiss" onClick={() => s.set({ error: null })}><X size={16} /></button></div>}
+    </main>
+  );
+}

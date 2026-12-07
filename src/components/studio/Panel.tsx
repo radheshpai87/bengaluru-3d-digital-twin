@@ -1,0 +1,150 @@
+"use client";
+import { Building2, Crosshair, Download, Droplets, Eraser, Layers, MapPin, MousePointerClick, PencilLine, Sun, TriangleAlert, Check, Ban, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import { Choice, Note, Row, Section, Slider, Switch, Swatch } from "@/components/ui/bits";
+import { dxf, geojson, model, save, slug, svg } from "@/lib/exports";
+import type { Climate } from "@/lib/geo/climate";
+import { area } from "@/lib/geo/geometry";
+import { findPlot, type Finding } from "@/lib/geo/placement";
+import { concern, CONCERN, riskAt, useRisk } from "@/lib/geo/risk";
+import { SOURCES } from "@/lib/geo/rules";
+import { daylight } from "@/lib/geo/sun";
+import { CITY_LAYERS, type CityLayer } from "@/lib/map-style";
+import { api, nowMinutes, useStudio, type Tab } from "@/lib/store";
+import { LAYER_LABEL, LAYERS } from "@/lib/three/layers";
+import { FLAG_COLORS, HEIGHT_RAMP, HEIGHT_STOPS, SOURCE_COLORS, USE } from "@/lib/three/palette";
+import { RainBars, WindRose } from "./charts";
+import { cityMap } from "./CityMap";
+
+const TABS: { id: Tab; label: string; icon: typeof Layers; site?: boolean }[] = [
+  { id: "layers", label: "Layers", icon: Layers }, { id: "water", label: "Water", icon: Droplets }, { id: "site", label: "Site", icon: MapPin },
+  { id: "build", label: "Build", icon: Building2, site: true }, { id: "sun", label: "Sun", icon: Sun, site: true }, { id: "export", label: "Export", icon: Download, site: true },
+];
+const nf = (n: number, d = 0) => n.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
+export const clock = (m: number) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, "0")} ${m >= 720 ? "pm" : "am"}`;
+
+interface Live { weather: Record<string, number>; air: Record<string, number> | null; rainToday: number; rainTomorrow: number; hourly: { t: string; mm: number; p: number }[]; at: string }
+function useGet<T>(url: string | null) { const [d, set] = useState<{ v?: T; e?: string }>({}); useEffect(() => { if (!url) return; let on = true; set({}); api<T>(url).then((v) => on && set({ v })).catch((e) => on && set({ e: e.message })); return () => { on = false; }; }, [url]); return d; }
+
+function Legend() {
+  const { color, set } = useStudio();
+  return (
+    <Section title="Colour buildings by">
+      <Choice label="Colour buildings by" value={color} onChange={(v) => set({ color: v })} options={[{ v: "plain", label: "Plain" }, { v: "height", label: "Height" }, { v: "use", label: "Use" }, { v: "source", label: "Height source" }, { v: "flags", label: "On water land" }]} />
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 empty:hidden">
+        {color === "height" && HEIGHT_RAMP.map((c, i) => <Swatch key={c} color={c}>{i ? `${HEIGHT_STOPS[i]} m` : "3 m or less"}{i === HEIGHT_RAMP.length - 1 ? " and above" : ""}</Swatch>)}
+        {color === "use" && Object.values(USE).map((u) => <Swatch key={u.label} color={u.color}>{u.label}</Swatch>)}
+        {color === "source" && ["Mapped height", "Mapped floors", "Satellite estimate", "No data"].map((l, i) => <Swatch key={l} color={SOURCE_COLORS[i]}>{l}</Swatch>)}
+        {color === "flags" && <><Swatch color={FLAG_COLORS.overDrain}>Over a drain</Swatch><Swatch color={FLAG_COLORS.drainBuffer}>In a drain buffer</Swatch><Swatch color={FLAG_COLORS.lake}>On a lake</Swatch><Swatch color={FLAG_COLORS.lostLake}>On a lost lakebed</Swatch></>}
+      </ul>
+    </Section>
+  );
+}
+function LayersTab() {
+  const s = useStudio(), G: [string, CityLayer[]][] = [["City", ["buildings", "roads", "transit", "green", "satellite"]], ["Water and ground", ["water", "drains", "lost", "contours", "relief"]], ["Places", ["wards", "bus", "places"]], ["Planning", ["open"]]];
+  if (s.site) return (<>
+    <Section title="Show">{LAYERS.map((k) => <Switch key={k} label={LAYER_LABEL[k]} on={s.siteLayers[k]} onChange={(v) => s.set({ siteLayers: { ...s.siteLayers, [k]: v } })} />)}</Section>
+    <Section title="Extras">
+      <Switch label="Shadows" on={s.extras.shadows} onChange={(v) => s.set({ extras: { ...s.extras, shadows: v } })} /><Switch label="Sun path" on={s.extras.sunpath} onChange={(v) => s.set({ extras: { ...s.extras, sunpath: v } })} />
+      <Switch label="Windows" hint="Drawn for scale. Real facades are not in the data." on={s.extras.windows} onChange={(v) => s.set({ extras: { ...s.extras, windows: v } })} /><Switch label="Contours, every 5 m" on={s.extras.contours} onChange={(v) => s.set({ extras: { ...s.extras, contours: v } })} />
+      <Switch label="Open ground" on={s.extras.open} onChange={(v) => s.set({ extras: { ...s.extras, open: v } })} /><Switch label="Lost lakebeds" on={s.extras.lost} onChange={(v) => s.set({ extras: { ...s.extras, lost: v } })} />
+    </Section><Legend /></>);
+  return (<>{G.map(([t, ks]) => <Section key={t} title={t}>{ks.map((k) => <Switch key={k} label={CITY_LAYERS[k].label} hint={k === "open" ? "Nothing mapped here and outside lake, drain and reserved land" : undefined} on={s.layers[k]} onChange={() => s.toggle(k)} />)}</Section>)}<Legend /></>);
+}
+
+function WaterTab() {
+  const s = useStudio(), risk = useRisk(), [by, setBy] = useState<"waterlogging" | "on_drain_buffer" | "on_lost_lake">("waterlogging"), c = s.site ? [s.site.frame.lon, s.site.frame.lat] : [77.59, 12.97], live = useGet<Live>(`/api/live?lat=${c[1].toFixed(2)}&lon=${c[0].toFixed(2)}`);
+  useEffect(() => { const q = useStudio.getState(); if (!q.site && !q.layers.risk && !q.layers.encroach) q.set({ layers: { ...q.layers, risk: true, drains: true } }); }, []);
+  const top = useMemo(() => risk ? [...risk.meta.wards].sort((a, b) => (b[by] ?? 0) - (a[by] ?? 0)).slice(0, 12) : [], [risk, by]), here = risk && s.site ? riskAt(risk, s.site.frame.lon, s.site.frame.lat) : null, next24 = live.v ? live.v.hourly.filter((h) => Date.parse(h.t + "+05:30") > Date.now() - 3600000).slice(0, 24).reduce((a, h) => a + h.mm, 0) : 0;
+  const level = (q: number) => CONCERN.findLast((k) => q >= k.at)?.label ?? "Very low";
+  return (<>
+    {here && <Section title="At this site"><dl><Row k="Susceptibility" v={`higher than ${nf(here.score * 100)}% of the city`} /><Row k={`Concern at ${s.rain} mm a day`} v={level(concern(here.score, s.rain))} />{here.sinkM > 0.1 && <Row k="Sits in a hollow about" v={`${here.sinkM.toFixed(1)} m deep`} />}</dl></Section>}
+    {s.site && !here && <Section title="At this site"><Note>The waterlogging map covers the Greater Bengaluru area, where official drain maps exist. This site is outside it.</Note></Section>}
+    {!s.site && <Section title="Show on the map"><Switch label="Waterlogging" on={s.layers.risk} onChange={() => s.toggle("risk")} /><Switch label="Encroachment heatmap" hint="Buildings on lakes and drain buffers" on={s.layers.encroach} onChange={() => s.toggle("encroach")} /><Switch label="Stormwater drains" on={s.layers.drains} onChange={() => s.toggle("drains")} /><Switch label="Lost lakes" on={s.layers.lost} onChange={() => s.toggle("lost")} /></Section>}
+    <Section title="Rain in a day" aside={live.v && <button type="button" className="link text-[13px]" onClick={() => s.set({ rain: Math.max(5, Math.min(180, Math.round(next24))) })}>Use forecast</button>}>
+      <Slider label="Rainfall" min={5} max={180} step={5} value={s.rain} onChange={(v) => s.set({ rain: v })} show={`${s.rain} mm`} />
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5">{CONCERN.map((k) => <Swatch key={k.label} color={`rgb(${k.color.join(",")})`}>{k.label}</Swatch>)}</ul>
+      <p className="mt-3 text-[13px] text-muted">{live.v ? <>Forecast for the next 24 hours: <b className="num text-ink">{next24.toFixed(1)} mm</b>. Open-Meteo, {new Date(live.v.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}.</> : live.e ?? "Getting the forecast…"}</p>
+    </Section>
+    {risk && <Section title="Wards"><Choice label="Rank wards by" value={by} onChange={setBy} options={[{ v: "waterlogging", label: "Waterlogging" }, { v: "on_drain_buffer", label: "Drain buffers" }, { v: "on_lost_lake", label: "Lost lakes" }]} />
+      <ol className="mt-3">{top.map((w, i) => <li key={w.ward} className="flex items-baseline justify-between gap-3 border-b border-line/60 py-1.5 text-sm last:border-0"><span className="truncate"><span className="num mr-2 inline-block w-5 text-muted">{i + 1}</span>{w.ward.replace(/^\d+ - /, "")}<span className="text-muted"> · {w.corp}</span></span><span className="num font-semibold">{by === "waterlogging" ? nf((w.waterlogging ?? 0) * 100) : nf(w[by])}</span></li>)}</ol>
+      <p className="mt-2 text-xs text-muted">{by === "waterlogging" ? "Average susceptibility, 0 to 100." : "Number of buildings."}</p></Section>}
+    <Section title="How far to trust this"><Note>This ranks places by how easily water collects: hollows, height above the nearest drain, upstream runoff, paving and lost lakebeds. It is not a flood forecast and has no pipe or depth data.{risk && ` Against ${Object.keys(risk.meta.check.places).length} places widely reported as flooding, it scored them above a random spot ${nf(risk.meta.check.auc_vs_random * 100)}% of the time.`} “On water land” means a footprint overlaps a mapped drain buffer or lakebed. It does not prove illegal building.</Note></Section>
+  </>);
+}
+
+function SiteTab() {
+  const s = useStudio(), m = s.site, at = m ? `lat=${m.frame.lat.toFixed(2)}&lon=${m.frame.lon.toFixed(2)}` : null, live = useGet<Live>(at && `/api/live?${at}`), cl = useGet<Climate & { years: number[] }>(at && `/api/climate?${at}`);
+  const sum = useMemo(() => { if (!m) return null; const A = Math.PI * m.radius ** 2, hs = m.buildings.map((b) => b.h).sort((a, b) => a - b); return { cover: m.buildings.reduce((a, b) => a + area(b.rings[0]) - b.rings.slice(1).reduce((x, r) => x + area(r), 0), 0) / A, med: hs[hs.length >> 1] ?? 0, max: hs[hs.length - 1] ?? 0, known: m.buildings.filter((b) => b.hs < 2).length, flagged: m.buildings.filter((b) => b.e).length, z: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [0.5, 0.95].map((r) => m.elevation([Math.cos(i * 0.785) * r * m.radius, Math.sin(i * 0.785) * r * m.radius]))), open: m.open.length }; }, [m]);
+  if (!m || !sum) return (
+    <Section title="Open a site in 3D"><Note>Pick a circle anywhere in Bengaluru. You get its buildings, streets, trees and terrain as one model you can walk through, take apart and build on.</Note>
+      <div className="mt-4"><Slider label="Radius" min={150} max={700} step={50} value={s.radius} onChange={(v) => s.set({ radius: v })} show={`${s.radius} m`} /></div>
+      <button type="button" onClick={() => { s.set({ choosing: !s.choosing }); if (innerWidth < 768) s.set({ tab: null }); }} className={`mt-3 w-full ${s.choosing ? "btn-line" : "btn-primary"}`}>{s.choosing ? <><X size={16} />Cancel</> : <><Crosshair size={16} />Choose on the map</>}</button>
+      <button type="button" disabled={!!s.loading} onClick={() => { const c = cityMap.current?.getCenter(); if (c) void s.openSite(c.lng, c.lat, s.radius, "Selected site"); }} className="btn-quiet mt-1 w-full">Use the middle of the screen</button></Section>);
+  const w = live.v?.weather;
+  return (<>
+    <Section title={m.name}><dl><Row k="Ward" v={m.ward ? `${m.ward.name}${m.ward.corp ? `, ${m.ward.corp}` : ""}` : "Outside city wards"} /><Row k="Coordinates" v={`${m.frame.lat.toFixed(5)}, ${m.frame.lon.toFixed(5)}`} /><Row k="Ground level" v={`${nf(m.elevation([0, 0]))} m`} /><Row k="Rise across the site" v={`${nf(Math.max(...sum.z) - Math.min(...sum.z))} m`} /></dl></Section>
+    <Section title="What is here"><dl><Row k="Buildings" v={nf(m.buildings.length)} /><Row k="Ground covered by buildings" v={`${nf(sum.cover * 100)}%`} /><Row k="Typical height" v={`${nf(sum.med, 1)} m`} /><Row k="Tallest" v={`${nf(sum.max)} m`} /><Row k="Trees detected" v={nf(m.trees.length)} /><Row k="Bus stops" v={nf(m.bus.length)} /><Row k="Metro stations" v={m.stations.map((x) => x.name).join(", ") || "None inside"} /><Row k="Buildings on water land" v={nf(sum.flagged)} tone={sum.flagged ? "text-warn" : ""} /></dl>
+      <p className="mt-2 text-xs leading-relaxed text-muted">{nf(sum.known)} heights are mapped. The rest are satellite estimates, typically within 3 m for low buildings and 11 m for towers.</p></Section>
+    <Section title="Right now">{w ? <dl><Row k="Temperature" v={`${nf(w.temperature_2m, 1)} °C`} /><Row k="Humidity" v={`${nf(w.relative_humidity_2m)}%`} /><Row k="Wind" v={`${nf(w.wind_speed_10m, 1)} m/s`} /><Row k="Rain today" v={`${nf(live.v!.rainToday, 1)} mm`} />{live.v!.air && <Row k="Air quality index (US)" v={nf(live.v!.air.us_aqi)} />}</dl> : <Note>{live.e ?? "Getting the weather…"}</Note>}</Section>
+    <Section title="Where the wind comes from" aside={cl.v && <span className="text-xs text-muted">{cl.v.years.join("–")}</span>}>{cl.v ? <WindRose c={cl.v} /> : <Note>{cl.e ?? "Reading three years of records…"}</Note>}</Section>
+    {cl.v && <Section title="Rain through the year" aside={<span className="num text-xs text-muted">{nf(cl.v.annualRain)} mm a year</span>}><RainBars c={cl.v} /></Section>}
+  </>);
+}
+
+const ICON = { block: <Ban size={16} className="mt-0.5 shrink-0 text-bad" />, check: <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />, ok: <Check size={16} className="mt-0.5 shrink-0 text-leaf" /> };
+export const Findings = ({ list }: { list: Finding[] }) => <ul className="space-y-3">{list.map((f) => <li key={f.title} className="flex gap-2.5">{ICON[f.level]}<div className="min-w-0"><p className="text-sm font-semibold">{f.title}</p><p className="text-[13px] leading-snug text-muted">{f.detail}</p>{f.source && (f.source.url ? <a href={f.source.url} target="_blank" rel="noreferrer" className="link mt-0.5 block text-xs text-muted">{f.source.title}</a> : <p className="mt-0.5 text-xs text-muted/80">{f.source.title}</p>)}</div></li>)}</ul>;
+const SIZES = [[30, 40], [30, 50], [40, 60], [50, 80]] as const, FT = 0.3048;
+
+function BuildTab() {
+  const s = useStudio(), [size, setSize] = useState(0), [msg, setMsg] = useState(""), d = s.design, m = s.mass;
+  const start = (i: number) => { setSize(i); setMsg(""); s.set({ placing: { kind: "rect", w: SIZES[i][0] * FT, d: SIZES[i][1] * FT, angle: 0 }, exploded: false }); if (innerWidth < 768) s.set({ tab: null }); };
+  const suggest = () => { const r = findPlot(s.site!, SIZES[size][0] * FT, SIZES[size][1] * FT); if (!r) return setMsg(`No open ground here fits a ${SIZES[size].join(" × ")} ft plot beside a road. Try a smaller plot or another site.`); setMsg(""); s.place(r); s.scene?.focus(r[0], 110); };
+  return (<>
+    {!d && <><Section title="Place a plot"><Note>The plot turns red wherever something already stands, and cannot be dropped there.</Note>
+      <div className="mt-3 grid grid-cols-2 gap-2">{SIZES.map(([w, h], i) => <button key={w + h} type="button" onClick={() => start(i)} aria-pressed={size === i} className={`rounded-md border px-3 py-2 text-left transition-colors ${size === i ? "border-accent bg-accent/5" : "border-line hover:border-ink/40"}`}><span className="num block text-sm font-semibold">{w} × {h} ft</span><span className="num text-xs text-muted">{nf(w * h)} sq ft</span></button>)}</div>
+      <button type="button" onClick={suggest} className="btn-primary mt-3 w-full"><MousePointerClick size={16} />Find a spot that fits</button>
+      <button type="button" onClick={() => { s.set({ placing: { kind: "draw", pts: [] }, exploded: false }); if (innerWidth < 768) s.set({ tab: null }); }} className="btn-quiet mt-1 w-full"><PencilLine size={16} />Draw the corners yourself</button>{msg && <p role="status" className="mt-2 text-sm text-warn">{msg}</p>}</Section>
+      {s.preview && !s.preview.allowed && <Section title="Why not here"><Findings list={s.preview.findings.filter((f) => f.level === "block")} /></Section>}</>}
+    {d && m && s.placement && <>
+      <Section title="Your building" aside={<button type="button" onClick={s.clearDesign} className="inline-flex items-center gap-1 text-[13px] text-muted hover:text-bad"><Eraser size={14} />Remove</button>}>
+        <div className="space-y-3"><Slider label="Floors" min={1} max={30} value={d.floors} onChange={(v) => s.updateDesign({ floors: v })} show={d.floors === 1 ? "Ground only" : `G+${d.floors - 1}`} /><Slider label="Floor height" min={2.8} max={4.5} step={0.1} value={d.floorHeight} onChange={(v) => s.updateDesign({ floorHeight: v })} show={`${d.floorHeight.toFixed(1)} m`} /><Slider label="Road width" min={3} max={40} step={0.5} value={d.roadWidth} onChange={(v) => s.updateDesign({ roadWidth: v })} show={`${d.roadWidth} m`} /><Slider label="Permitted floor area ratio" min={0.5} max={4} step={0.05} value={d.far} onChange={(v) => s.updateDesign({ far: v })} show={d.far.toFixed(2)} /></div>
+        <p className="mt-2 text-xs leading-relaxed text-muted">Road width is typical for the road class unless mapped, so measure it. Enter the floor area ratio from your zoning certificate: 1.75 is only a common starting value.</p></Section>
+      {m.problems.length ? <Section title="Needs changing"><ul className="space-y-2">{m.problems.map((p) => <li key={p} className="flex gap-2.5 text-sm">{ICON.block}<span>{p}</span></li>)}</ul></Section> : <Section title="Within the limits checked"><p className="flex gap-2.5 text-sm">{ICON.ok}Fits the setbacks, the height limit for this plot and the floor area ratio you entered.</p></Section>}
+      <Section title="Numbers"><dl><Row k="Plot" v={`${nf(s.placement.area)} m² · ${nf(s.placement.area / FT ** 2)} sq ft`} /><Row k="Footprint" v={`${nf(m.footprint)} m² (${nf(m.coverage * 100)}%)`} /><Row k="Built-up area" v={`${nf(m.builtUp)} m² · ${nf(m.builtUp / FT ** 2)} sq ft`} /><Row k="Floor area ratio" v={`${m.far.toFixed(2)} of ${m.farLimit.toFixed(2)}`} tone={m.far > m.farLimit + 0.005 ? "text-bad" : ""} /><Row k="Height" v={`${m.height.toFixed(1)} m${m.limit ? ` of ${m.limit.m} m` : ""}`} tone={m.limit && m.height > m.limit.m + 0.01 ? "text-bad" : ""} /><Row k="Setbacks, front and rear" v={`${m.setbacks.front.toFixed(2)} m, ${m.setbacks.rear.toFixed(2)} m`} /><Row k="Setbacks, sides" v={`${m.setbacks.left.toFixed(2)} m, ${m.setbacks.right.toFixed(2)} m`} /></dl>
+        <p className="mt-2 text-xs leading-relaxed text-muted">{m.setbacks.note}. <a className="link" href={SOURCES.setbacks.url} target="_blank" rel="noreferrer">{SOURCES.setbacks.title}</a></p></Section>
+      <Section title="What the check found"><Findings list={s.placement.findings} /></Section>
+      <Section title="Verify with the government"><Note>Ownership, encumbrance and khata records are only available to a person through these portals.</Note><ul className="mt-2 space-y-1.5 text-sm">{[["Bhoomi: RTC and mutation records", "https://landrecords.karnataka.gov.in/"], ["Kaveri: encumbrance certificate", "https://kaveri.karnataka.gov.in/"], ["e-Aasthi: khata", "https://bbmpeaasthi.karnataka.gov.in/"], ["Karnataka One: citizen services", "https://www.karnatakaone.gov.in/"]].map(([t, u]) => <li key={u}><a className="link" href={u} target="_blank" rel="noreferrer">{t}</a></li>)}</ul></Section></>}
+  </>);
+}
+function SunTab() {
+  const s = useStudio(), f = s.site!.frame, dl = useMemo(() => daylight(s.day, f.lat, f.lon), [s.day, f]), y = s.day.slice(0, 4);
+  return (<><Section title="Date"><input type="date" value={s.day} onChange={(e) => e.target.value && s.set({ day: e.target.value })} className="field" aria-label="Date" />
+    <div className="mt-2 flex flex-wrap gap-1.5">{[["Today", new Date(Date.now() + 19800000).toISOString().slice(0, 10)], ["Longest day", `${y}-06-21`], ["Equinox", `${y}-03-20`], ["Shortest day", `${y}-12-21`]].map(([l, d]) => <button key={l} type="button" onClick={() => s.set({ day: d, ...(l === "Today" ? { minutes: nowMinutes() } : {}) })} className={`h-8 rounded-md border px-3 text-[13px] font-medium ${s.day === d ? "border-ink bg-ink text-bg" : "border-line text-muted hover:text-ink"}`}>{l}</button>)}</div></Section>
+    <Section title="Daylight"><dl><Row k="Sunrise" v={clock(dl.rise)} /><Row k="Sunset" v={clock(dl.set)} /><Row k="Day length" v={`${Math.floor((dl.set - dl.rise) / 60)} h ${(dl.set - dl.rise) % 60} min`} /></dl></Section>
+    <Section title="Show"><Switch label="Shadows" on={s.extras.shadows} onChange={(v) => s.set({ extras: { ...s.extras, shadows: v } })} /><Switch label="Sun path" hint="Red is June, yellow March, blue December" on={s.extras.sunpath} onChange={(v) => s.set({ extras: { ...s.extras, sunpath: v } })} /></Section>
+    <Note>Shadows come from the building and tree heights in this site, so they are as accurate as those heights. Buildings outside the circle do not cast any.</Note></>);
+}
+function ExportTab() {
+  const s = useStudio(), [busy, setBusy] = useState(""), [err, setErr] = useState(""), n = `naksha-${slug(s.project?.name ?? s.site!.name)}`, x = { design: s.design, envelope: s.mass?.envelope ?? [] };
+  const go = async (id: string, f: () => void | Promise<void>) => { setBusy(id); setErr(""); try { await new Promise((r) => setTimeout(r, 30)); await f(); } catch (e) { setErr((e as Error).message); } setBusy(""); };
+  const F: [string, string, string, () => void | Promise<void>][] = [
+    ["png", "Picture", "The view on screen, PNG", async () => save(await s.scene!.png(), `${n}.png`)], ["svg", "Plan drawing", "To scale, SVG for Illustrator or Inkscape", () => save(svg(s.site!, x), `${n}.svg`, "image/svg+xml")], ["dxf", "CAD", "Layered 3D DXF in metres, for AutoCAD, Rhino, Revit", () => save(dxf(s.site!, x), `${n}.dxf`, "application/dxf")],
+    ["glb", "3D model", "GLB, for Blender, SketchUp, Windows 3D Viewer", async () => save(await model("glb"), `${n}.glb`)], ["obj", "3D mesh", "OBJ, for almost any 3D program", async () => save(await model("obj"), `${n}.obj`)], ["stl", "3D print", "STL in metres. Scale and repair it in your slicer.", async () => save(await model("stl"), `${n}.stl`)], ["geojson", "Map data", "GeoJSON, for QGIS", () => save(geojson(s.site!, x), `${n}.geojson`, "application/geo+json")]];
+  return (<><Section title="Download this site"><ul className="-mx-2">{F.map(([id, t, d, f]) => <li key={id}><button type="button" disabled={!!busy} onClick={() => void go(id, f)} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2.5 text-left hover:bg-ink/5 disabled:opacity-50"><span><span className="block text-sm font-semibold">{t}</span><span className="block text-[13px] text-muted">{busy === id ? "Preparing…" : d}</span></span><Download size={16} className="shrink-0 text-muted" /></button></li>)}</ul>{err && <p role="alert" className="text-sm text-bad">{err}</p>}</Section><Note>Keep the credit “© OpenStreetMap contributors, Overture Maps” with anything you publish.</Note></>);
+}
+
+export default function Panel() {
+  const s = useStudio(), tab = s.tab && (s.site || !TABS.find((t) => t.id === s.tab)?.site) ? s.tab : null; if (s.walking) return null;
+  const Body = { layers: LayersTab, water: WaterTab, site: SiteTab, build: BuildTab, sun: SunTab, export: ExportTab };
+  const B = tab ? Body[tab] : null;
+  return (
+    <div className="pointer-events-none absolute inset-x-3 bottom-3 top-[5.25rem] z-20 flex flex-col-reverse gap-2 md:right-auto md:flex-row">
+      <nav aria-label="Tools" className="sheet pointer-events-auto flex shrink-0 justify-around self-stretch p-1 md:flex-col md:justify-start md:self-start">
+        {TABS.filter((t) => !t.site || s.site).map((t) => <button key={t.id} type="button" onClick={() => s.set({ tab: tab === t.id ? null : t.id })} aria-pressed={tab === t.id} className={`relative flex h-14 min-w-[3.5rem] flex-col items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors ${tab === t.id ? "text-accent" : "text-muted hover:text-ink"}`}>{tab === t.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-md bg-accent/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}<t.icon size={19} className="relative" /><span className="relative">{t.label}</span></button>)}
+      </nav>
+      <AnimatePresence mode="wait">{B && <motion.div key={tab} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.15 }} className="sheet thin-scroll pointer-events-auto max-h-[46dvh] w-full overflow-y-auto p-4 md:max-h-full md:w-[20.5rem] md:self-start"><B /></motion.div>}</AnimatePresence>
+    </div>
+  );
+}
