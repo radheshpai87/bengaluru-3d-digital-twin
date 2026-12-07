@@ -24,6 +24,9 @@ export const CITY_LAYERS = {
 export type CityLayer = keyof typeof CITY_LAYERS;
 export const CITY_DEFAULT: Record<CityLayer, boolean> = { buildings: true, roads: true, transit: true, trees: true, green: true, water: true, drains: false, lost: false, wards: false, open: false, contours: false, relief: true, bus: false, places: false, risk: false, encroach: false, satellite: false };
 
+/** Start these hidden, so nothing is downloaded for a layer nobody asked for. */
+const OFF = new Set<string>(Object.entries(CITY_LAYERS).flatMap(([k, v]) => (CITY_DEFAULT[k as CityLayer] ? [] : [...v.ids])));
+
 const PAL = {
   light: { out: "#dfe4dc", land: "#eef0e9", water: "#8fbfcb", waterText: "#1c5f74", road: "#ffffff", casing: "#cfd4cc", major: "#fbe3c0", majorCase: "#d9bd90", path: "#d8d3c4", rail: "#8c8f8a", text: "#26352d", halo: "#f7f9f4", ward: "#6f7f76", base: "#f7f5ef", top: "#e2dccf" },
   dark: { out: "#080e0c", land: "#111b17", water: "#163f4d", waterText: "#7fc0d1", road: "#2c3a34", casing: "#0d1512", major: "#4b5a4a", majorCase: "#18221d", path: "#23302a", rail: "#55605a", text: "#d5e0d8", halo: "#0c1512", ward: "#8fa398", base: "#52645c", top: "#8da198" },
@@ -89,7 +92,7 @@ export function cityStyle(theme: Theme, origin: string, mode: ColorMode): StyleS
       dem: { type: "raster-dem", url: `pmtiles://${origin}/tiles/terrain.pmtiles`, encoding: "terrarium", tileSize: 256, attribution: "Copernicus DEM" },
       esri: { type: "raster", tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], tileSize: 256, maxzoom: 19, bounds: [77.18, 12.65, 77.97, 13.5], attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
     },
-    layers: L.filter((l) => l.id !== "risk" && l.id !== "encroach"),
+    layers: L.filter((l) => l.id !== "risk" && l.id !== "encroach").map((l) => (OFF.has(l.id) ? ({ ...l, layout: { ...l.layout, visibility: "none" } } as LayerSpecification) : l)),
   };
 }
 export const RISK_LAYERS = (["risk", "encroach"] as const).map((id) => ({ id, type: "raster" as const, source: id, paint: { "raster-opacity": 0.75, "raster-fade-duration": 0 } }));
