@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 
 const OpenFreeMapViewer = dynamic(() => import("@/components/OpenFreeMapViewer"), {
   ssr: false,
@@ -30,12 +31,19 @@ const CesiumMapViewer = dynamic(() => import("@/components/CesiumMapViewer"), {
 });
 
 export default function MapViewer() {
+  const searchParams = useSearchParams();
+  const paramLat = Number(searchParams.get("lat"));
+  const paramLon = Number(searchParams.get("lon"));
+  const paramRadius = Number(searchParams.get("radius"));
+
   const [engine, setEngine] = useState<"openfreemap" | "cesium">("openfreemap");
   const [coords, setCoords] = useState<{ lat: number; lon: number }>({
-    lat: 12.8450, // Electronic City Phase 1 / Bengaluru
-    lon: 77.6675
+    lat: Number.isFinite(paramLat) && searchParams.has("lat") ? paramLat : 12.8450, // Electronic City Phase 1 / Bengaluru
+    lon: Number.isFinite(paramLon) && searchParams.has("lon") ? paramLon : 77.6675
   });
-  const [radiusM, setRadiusM] = useState<number>(1000);
+  const [radiusM, setRadiusM] = useState<number>(
+    Number.isFinite(paramRadius) && paramRadius >= 200 && paramRadius <= 3000 ? paramRadius : 1000
+  );
 
   const handleSwitchToCesium = useCallback((newCoords: { lat: number; lon: number }, newRadiusM: number) => {
     setCoords(newCoords);

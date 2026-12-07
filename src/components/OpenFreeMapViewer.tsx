@@ -8,8 +8,21 @@ import {
   LayerState,
   BaseMapStyle,
   DigitalTwinStyle,
-  InspectorData
+  InspectorData,
+  SelectedBuildingData
 } from "@/types/map";
+import {
+  ActivePlotData,
+  ActiveBuildingConfig
+} from "@/components/ArchiMapStudioOverlay";
+import { SiteEvaluationResult } from "@/types/due-diligence";
+import {
+  createRectangularCorners,
+  calculatePolygonAreaAndLengths,
+  evaluateSite
+} from "@/utils/land-due-diligence";
+import { validatePolygonPlot } from "@/utils/PlotPlacementValidator";
+import { BENGALURU_METRO_LINES } from "@/data/bengaluru-metro-3d";
 import NavigationControls from "@/components/NavigationControls";
 import StatusBar from "@/components/StatusBar";
 import DigitalTwinInspector from "@/components/DigitalTwinInspector";
@@ -19,7 +32,7 @@ import ArchiMapSiteAnalysis from "@/components/ArchiMapSiteAnalysis";
 import UrbanExportStudio from "@/components/UrbanExportStudio";
 import ExplodedDiagramStudio from "@/components/ExplodedDiagramStudio";
 import { generateBengaluruUrbanTrees } from "@/utils/urban-3d-generator";
-import { PenTool, RotateCcw } from "lucide-react";
+import { PenTool, RotateCcw, AlertTriangle, X } from "lucide-react";
 
 export interface OpenFreeMapViewerProps {
   initialLat?: number;
@@ -78,6 +91,34 @@ export default function OpenFreeMapViewer({
   const [isPickingSite, setIsPickingSite] = useState<boolean>(false);
   const isPickingSiteRef = useRef<boolean>(false);
 
+  // Plot & Building States
+  const [activePlot, setActivePlot] = useState<ActivePlotData | null>(null);
+  const activePlotRef = useRef<ActivePlotData | null>(null);
+  useEffect(() => {
+    activePlotRef.current = activePlot;
+  }, [activePlot]);
+
+  const [buildingConfig, setBuildingConfig] = useState<ActiveBuildingConfig>({
+    floors: 4,
+    buildingType: "residential",
+    roadWidthM: 12.0
+  });
+  const buildingConfigRef = useRef<ActiveBuildingConfig>(buildingConfig);
+  useEffect(() => {
+    buildingConfigRef.current = buildingConfig;
+  }, [buildingConfig]);
+
+  const [siteEvaluation, setSiteEvaluation] = useState<SiteEvaluationResult | null>(null);
+  const [selectedBuilding, setSelectedBuilding] = useState<SelectedBuildingData | null>(null);
+  const [plotPlacementAlert, setPlotPlacementAlert] = useState<{
+    type: string;
+    entityName?: string;
+    message: string;
+    dataSource?: string;
+    statutoryRule?: string;
+    recommendation?: string;
+  } | null>(null);
+
   // Inspector & Modals
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(null);
   const [showUrbanStudio, setShowUrbanStudio] = useState<boolean>(false);
@@ -89,7 +130,7 @@ export default function OpenFreeMapViewer({
     height: number;
     coordinates: [number, number][];
   } | null>(null);
-  void setProposedBuildingState;
+  void proposedBuildingState;
 
   // 4-Corner Plot Polygon Drawing State
   const [isDrawingPlot, setIsDrawingPlot] = useState<boolean>(false);
@@ -171,6 +212,373 @@ export default function OpenFreeMapViewer({
     }
   }, []);
 
+  // Update in-progress plot drawing layer
+  const updatePlotDrawingSource = useCallback((map: maplibregl.Map, corners: [number, number][]) => {
+    const source = map.getSource("plot-drawing-source") as maplibregl.GeoJSONSource;
+    if (!source) return;
+
+    const features: GeoJSON.Feature[] = [];
+
+    // 1. Point markers for clicked corners
+    corners.forEach((c, idx) => {
+      features.push({
+        type: "Feature",
+        id: `point-${idx}`,
+        properties: { index: idx + 1 },
+        geometry: { type: "Point", coordinates: c }
+      });
+    });
+
+    // 2. LineString connecting corners
+    if (corners.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: {},
+        geometry: { type: "LineString", coordinates: corners }
+      });
+    }
+
+    // 3. Polygon preview if 3 or 4 points
+    if (corners.length >= 3) {
+      features.push({
+        type: "Feature",
+        properties: {},
+        geometry: { type: "Polygon", coordinates: [[...corners, corners[0]]] }
+      });
+    }
+
+    source.setData({
+      type: "FeatureCollection",
+      features
+    });
+  }, []);
+
+  // Update confirmed active plot polygon & proposed 3D building extrusion
+  const updateActivePlotAndBuilding = useCallback((
+    map: maplibregl.Map,
+    plot: ActivePlotData | null,
+    config: ActiveBuildingConfig
+  ) => {
+    const plotSource = map.getSource("active-plot-source") as maplibregl.GeoJSONSource;
+    const bldgSource = map.getSource("proposed-building-source") as maplibregl.GeoJSONSource;
+
+    if (!plot) {
+      if (plotSource) plotSource.setData({ type: "FeatureCollection", features: [] });
+      if (bldgSource) bldgSource.setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
+
+    // Set Active Plot Polygon
+    if (plotSource) {
+      plotSource.setData({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: { name: plot.name, areaSqFt: plot.areaSqFt },
+            geometry: {
+              type: "Polygon",
+              coordinates: [[...plot.corners, plot.corners[0]]]
+            }
+          }
+        ]
+      });
+    }
+
+    // Compute setback building footprint (inset 20% towards centroid)
+    if (bldgSource && plot.corners.length >= 3) {
+      const avgLon = plot.corners.reduce((s, c) => s + c[0], 0) / plot.corners.length;
+      const avgLat = plot.corners.reduce((s, c) => s + c[1], 0) / plot.corners.length;
+      const insetCorners = plot.corners.map(([lon, lat]) => [
+        avgLon + (lon - avgLon) * 0.78,
+        avgLat + (lat - avgLat) * 0.78
+      ]);
+
+      bldgSource.setData({
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: {
+              name: "Proposed 3D Building",
+              height: config.floors * 3.5,
+              floors: config.floors
+            },
+            geometry: {
+              type: "Polygon",
+              coordinates: [[...insetCorners, insetCorners[0]]]
+            }
+          }
+        ]
+      });
+    }
+  }, []);
+
+  // Preset Plot Placement Handler
+  const handleSelectPresetPlot = useCallback((widthFt: number, depthFt: number, name: string) => {
+    const corners = createRectangularCorners(
+      siteCoordinatesRef.current.lon,
+      siteCoordinatesRef.current.lat,
+      widthFt,
+      depthFt
+    );
+
+    const validation = validatePolygonPlot(corners);
+    if (!validation.isValid) {
+      setPlotPlacementAlert({
+        type: validation.conflictType || "BUILDING",
+        entityName: validation.conflictEntityName,
+        message: `Cannot place ${name} here: ${validation.blockedReason}`,
+        dataSource: validation.dataSource,
+        statutoryRule: validation.statutoryRule,
+        recommendation: validation.recommendation
+      });
+      setTimeout(() => setPlotPlacementAlert(null), 8000);
+      return;
+    }
+
+    setPlotPlacementAlert(null);
+    const areaSqFt = widthFt * depthFt;
+    const areaSqM = Math.round(areaSqFt * 0.092903);
+    const plot: ActivePlotData = {
+      id: `preset-${widthFt}x${depthFt}-${Date.now()}`,
+      name,
+      type: "preset",
+      corners,
+      widthFt,
+      depthFt,
+      areaSqFt,
+      areaSqM
+    };
+    setActivePlot(plot);
+    setProposedBuildingState({
+      name,
+      storeys: buildingConfigRef.current.floors,
+      height: buildingConfigRef.current.floors * 3.5,
+      coordinates: corners
+    });
+    const map = mapRef.current;
+    if (map) {
+      updateActivePlotAndBuilding(map, plot, buildingConfigRef.current);
+    }
+    evaluateSite(siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon, 920, {
+      plotWidthFt: widthFt,
+      plotDepthFt: depthFt,
+      customCorners: corners,
+      roadWidthM: buildingConfigRef.current.roadWidthM,
+      floors: buildingConfigRef.current.floors,
+      buildingType: buildingConfigRef.current.buildingType
+    }).then(setSiteEvaluation);
+  }, [updateActivePlotAndBuilding]);
+
+  // Start Drawing Custom 4-Corner Plot
+  const handleStartDrawCustomPlot = useCallback(() => {
+    setIsDrawingPlot(true);
+    isDrawingPlotRef.current = true;
+    setPlotCorners([]);
+    plotCornersRef.current = [];
+    setPlotPlacementAlert(null);
+    const map = mapRef.current;
+    if (map) {
+      updatePlotDrawingSource(map, []);
+      updateActivePlotAndBuilding(map, null, buildingConfigRef.current);
+    }
+  }, [updatePlotDrawingSource, updateActivePlotAndBuilding]);
+
+  // Clear Plot Selection
+  const handleClearPlot = useCallback(() => {
+    setActivePlot(null);
+    setSiteEvaluation(null);
+    setProposedBuildingState(null);
+    setPlotCorners([]);
+    plotCornersRef.current = [];
+    setPlotPlacementAlert(null);
+    const map = mapRef.current;
+    if (map) {
+      updateActivePlotAndBuilding(map, null, buildingConfigRef.current);
+      updatePlotDrawingSource(map, []);
+    }
+  }, [updateActivePlotAndBuilding, updatePlotDrawingSource]);
+
+  // Adopt Existing Building as Plot
+  const handleAdoptBuildingAsPlot = useCallback((building: SelectedBuildingData) => {
+    const sideFt = Math.round(Math.sqrt(building.footprintSqFt));
+    const widthFt = Math.max(30, Math.round(sideFt * 0.8));
+    const depthFt = Math.max(40, Math.round(building.footprintSqFt / widthFt));
+
+    const corners = createRectangularCorners(building.lon, building.lat, widthFt, depthFt);
+    const plot: ActivePlotData = {
+      id: `adopted-${Date.now()}`,
+      name: `Site: ${building.name}`,
+      type: "footprint",
+      corners,
+      widthFt,
+      depthFt,
+      areaSqFt: building.footprintSqFt,
+      areaSqM: building.footprintSqM
+    };
+    setActivePlot(plot);
+    setProposedBuildingState({
+      name: building.name,
+      storeys: building.floors,
+      height: building.heightM,
+      coordinates: corners
+    });
+    const map = mapRef.current;
+    if (map) {
+      updateActivePlotAndBuilding(map, plot, buildingConfigRef.current);
+    }
+    evaluateSite(building.lat, building.lon, 920, {
+      plotWidthFt: widthFt,
+      plotDepthFt: depthFt,
+      customCorners: corners,
+      roadWidthM: buildingConfigRef.current.roadWidthM,
+      floors: building.floors,
+      buildingType: building.typology.toLowerCase().includes("commercial") ? "commercial" : "residential"
+    }).then(setSiteEvaluation);
+  }, [updateActivePlotAndBuilding]);
+
+  // Update Building Config (Floors, Type, Road Width)
+  const handleUpdateBuildingConfig = useCallback((cfg: Partial<ActiveBuildingConfig>) => {
+    setBuildingConfig((prev) => {
+      const next = { ...prev, ...cfg };
+      buildingConfigRef.current = next;
+      const plot = activePlotRef.current;
+      const map = mapRef.current;
+      if (plot && map) {
+        updateActivePlotAndBuilding(map, plot, next);
+        evaluateSite(siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon, 920, {
+          plotWidthFt: plot.widthFt,
+          plotDepthFt: plot.depthFt,
+          customCorners: plot.corners,
+          roadWidthM: next.roadWidthM,
+          floors: next.floors,
+          buildingType: next.buildingType
+        }).then(setSiteEvaluation);
+      }
+      return next;
+    });
+  }, [updateActivePlotAndBuilding]);
+
+  // Isolate 3D buildings strictly inside the chosen focus circle boundary
+  const updatePrecinctIsolatedBuildings = useCallback(async (
+    map: maplibregl.Map,
+    lat: number,
+    lon: number,
+    radiusM: number,
+    isFocus: boolean
+  ) => {
+    const isolatedSource = map.getSource("precinct-isolated-buildings-source") as maplibregl.GeoJSONSource;
+    if (!isolatedSource) return;
+
+    if (!isFocus) {
+      isolatedSource.setData({ type: "FeatureCollection", features: [] });
+      if (map.getLayer("building-3d")) {
+        map.setLayoutProperty("building-3d", "visibility", layersRef.current.buildings && viewMode === "3D" ? "visible" : "none");
+      }
+      return;
+    }
+
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    const dLat = (radiusM * 1.15) / 111320;
+    const dLon = (radiusM * 1.15) / (111320 * cosLat);
+    const south = lat - dLat;
+    const north = lat + dLat;
+    const west = lon - dLon;
+    const east = lon + dLon;
+
+    const features: GeoJSON.Feature[] = [];
+
+    try {
+      const res = await fetch(`/api/osm/buildings?south=${south.toFixed(5)}&west=${west.toFixed(5)}&north=${north.toFixed(5)}&east=${east.toFixed(5)}`);
+      const data = await res.json();
+
+      if (data.success && Array.isArray(data.buildings) && data.buildings.length > 0) {
+        for (const b of data.buildings) {
+          if (!b.coordinates || b.coordinates.length < 3) continue;
+          let sumX = 0;
+          let sumY = 0;
+          for (const pt of b.coordinates) {
+            sumX += pt[0];
+            sumY += pt[1];
+          }
+          const cLon = sumX / b.coordinates.length;
+          const cLat = sumY / b.coordinates.length;
+
+          const distM = Math.hypot((cLat - lat) * 111320, (cLon - lon) * (111320 * cosLat));
+          if (distM <= radiusM) {
+            features.push({
+              type: "Feature",
+              id: b.id,
+              properties: {
+                id: b.id,
+                name: b.name || "Building Mass",
+                height: b.height || 14,
+                levels: Math.max(1, Math.round((b.height || 14) / 3.5)),
+                type: b.type || "residential"
+              },
+              geometry: {
+                type: "Polygon",
+                coordinates: [[...b.coordinates, b.coordinates[0]]]
+              }
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Could not fetch buildings for circle isolation:", err);
+    }
+
+    // Fallback: If no server features returned, query loaded vector tile data directly
+    if (features.length === 0) {
+      try {
+        const sourceFeatures = map.querySourceFeatures("openmaptiles", { sourceLayer: "building" });
+        const seenIds = new Set<string | number>();
+        for (const feat of sourceFeatures) {
+          const fid = feat.id || (feat.properties && feat.properties.id);
+          if (fid && seenIds.has(fid)) continue;
+          if (fid) seenIds.add(fid);
+
+          if (feat.geometry && (feat.geometry.type === "Polygon" || feat.geometry.type === "MultiPolygon")) {
+            const coords = feat.geometry.type === "Polygon" ? feat.geometry.coordinates[0] : feat.geometry.coordinates[0][0];
+            if (coords && coords.length > 0) {
+              const pt = coords[0];
+              const distM = Math.hypot((pt[1] - lat) * 111320, (pt[0] - lon) * (111320 * cosLat));
+              if (distM <= radiusM) {
+                const p = feat.properties || {};
+                const h = p.render_height || (p.levels ? p.levels * 3.5 : 14);
+                features.push({
+                  type: "Feature",
+                  id: fid || `tile-bldg-${features.length}`,
+                  properties: {
+                    id: fid || `tile-bldg-${features.length}`,
+                    name: p.name || "Building Mass",
+                    height: h,
+                    levels: p.levels || Math.max(1, Math.round(h / 3.5)),
+                    type: p.class || "residential"
+                  },
+                  geometry: feat.geometry
+                });
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Could not query vector tiles for circle isolation:", err);
+      }
+    }
+
+    // Hide global citywide buildings so only buildings inside the circle exist
+    if (map.getLayer("building-3d")) {
+      map.setLayoutProperty("building-3d", "visibility", "none");
+    }
+
+    isolatedSource.setData({
+      type: "FeatureCollection",
+      features
+    });
+  }, [viewMode]);
+
   // Apply Building Typology Colors ("that color thing")
   const applyBuildingColorTheme = useCallback((map: maplibregl.Map, theme: DigitalTwinStyle) => {
     if (!map.getLayer("building-3d")) return;
@@ -201,6 +609,35 @@ export default function OpenFreeMapViewer({
     } else if (theme === "cyber-dark") {
       map.setPaintProperty("building-3d", "fill-extrusion-color", "#1e293b");
     }
+
+    if (map.getLayer("precinct-isolated-buildings-3d")) {
+      if (theme === "geolibre-typology") {
+        map.setPaintProperty("precinct-isolated-buildings-3d", "fill-extrusion-color", [
+          "case",
+          [">", ["coalesce", ["get", "height"], 14], 45],
+          "#f59e0b",
+          [">", ["coalesce", ["get", "height"], 14], 28],
+          "#c084fc",
+          [">", ["coalesce", ["get", "height"], 14], 16],
+          "#38bdf8",
+          "#64748b"
+        ]);
+      } else if (theme === "architectural" || theme === "urban-clay") {
+        map.setPaintProperty("precinct-isolated-buildings-3d", "fill-extrusion-color", "#f1f5f9");
+      } else if (theme === "height-coded") {
+        map.setPaintProperty("precinct-isolated-buildings-3d", "fill-extrusion-color", [
+          "interpolate",
+          ["linear"],
+          ["coalesce", ["get", "height"], 10],
+          0, "#10b981",
+          20, "#06b6d4",
+          45, "#3b82f6",
+          80, "#f97316"
+        ]);
+      } else if (theme === "cyber-dark") {
+        map.setPaintProperty("precinct-isolated-buildings-3d", "fill-extrusion-color", "#1e293b");
+      }
+    }
   }, []);
 
   // Switch Base Map: OpenFreeMap 3D vs Satellite Map
@@ -224,7 +661,7 @@ export default function OpenFreeMapViewer({
     }
   }, [twinStyle, applyBuildingColorTheme, onSwitchToCesium]);
 
-  // Toggle Exploded Axonometric Strata View
+  // Toggle Exploded Axonometric Strata View (launches Three.js Exploded Diagram Studio)
   const handleToggleExplode = useCallback((forcedState?: boolean) => {
     const next = forcedState !== undefined ? forcedState : !isExplodedRef.current;
     isExplodedRef.current = next;
@@ -281,9 +718,15 @@ export default function OpenFreeMapViewer({
       duration: 1200
     });
     setSiteCoordinates({ lat, lon, elevation: 920 });
+    siteCoordinatesRef.current = { lat, lon, elevation: 920 };
     setHasSelectedArea(true);
+    const circleSource = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
+    if (circleSource) {
+      circleSource.setData(createCircleGeoJSON(lon, lat, focusRadiusMRef.current));
+    }
     updateTreeSource(map, lat, lon, focusRadiusMRef.current);
-  }, [updateTreeSource]);
+    updatePrecinctIsolatedBuildings(map, lat, lon, focusRadiusMRef.current, true);
+  }, [updateTreeSource, createCircleGeoJSON, updatePrecinctIsolatedBuildings]);
 
   // Initialize MapLibre GL with OpenFreeMap Style
   useEffect(() => {
@@ -444,6 +887,201 @@ export default function OpenFreeMapViewer({
           "circle-opacity": 0.92
         }
       });
+
+      // 4. Add Namma Metro Infrastructure Layer
+      const metroGeoJSON: GeoJSON.FeatureCollection = {
+        type: "FeatureCollection",
+        features: [
+          ...BENGALURU_METRO_LINES.map((line) => ({
+            type: "Feature" as const,
+            properties: {
+              id: line.id,
+              name: line.name,
+              color: line.color,
+              deckHeight: line.deckHeight
+            },
+            geometry: {
+              type: "LineString" as const,
+              coordinates: line.coordinates
+            }
+          })),
+          ...BENGALURU_METRO_LINES.flatMap((line) =>
+            line.stations.map((st) => ({
+              type: "Feature" as const,
+              properties: {
+                name: st.name,
+                line: st.line,
+                code: st.code,
+                isInterchange: st.isInterchange
+              },
+              geometry: {
+                type: "Point" as const,
+                coordinates: [st.lon, st.lat]
+              }
+            }))
+          )
+        ]
+      };
+      map.addSource("openfreemap-metro", {
+        type: "geojson",
+        data: metroGeoJSON
+      });
+      map.addLayer({
+        id: "metro-viaduct-layer",
+        type: "line",
+        source: "openfreemap-metro",
+        filter: ["==", ["geometry-type"], "LineString"],
+        layout: {
+          visibility: layersRef.current.metro ? "visible" : "none",
+          "line-join": "round",
+          "line-cap": "round"
+        },
+        paint: {
+          "line-color": ["get", "color"],
+          "line-width": 4.5,
+          "line-opacity": 0.95
+        }
+      });
+      map.addLayer({
+        id: "metro-stations-layer",
+        type: "circle",
+        source: "openfreemap-metro",
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: {
+          visibility: layersRef.current.metro ? "visible" : "none"
+        },
+        paint: {
+          "circle-radius": 4.5,
+          "circle-color": "#ffffff",
+          "circle-stroke-color": "#18181b",
+          "circle-stroke-width": 2
+        }
+      });
+
+      // 5. In-Progress Plot Drawing Layer
+      map.addSource("plot-drawing-source", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "plot-drawing-fill",
+        type: "fill",
+        source: "plot-drawing-source",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: {
+          "fill-color": "#10b981",
+          "fill-opacity": 0.15
+        }
+      });
+      map.addLayer({
+        id: "plot-drawing-line",
+        type: "line",
+        source: "plot-drawing-source",
+        filter: ["==", ["geometry-type"], "LineString"],
+        paint: {
+          "line-color": "#10b981",
+          "line-width": 2.5,
+          "line-dasharray": [2, 2]
+        }
+      });
+      map.addLayer({
+        id: "plot-drawing-points",
+        type: "circle",
+        source: "plot-drawing-source",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#10b981",
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2
+        }
+      });
+
+      // 6. Active Confirmed Plot Boundary
+      map.addSource("active-plot-source", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "active-plot-fill",
+        type: "fill",
+        source: "active-plot-source",
+        paint: {
+          "fill-color": "#10b981",
+          "fill-opacity": 0.22
+        }
+      });
+      map.addLayer({
+        id: "active-plot-line",
+        type: "line",
+        source: "active-plot-source",
+        paint: {
+          "line-color": "#059669",
+          "line-width": 3.0
+        }
+      });
+
+      // 7. Proposed 3D Extruded Building Layer
+      map.addSource("proposed-building-source", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "proposed-building-3d",
+        type: "fill-extrusion",
+        source: "proposed-building-source",
+        paint: {
+          "fill-extrusion-color": "#06b6d4",
+          "fill-extrusion-height": ["coalesce", ["get", "height"], 14],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.92
+        }
+      });
+
+      // 8. Selected Building Highlight Layer
+      map.addSource("selected-building-source", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "selected-building-outline",
+        type: "line",
+        source: "selected-building-source",
+        paint: {
+          "line-color": "#f59e0b",
+          "line-width": 3.5,
+          "line-opacity": 0.95
+        }
+      });
+
+      // 9. Precinct Isolated 3D Buildings Layer (renders strictly inside focus circle)
+      map.addSource("precinct-isolated-buildings-source", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+      map.addLayer({
+        id: "precinct-isolated-buildings-3d",
+        type: "fill-extrusion",
+        source: "precinct-isolated-buildings-source",
+        paint: {
+          "fill-extrusion-color": [
+            "case",
+            [">", ["coalesce", ["get", "height"], 14], 45],
+            "#f59e0b",
+            [">", ["coalesce", ["get", "height"], 14], 28],
+            "#c084fc",
+            [">", ["coalesce", ["get", "height"], 14], 16],
+            "#38bdf8",
+            "#64748b"
+          ],
+          "fill-extrusion-height": ["coalesce", ["get", "height"], 14],
+          "fill-extrusion-base": 0,
+          "fill-extrusion-opacity": 0.95
+        }
+      });
+
+      // Initial precinct isolation if area is selected
+      updatePrecinctIsolatedBuildings(map, initialLat, initialLon, initialRadiusM, true);
     });
 
     // Camera Telemetry Listener
@@ -475,18 +1113,66 @@ export default function OpenFreeMapViewer({
           const next = [...current, [lon, lat] as [number, number]];
           plotCornersRef.current = next;
           setPlotCorners(next);
+          updatePlotDrawingSource(map, next);
+
           if (next.length === 4) {
             setIsDrawingPlot(false);
             isDrawingPlotRef.current = false;
+            updatePlotDrawingSource(map, []);
+
+            const validation = validatePolygonPlot(next);
+            if (!validation.isValid) {
+              setPlotPlacementAlert({
+                type: validation.conflictType || "BUILDING",
+                entityName: validation.conflictEntityName,
+                message: `Cannot place plot here: ${validation.blockedReason}`,
+                dataSource: validation.dataSource,
+                statutoryRule: validation.statutoryRule,
+                recommendation: validation.recommendation
+              });
+              setTimeout(() => setPlotPlacementAlert(null), 8000);
+              return;
+            }
+
+            setPlotPlacementAlert(null);
             const avgLon = next.reduce((s, c) => s + c[0], 0) / 4;
             const avgLat = next.reduce((s, c) => s + c[1], 0) / 4;
             setSiteCoordinates({ lat: avgLat, lon: avgLon, elevation: 920 });
+
+            const poly = calculatePolygonAreaAndLengths(next);
+            const customPlot: ActivePlotData = {
+              id: `custom-${Date.now()}`,
+              name: "Custom Delineated Plot",
+              type: "custom",
+              corners: next,
+              areaSqFt: poly.areaSqFt,
+              areaSqM: poly.areaSqM
+            };
+            setActivePlot(customPlot);
+            setProposedBuildingState({
+              name: "Custom 3D Structure",
+              storeys: buildingConfigRef.current.floors,
+              height: buildingConfigRef.current.floors * 3.5,
+              coordinates: next
+            });
+
+            updateActivePlotAndBuilding(map, customPlot, buildingConfigRef.current);
+
+            evaluateSite(avgLat, avgLon, 920, {
+              plotWidthFt: Math.round(Math.sqrt(poly.areaSqFt)),
+              plotDepthFt: Math.round(Math.sqrt(poly.areaSqFt)),
+              customCorners: next,
+              roadWidthM: buildingConfigRef.current.roadWidthM,
+              floors: buildingConfigRef.current.floors,
+              buildingType: buildingConfigRef.current.buildingType
+            }).then(setSiteEvaluation);
           }
         }
         return;
       }
 
       setSiteCoordinates({ lat, lon, elevation: 920 });
+      siteCoordinatesRef.current = { lat, lon, elevation: 920 };
       setHasSelectedArea(true);
       if (isPickingSiteRef.current) {
         setIsPickingSite(false);
@@ -498,18 +1184,40 @@ export default function OpenFreeMapViewer({
         circleSource.setData(createCircleGeoJSON(lon, lat, focusRadiusMRef.current));
       }
       updateTreeSource(map, lat, lon, focusRadiusMRef.current);
+      updatePrecinctIsolatedBuildings(map, lat, lon, focusRadiusMRef.current, true);
 
-      const features = map.queryRenderedFeatures(e.point, { layers: ["building-3d"] });
+      const features = map.queryRenderedFeatures(e.point, { layers: ["precinct-isolated-buildings-3d", "building-3d"] });
       if (features && features.length > 0) {
         const feat = features[0];
         const p = feat.properties || {};
         const h = p.render_height || p.height || (p.levels ? p.levels * 3.5 : 18);
         const name = p.name || p.name_en || (h > 45 ? "Commercial High-Rise" : "Urban Structure");
+        const typology = h > 45 ? "Commercial Skyscraper" : h > 25 ? "Commercial Complex" : "Residential / Mixed Use";
+        const floors = p.levels ? Number(p.levels) : Math.max(1, Math.round(Number(h) / 3.5));
+
+        const bldgData: SelectedBuildingData = {
+          id: feat.id?.toString() || `bldg-${Date.now()}`,
+          name,
+          typology,
+          heightM: Math.round(Number(h)),
+          heightFt: Math.round(Number(h) * 3.28084),
+          floors,
+          footprintSqM: 350,
+          footprintSqFt: 3767,
+          gfaSqM: 350 * floors,
+          gfaSqFt: 3767 * floors,
+          elevationM: 920,
+          lat,
+          lon,
+          zoning: h > 45 ? "Commercial Zone (C2)" : "Residential Precinct (R2)"
+        };
+        setSelectedBuilding(bldgData);
+
         setInspectorData({
           title: name,
-          category: h > 45 ? "Commercial Skyscraper" : h > 25 ? "Commercial Complex" : "Residential / Mixed Use",
+          category: typology,
           height: Math.round(Number(h)),
-          floors: p.levels ? Number(p.levels) : Math.max(1, Math.round(Number(h) / 3.5)),
+          floors,
           elevation: 920,
           lat,
           lon,
@@ -519,7 +1227,26 @@ export default function OpenFreeMapViewer({
             "Typology Zone": h > 45 ? "Commercial Zone" : "Residential Precinct"
           }
         });
+
+        if (feat.geometry && (feat.geometry.type === "Polygon" || feat.geometry.type === "MultiPolygon")) {
+          const selSource = map.getSource("selected-building-source") as maplibregl.GeoJSONSource;
+          if (selSource) {
+            selSource.setData({
+              type: "FeatureCollection",
+              features: [{
+                type: "Feature",
+                properties: {},
+                geometry: feat.geometry
+              }]
+            });
+          }
+        }
       } else {
+        setSelectedBuilding(null);
+        const selSource = map.getSource("selected-building-source") as maplibregl.GeoJSONSource;
+        if (selSource) {
+          selSource.setData({ type: "FeatureCollection", features: [] });
+        }
         setInspectorData({
           title: "Selected Bengaluru Parcel",
           category: "Urban Site Footprint",
@@ -537,7 +1264,17 @@ export default function OpenFreeMapViewer({
     return () => {
       map.remove();
     };
-  }, [initialLat, initialLon, initialRadiusM, applyBuildingColorTheme, createCircleGeoJSON, updateTreeSource]);
+  }, [
+    initialLat,
+    initialLon,
+    initialRadiusM,
+    applyBuildingColorTheme,
+    createCircleGeoJSON,
+    updateTreeSource,
+    updatePlotDrawingSource,
+    updateActivePlotAndBuilding,
+    updatePrecinctIsolatedBuildings
+  ]);
 
   // Synchronize layer visibility toggles with MapLibre GL
   useEffect(() => {
@@ -545,7 +1282,10 @@ export default function OpenFreeMapViewer({
     if (!map || !map.isStyleLoaded()) return;
 
     if (map.getLayer("building-3d")) {
-      map.setLayoutProperty("building-3d", "visibility", layers.buildings && viewMode === "3D" ? "visible" : "none");
+      map.setLayoutProperty("building-3d", "visibility", layers.buildings && viewMode === "3D" && !hasSelectedArea ? "visible" : "none");
+    }
+    if (map.getLayer("precinct-isolated-buildings-3d")) {
+      map.setLayoutProperty("precinct-isolated-buildings-3d", "visibility", layers.buildings && viewMode === "3D" && hasSelectedArea ? "visible" : "none");
     }
     if (map.getLayer("building")) {
       map.setLayoutProperty("building", "visibility", layers.buildings && viewMode === "2D" ? "visible" : "none");
@@ -556,7 +1296,13 @@ export default function OpenFreeMapViewer({
     if (map.getLayer("tree-shadow")) {
       map.setLayoutProperty("tree-shadow", "visibility", layers.trees ? "visible" : "none");
     }
-  }, [layers.buildings, layers.trees, viewMode]);
+    if (map.getLayer("metro-viaduct-layer")) {
+      map.setLayoutProperty("metro-viaduct-layer", "visibility", layers.metro ? "visible" : "none");
+    }
+    if (map.getLayer("metro-stations-layer")) {
+      map.setLayoutProperty("metro-stations-layer", "visibility", layers.metro ? "visible" : "none");
+    }
+  }, [layers.buildings, layers.trees, layers.metro, viewMode, hasSelectedArea]);
 
   // Navigation Handlers
   const handleZoomIn = () => mapRef.current?.zoomIn();
@@ -586,6 +1332,25 @@ export default function OpenFreeMapViewer({
         </div>
       )}
 
+      {/* Conflict / Placement Alert Toast */}
+      {plotPlacementAlert && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 max-w-md bg-zinc-900/95 border border-amber-500/80 rounded-xl px-5 py-3 shadow-2xl backdrop-blur-md flex items-start gap-3 animate-in fade-in slide-in-from-top-4 duration-200">
+          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="text-xs">
+            <div className="font-bold text-amber-300">{plotPlacementAlert.message}</div>
+            {plotPlacementAlert.statutoryRule && (
+              <div className="text-zinc-400 mt-1 font-mono text-[11px]">{plotPlacementAlert.statutoryRule}</div>
+            )}
+            {plotPlacementAlert.recommendation && (
+              <div className="text-zinc-300 mt-1 text-[11px]">{plotPlacementAlert.recommendation}</div>
+            )}
+          </div>
+          <button onClick={() => setPlotPlacementAlert(null)} className="text-zinc-400 hover:text-white ml-auto">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Archimaps Studio Overlay */}
       <ArchiMapStudioOverlay
         currentLat={siteCoordinates.lat}
@@ -601,13 +1366,14 @@ export default function OpenFreeMapViewer({
               circleSource.setData(createCircleGeoJSON(siteCoordinatesRef.current.lon, siteCoordinatesRef.current.lat, r));
             }
             updateTreeSource(map, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon, r);
+            updatePrecinctIsolatedBuildings(map, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon, r, hasSelectedArea);
           }
         }}
         onFlyToLocation={flyToLocation}
         onOpen3DModeling={() => setShowUrbanStudio(true)}
         onOpenArchiInspector={() => setShowArchiInspector(true)}
         onOpenSolarClimate={() => setShowArchiMap(true)}
-        onOpenExplodedStudio={() => setShowExplodedStudio(true)}
+        onOpenExplodedStudio={() => handleToggleExplode(true)}
         onToggleExplode={handleToggleExplode}
         isExploded={isExploded}
         onToggleLayer={(k) => setLayers((prev) => ({ ...prev, [k]: !prev[k] }))}
@@ -620,6 +1386,16 @@ export default function OpenFreeMapViewer({
         onClearArea={() => {
           setHasSelectedArea(false);
           setInspectorData(null);
+          setSelectedBuilding(null);
+          handleClearPlot();
+          const map = mapRef.current;
+          if (map) {
+            updatePrecinctIsolatedBuildings(map, siteCoordinatesRef.current.lat, siteCoordinatesRef.current.lon, focusRadiusMRef.current, false);
+            const circleSource = map.getSource("precinct-focus-circle") as maplibregl.GeoJSONSource;
+            if (circleSource) {
+              circleSource.setData({ type: "FeatureCollection", features: [] });
+            }
+          }
         }}
         isPickingLocation={isPickingSite}
         onTogglePickLocation={() => {
@@ -633,6 +1409,20 @@ export default function OpenFreeMapViewer({
           setTwinStyle(style);
           if (mapRef.current) applyBuildingColorTheme(mapRef.current, style);
         }}
+        activePlot={activePlot}
+        onSelectPresetPlot={handleSelectPresetPlot}
+        onStartDrawCustomPlot={handleStartDrawCustomPlot}
+        onClearPlot={handleClearPlot}
+        buildingConfig={buildingConfig}
+        onUpdateBuildingConfig={handleUpdateBuildingConfig}
+        siteEvaluation={siteEvaluation}
+        selectedBuilding={selectedBuilding}
+        onClearSelectedBuilding={() => {
+          setSelectedBuilding(null);
+          const selSource = mapRef.current?.getSource("selected-building-source") as maplibregl.GeoJSONSource;
+          if (selSource) selSource.setData({ type: "FeatureCollection", features: [] });
+        }}
+        onAdoptBuildingAsPlot={handleAdoptBuildingAsPlot}
       />
 
       {/* 4-Corner Plot Polygon Guide HUD */}
@@ -764,7 +1554,7 @@ export default function OpenFreeMapViewer({
         />
       )}
 
-      {/* Dedicated Three.js Exploded View Studio */}
+      {/* Three.js Exploded View Studio (matching Cesium & Naksha 3D Rinu standard) */}
       {showExplodedStudio && (
         <ExplodedDiagramStudio
           isOpen={showExplodedStudio}
@@ -776,7 +1566,7 @@ export default function OpenFreeMapViewer({
           centerLon={siteCoordinates.lon}
           centerLat={siteCoordinates.lat}
           siteRadiusM={focusRadiusM}
-          siteName="Selected OpenFreeMap 3D Site"
+          siteName="Selected Bengaluru Precinct"
           initialPreset="14"
         />
       )}
