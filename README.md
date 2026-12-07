@@ -1,211 +1,178 @@
-# 🌆 Bengaluru 3D Digital Twin
+<div align="center">
 
-For the conversational AI, validated map tools, configuration, and current
-limitations, see [Naksha AI architecture and verification](docs/naksha-ai.md).
+<img src="public/icon.svg" width="76" alt="Naksha logo">
 
-[![Next.js 14](https://img.shields.io/badge/Next.js-14-black?style=flat&logo=next.js)](https://nextjs.org/)
-[![CesiumJS](https://img.shields.io/badge/CesiumJS-1.121-blue?style=flat&logo=cesium)](https://cesium.com/platform/cesiumjs/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?style=flat&logo=typescript)](https://www.typescriptlang.org/)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=flat&logo=tailwind-css)](https://tailwindcss.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+# Naksha
 
-An enterprise-grade, high-performance **3D Digital Twin of Bengaluru** built with **Next.js, React, TypeScript, and CesiumJS**. 
+**Bengaluru as one 3D model: 20 lakh buildings, the metro, lakes, drains and trees.**<br>
+Walk through it, watch its shadows, see where water collects, and test a plot before you build.
 
-Engineered for city planners, builders, architects, and everyday citizens, the platform blends photorealistic satellite imagery, terrain elevation, 3D architectural extrusions, full Namma Metro network infrastructure, and an automated land due diligence engine integrated with Karnataka e-Governance platforms (**Bhoomi RTC, Kaveri 2.0 EC, BBMP e-Aasthi, and Bangalore One**).
+[Run it](#-run-it) &nbsp;·&nbsp; [Features](#-what-you-can-do) &nbsp;·&nbsp; [Data](#-where-the-data-comes-from) &nbsp;·&nbsp; [Limits](#-what-it-does-not-do) &nbsp;·&nbsp; [How it works](#-how-it-works)
 
----
+![Next.js 14](https://img.shields.io/badge/Next.js-14-10201a?style=flat-square)
+![Three.js](https://img.shields.io/badge/Three.js-WebGL-10201a?style=flat-square)
+![MapLibre](https://img.shields.io/badge/MapLibre-GL-10201a?style=flat-square)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-187048?style=flat-square)
+![Docker](https://img.shields.io/badge/Docker-ready-187048?style=flat-square)
+![Open data](https://img.shields.io/badge/map%20data-open-c42a61?style=flat-square)
 
-## 🌟 Key Highlights & Capabilities
+<br>
 
-### 1. 🏗️ Interactive 4-Point Custom Plot Selection & Area Calculation
-- **Zero Fixed Plot Size Constraints**: Builders and landowners select any real parcel on the satellite map by dropping 4 pins (`Corner A, B, C, D`).
-- **Real-Time Geodesic Computations**:
-  - Automatically calculates exact parcel boundary surface area in both **Square Feet** (`sq.ft`) and **Square Meters** (`m²`).
-  - Computes edge lengths (frontage, rear, left, right depths) in feet and meters.
-  - Generates interactive glowing perimeter boundary lines and corner control anchors.
+![Halasuru in Naksha, pulled apart into its layers](public/shots/explode-light.webp)
 
-### 2. 🏛️ Automated Land Due Diligence & Bangalore One Integration
-- **Plain-English Verdicts for Non-Technical Users**:
-  - Instant classification: `✅ Safe to Buy & Build` vs `🚫 Cannot Build Here: College / Institutional Land`.
-  - Automatically flags protected zones: Government/Institutional Campuses (e.g., Central College, UVCE, IISc), BDA greenbelts, lake buffer zones (30m buffer per NGT guidelines), and Rajakaluve stormwater drain offsets (50m primary / 25m secondary).
-- **Official Karnataka Citizen Portals Integrated**:
-  - **Bhoomi RTC**: Record of Rights, Tenancy, and Crops survey numbers, owner name, Kharab classification (A/B Kharab), and mutation status.
-  - **Kaveri 2.0**: Encumbrance Certificate (EC), 15-year non-encumbrance verification, registered mortgages, and gift deeds.
-  - **BBMP e-Aasthi**: Digital property tax ID (PID), Khata certificate verification (A-Khata vs B-Khata).
-  - **Bangalore One Citizen Portal**: Direct integration for certified khata extracts, revenue sketches, water supply (BWSSB) NOC, and electricity (BESCOM) clearances.
+</div>
 
-### 3. 📐 BBMP Building Bye-Laws & Feasibility Calculator
-- **Automated Zonal Master Plan (ZMP-2015 / Revised 2031) Compliance**:
-  - Computes **Base Floor Area Ratio (FAR)** and **Permissible Premium FAR** based on road width (9m, 12m, 18m, 24m+).
-  - Enforces **BBMP Table 5 Minimum Setbacks** (Front, Rear, Left, Right) dynamically adjusted for building height and plot dimensions.
-  - Calculates **Maximum Ground Coverage** and **Total Built-Up Area (BUA)**.
-  - Real-time warnings for High-Rise Fire NOC thresholds (>15m height) and airport height clearance zones.
+<br>
 
-### 4. 🏢 3D Architectural Hologram & Building Visualizer
-- Instant 3D extrusion of proposed construction inside the legal setbacks of the selected plot.
-- Dynamic storey and height controls (G+1 residential bungalow to multi-storey commercial towers).
-- Clean, non-technical click-to-inspect card displaying building usage, total storeys, height, and built-up area without 3D billboard clutter.
+## ✨ What it is
 
-### 5. 🚇 Realistic 3D Namma Metro Network & Underground Stations
-- **Continuous 3D Viaduct Corridors**:
-  - High-precision curved 3D corridor geometry (`width: 8.4m`) with realistic rounded corners (`Cesium.CornerType.ROUNDED`), replacing disjointed line segments.
-  - Dual elevated rail guideways with glowing track lights along Purple, Green, Yellow, Pink, and Blue Lines.
-- **Stacked Cantilevered Concrete Piers**:
-  - Realistic structural pier spacing (30m intervals along elevated road medians).
-  - Exact elevation stacking: concrete piers terminate at 11m, cantilevered pier caps sit flush at 11.0m–12.2m, and the continuous deck sits cleanly above at 12.2m–14.0m without pillars piercing the roadbed.
-- **Elevated & Subterranean Stations**:
-  - Underground metro stations (Majestic Intermodal, Vidhana Soudha, Central College) modeled subterranean with realistic negative depths (`-8m to -14m`).
-  - Elevated stations rendered with platform levels and track access without visual clutter.
+Pick a circle anywhere in Bengaluru Urban or Bengaluru North (formerly Bangalore Rural). Naksha builds that place
+from open data, then every tool works on the same model.
 
-### 6. 🏛️ Urban:EXPORT & GeoLibre 3D Model Generation & CAD Exporter
-- **Architectural Clay & Typology Shading**:
-  - **UrbanExport Clay**: Crisp matte white plaster finish, dark graphite roof terraces, contact shadows, and 3.2m floor grooves.
-  - **GeoLibre Typology**: Functional land-use zoning colors (Residential Sky Blue, Commercial Amber, Institutional Violet, Civic Rose).
-  - **Height Heatmap & Cyber Twin**: Elevation thermal ramps and midnight tech twins with illuminated floor plates.
-- **3D Procedural Trees & Urban Greenery**:
-  - Automatically populates lush 3D foliage across signature green spaces (Cubbon Park, Lalbagh, lake perimeters) and avenue corridors.
-- **Live OpenStreetMap Overpass Extractor**:
-  - Fetches real-time building footprints and levels within the active viewport or around the custom plot.
-- **Universal 1-Click 3D Model Exports**:
-  - 📦 **Wavefront .OBJ + .MTL**: Direct import into Rhino, AutoCAD, Blender, SketchUp, and Revit.
-  - 🖨️ **3D Printable .STL**: Watertight triangulated solid mesh formatted for 3D slicing software (Bambu Studio, Cura, Prusa).
-  - 🗺️ **3D Cadastral .GeoJSON**: Vector GIS layers with exact building heights, floor levels, and typology attributes.
-
-### 7. 🗺️ Multi-Layer Civic Infrastructure & 243 BBMP Wards
-- **243 BBMP Administrative Wards**: Complete Karnataka K-GIS dataset rendered with terrain-clamped borders, distinct civic fills, and centroid labels.
-- **3D Buildings & Landmarks**: Photorealistic and OSM 3D buildings including Vidhana Soudha, High Court (Attara Kacheri), UB City, Chinnaswamy Stadium, Bangalore Palace, and World Trade Center.
-- **Lakes & Water Bodies**: Ulsoor Lake, Sankey Tank, Bellandur Lake, Varthur Lake, Hebbal Lake, and Agara Lake.
-- **Stormwater Drains (Rajakaluves)**: Primary and secondary flood-mitigation drainage corridors across Koramangala-Challaghatta, Hebbal, and Vrishabhavathi valleys.
-- **Road Network & Expressways**: Outer Ring Road (ORR), Electronic City Elevated Expressway, Airport Expressway (NH 44), and MG Road.
-
-### 8. 🎯 Non-Technical User Experience (Zero Clutter)
-- Default high-resolution Satellite basemap (Google Hybrid / Esri World Imagery).
-- Removed all floating 3D text billboards (Corner letters, edge dimensions, parcel badge, building telemetry badge, station signboards).
-- **1-Click Digital Twin Inspector**: Simply click any building, parcel, or metro line on the globe to open a crisp, plain-English details panel.
-- **4-Step Wizard**: 1) Select Area ➔ 2) Choose Your Plot ➔ 3) What to Build ➔ 4) Instant Plain-English Verdict.
-
----
-
-## 🏗️ System Architecture
-
-```
-                                  USER INTERFACE (Next.js 14 + Tailwind)
-                  ┌─────────────────────────────────────────────────────────────┐
-                  │ • Google Earth-style Minimal Dark UI                        │
-                  │ • 4-Step Builder Due-Diligence Wizard                       │
-                  │ • Interactive Click-to-Inspect Asset Cards                  │
-                  │ • 2-Tab Navigation: [City Layers & GIS] [Plot Due Diligence]│
-                  └──────────────────────────────┬──────────────────────────────┘
-                                                 │
-                                                 ▼
-                                     CESIUM 3D GRAPHICS ENGINE
-                  ┌─────────────────────────────────────────────────────────────┐
-                  │ • Google Hybrid & Esri High-Res Satellite Basemap           │
-                  │ • Cesium World Terrain Elevation (Ellipsoid fallback)       │
-                  │ • Cesium OSM 3D Buildings & Landmark Extrusions             │
-                  │ • Continuous 3D Metro Viaducts & Underground Stations       │
-                  │ • Interactive 4-Point Polygon Plot Drawing System           │
-                  └──────────────────────────────┬──────────────────────────────┘
-                                                 │
-                                                 ▼
-                                  ANALYTICS & REGULATORY ENGINES
-                  ┌─────────────────────────────────────────────────────────────┐
-                  │ 1. Geodesic Geometry Engine (Area m²/sq.ft, Edge Lengths)   │
-                  │ 2. BBMP Bye-Laws Calculator (ZMP-2015 FAR, Setbacks Table 5)│
-                  │ 3. Land Due Diligence & Bangalore One Portal Integration   │
-                  │ 4. Institutional / Government Campus Verification Engine    │
-                  └─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  A([Find a place]) --> B[Open a circle in 3D]
+  B --> C[Walk, shade, explode]
+  B --> D[Check water and ground]
+  B --> E[Place a plot]
+  E --> F{Anything<br>in the way?}
+  F -- yes --> E
+  F -- no --> G[Shape the building]
+  C & D & G --> H([Save or export])
+  classDef step fill:#e8efe8,stroke:#187048,color:#12201a
+  classDef end1 fill:#c42a61,stroke:#12201a,color:#ffffff
+  class B,C,D,E,F,G step
+  class A,H end1
 ```
 
----
+| City map | Street level | Water |
+| :---: | :---: | :---: |
+| ![City map around Halasuru Lake](public/shots/city-light.webp) | ![A Jayanagar street at eye level](public/shots/walk-light.webp) | ![Waterlogging map](public/shots/water-light.webp) |
 
-## 🚀 Quick Start
+<br>
 
-### 1. Prerequisites
-- **Node.js**: v18.0.0 or higher
-- **npm**: v9.0.0 or higher
+## 🧰 What you can do
 
-### 2. Installation
-```bash
-# Clone the repository
-git clone https://github.com/radheshpai87/bengaluru-3d-digital-twin.git
-cd bengaluru-3d-digital-twin
+| | |
+| --- | --- |
+| 🏙️ **See the whole city**<br>Buildings at their heights, real tree positions, raised metro and flyovers with piers, lakes, drains, wards, contours and satellite imagery. Every layer switches on and off. | 🚶 **Walk a street**<br>Drop to eye level and move with W A S D or on-screen arrows. Walls stop you. After sunset the windows light up. |
+| 🥞 **Take it apart**<br>One button lifts the same model into ground, land use, water, roads, transit, buildings and trees. Nothing is redrawn, so the layers always match the map. | ☀️ **Follow the sun**<br>Any date and hour, with the sun's true path over Bengaluru and shadows from buildings and trees. Play a whole day. |
+| 💧 **Read the water**<br>A waterlogging map that answers to a rainfall slider or the live forecast, a heatmap of buildings on lakes and drain buffers, 111 lost lakes, and a ranking of all 369 wards. | 🏗️ **Place a building**<br>Plots cannot be dropped on buildings, roads, lakes, drain buffers, parks or flyovers. Open ground gets setbacks, height, floor area and the source of each limit. |
+| 🤖 **Ask the copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through nine checked actions and only quotes figures they return. | 📦 **Take it with you**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
+| 🌦️ **Know the climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
 
-# Install dependencies (automatically runs postinstall to set up Cesium static assets)
+<br>
+
+## 🚀 Run it
+
+You need [Docker](https://docs.docker.com/get-docker/), Python 3.11 or newer, about 15 GB of free disk and 16 GB of memory.
+
+```sh
+./scripts/pipeline/run.sh   # once: downloads open data and builds the map files, an hour or two
+./scripts/docker-up.sh      # builds and starts the app and its database
+```
+
+Open **http://localhost:3000**. The first run writes a random database password to `.env.docker`. Keep that file.
+
+| Optional | How |
+| --- | --- |
+| Turn on the copilot | Put a free [Groq key](https://console.groq.com/keys) in `.env.local` as `GROQ_API_KEY=...`, then run `docker-up.sh` again |
+| Put it on the internet | Set `APP_URL=https://your.domain` and `TRUST_PROXY=1` in `.env.docker`, with a TLS proxy such as Caddy in front of port 3000 |
+| Stop it | `docker compose --env-file .env.docker down`. Accounts and projects stay in the `naksha_db` volume |
+
+<details>
+<summary><b>Develop without Docker</b></summary>
+
+```sh
 npm install
+npm run dev        # http://localhost:3000, with an embedded PostgreSQL saved in .data/
+npm test           # geometry, sun, rules, exports, passwords
+npm run typecheck && npm run lint
+BASE=http://localhost:3000 node scripts/shots.mjs   # recreate the pictures on this page
 ```
 
-### 3. Build & Run
-To run the production build:
-```bash
-npm run build
-npm start
+</details>
+
+<br>
+
+## 🗺️ Where the data comes from
+
+| Layer | Source | Good to know |
+| --- | --- | --- |
+| Building shapes | [Overture Maps](https://overturemaps.org): OpenStreetMap, Google, Microsoft | 20.5 lakh in the two districts |
+| Building heights | [Google Open Buildings 2.5D](https://sites.research.google/gr/open-buildings/temporal/), 2023 | Typical error 2.9 m, about 11 m for towers, checked against 13,480 buildings whose height or floor count is mapped |
+| Trees | [Meta and WRI canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) | Positions are detected. Species are not known |
+| Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Deck heights are modelled from how the bridges connect |
+| Drains, lakes, lost lakes, wards | MOD Foundation, via [bengaluru-water-map](https://github.com/soniadas123/bengaluru-water-map) | **No licence is stated.** Ask them before any commercial use |
+| Ground | Copernicus GLO-30 | 30 m terrain with buildings smoothed out |
+| Bus stops | [BMTC GTFS](https://github.com/Vonter/bmtc-gtfs) (unofficial, ODbL) | |
+| Weather, air, climate | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use |
+| Satellite picture | Esri World Imagery | Check Esri's terms before commercial use |
+
+Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to each result.
+
+<br>
+
+## ⚠️ What it does not do
+
+- **It does not check ownership or zoning.** Bhoomi, Kaveri and e-Aasthi have no open API and sit behind logins and captchas, so the app links to them.
+- **It does not approve a building.** The placement check compares mapped shapes. Floor area ratio is a number you enter from your zoning certificate.
+- **It does not forecast floods.** The waterlogging map ranks places. It scored 12 places widely reported as flooding above a random spot 78% of the time.
+- **"On water land" is not a legal finding.** It means a footprint overlaps a mapped lake, lost lake or drain buffer.
+- **Facades are drawn, not photographed.** Shape and height are data. Windows are for scale and can be turned off.
+- **Drains, wards and the water maps cover the Greater Bengaluru area**, not the rural taluks.
+
+<br>
+
+## ⚙️ How it works
+
+```mermaid
+flowchart TB
+  subgraph build [Data build, run once]
+    O[(Open data)] --> P[scripts/pipeline] --> T[[PMTiles<br>141 MB]]
+  end
+  subgraph browser [Browser]
+    M[MapLibre city map] --> S[Site model] --> V[Three.js scene]
+    S --> K[Placement check] & X[Exports]
+  end
+  subgraph server [Docker]
+    N[Next.js] --> D[(PostgreSQL<br>private network)]
+    N --> W[Open-Meteo, Groq]
+  end
+  T -- byte ranges --> M & S
+  browser <--> N
+  classDef a fill:#e8efe8,stroke:#187048,color:#12201a
+  class P,T,M,S,V,K,X,N,D,W,O a
 ```
 
-Or run the local development server with hot module replacement:
-```bash
-npm run dev
-```
+**Fast by design.** The browser only loads the tiles on screen and the map cannot leave the region. The 3D scene merges
+each layer into one mesh, draws nothing while still, and lowers its resolution before it drops a frame. A 700 m circle
+of Chickpet, 4,349 buildings, holds 60 frames a second on integrated Intel graphics at 1440 × 900.
 
-Open [http://localhost:3000](http://localhost:3000) in your web browser.
+**The database holds people's things only**: accounts, sessions, projects and a short cache of weather replies. Map data
+is read-only, so static files serve it faster and with nothing to attack.
 
----
+**Security.** Passwords are hashed with scrypt. Sessions are random tokens in HTTP-only cookies, and only their hashes are
+stored. Sign-in is rate limited, writes are same-origin only, and every page has a nonce-based content policy. The
+container runs without root on a read-only disk, and the database has no public port.
 
-## 🔑 Cesium Ion Access Token (Optional)
+<details>
+<summary><b>Folders</b></summary>
 
-The application works **completely out of the box** without any token using satellite tile imagery and bundled 3D Bengaluru landmark models.
+| Path | What is in it |
+| --- | --- |
+| `scripts/pipeline` | Downloads open data and builds `public/tiles` |
+| `src/lib/geo` | Site loading, geometry, sun, planning rules, placement check |
+| `src/lib/three` | The 3D scene |
+| `src/components/studio` | The map application |
+| `src/components/landing` | The home page |
+| `src/lib/server`, `src/app/api` | Accounts, projects, weather, search, copilot |
+| `docs/hackathon` | Material from the first version. Its claims do not describe this app |
 
-To unlock global **Cesium World Terrain** and worldwide **Cesium OSM Buildings**:
-1. Get a free token at [ion.cesium.com](https://ion.cesium.com/tokens).
-2. Create or update `.env.local`:
-   ```env
-   NEXT_PUBLIC_CESIUM_ION_TOKEN=your_token_here
-   ```
-3. Or click the **Cesium Ion: Configure Token** badge in the sidebar to paste your token directly into the browser with instant local storage persistence.
+</details>
 
----
+<br>
 
-## 📂 Project Structure
-
-```
-├── public/
-│   ├── cesium/                           # Static Cesium runtime assets (Assets, Widgets, Workers)
-│   ├── data/                             # Curated Bengaluru GIS geojson datasets
-│   │   ├── bengaluru_lakes.geojson
-│   │   ├── bengaluru_roads.geojson
-│   │   └── bengaluru_stormwater_drains.geojson
-│   └── sample-data/                      # KML & GeoJSON sample datasets for testing
-├── src/
-│   ├── app/                              # Next.js 14 App Router
-│   │   ├── globals.css                   # Tailwind styles and Cesium overrides
-│   │   ├── layout.tsx                    # Root layout
-│   │   └── page.tsx                      # Primary page container
-│   ├── components/
-│   │   ├── MapViewer.tsx                 # Core Cesium 3D engine, plot drawing, and click inspector
-│   │   ├── DueDiligencePanel.tsx         # 4-Step Builder Due Diligence & Bangalore One panel
-│   │   ├── UrbanExportPanel.tsx          # UrbanExport & GeoLibre 3D generator and CAD exporter
-│   │   ├── Sidebar.tsx                   # Google Earth-style layer toggles and KML/GeoJSON importer
-│   │   ├── SearchBar.tsx                 # Bengaluru location autocomplete and Nominatim geocoder
-│   │   ├── NavigationControls.tsx        # Floating tilt, zoom, compass, and reset controls
-│   │   ├── StatusBar.tsx                 # Real-time coordinate, altitude, and heading telemetry
-│   │   └── TokenModal.tsx                # Cesium Ion token configuration dialog
-│   ├── data/
-│   │   ├── bengaluru-3d-landmarks.ts     # Curated 3D building coordinates & heights
-│   │   ├── bengaluru-metro-3d.ts         # BMRCL metro network alignments and stations
-│   │   ├── bengaluru-wards-kgis.ts       # 243 BBMP wards administrative boundaries
-│   │   └── bengaluru-locations.ts        # Bengaluru navigation landmarks & coordinates
-│   ├── types/
-│   │   ├── due-diligence.ts              # Due diligence, RTC, EC, e-Aasthi TypeScript types
-│   │   └── map.ts                        # Map layer, GIS, and camera TypeScript types
-│   └── utils/
-│       ├── land-due-diligence.ts         # Regulatory calculator, RTC checks, BBMP Table 5 setbacks
-│       ├── metro-3d-builder.ts           # 3D continuous viaduct corridors, piers, and stations
-│       ├── urban-3d-generator.ts         # Overpass OSM 3D extraction and procedural 3D trees
-│       └── urban-3d-exporter.ts          # Watertight OBJ, STL, and GeoJSON 3D model exporter
-```
-
----
-
-## 🛡️ License
-
-Distributed under the MIT License. See `LICENSE` for more information.
+<div align="center">
+<sub>© OpenStreetMap contributors · Overture Maps Foundation · Google · Microsoft · Meta and WRI · MOD Foundation · Copernicus · Open-Meteo · Esri</sub>
+</div>
