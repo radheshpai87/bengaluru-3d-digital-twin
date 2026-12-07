@@ -6,14 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/components/ui/theme";
 import { Frame } from "@/lib/geo/geometry";
 import { loadRisk, paintRisk } from "@/lib/geo/risk";
-import { cityTiles } from "@/lib/geo/tiles";
+import { archive } from "@/lib/geo/range";
+import { cityTiles, TERRAIN, TILES } from "@/lib/geo/tiles";
 import { buildingColor, CITY_LAYERS, cityStyle, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
 import { BOUNDS, CENTER, inRegion } from "@/lib/region";
 import { useStudio } from "@/lib/store";
 import { CityTrees } from "@/lib/three/CityTrees";
 
 let ready = false;
-function setup() { if (ready) return; ready = true; maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs"); const p = new Protocol(); maplibregl.addProtocol("pmtiles", p.tile); }
+function setup() { if (ready) return; ready = true; maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs"); const p = new Protocol(); p.add(archive(TILES)); p.add(archive(TERRAIN)); maplibregl.addProtocol("pmtiles", p.tile); }
 const circle = (lon: number, lat: number, r: number): GeoJSON.Feature => { const f = new Frame(lon, lat); return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [Array.from({ length: 73 }, (_, i) => f.to([Math.cos(i / 11.459) * r, Math.sin(i / 11.459) * r]))] } }; };
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 

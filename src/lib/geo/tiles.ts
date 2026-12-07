@@ -1,12 +1,12 @@
 import { VectorTile, type VectorTileFeature } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
-import { PMTiles } from "pmtiles";
 import { area, bbox, centroid, dist, Frame, insidePoly, type P, type Ring } from "./geometry";
+import { archive } from "./range";
 import type { Building, SiteModel } from "./site";
 
 export const TILES = "/tiles/bengaluru.pmtiles", GROUND = "/tiles/ground.pmtiles";
-let city: PMTiles | undefined, terrain: PMTiles | undefined;
-export const cityTiles = () => (city ??= new PMTiles(TILES));
+export const TERRAIN = "/tiles/terrain.pmtiles";
+export const cityTiles = () => archive(TILES);
 
 const Z = 15, MERC = 20037508.342789244;
 type Props = Record<string, string | number | undefined>;
@@ -82,12 +82,12 @@ export async function loadSite(lon: number, lat: number, radius: number, name: s
 
 /** Bilinear sampler over the int16 ground tiles at zoom 12 (about 37 m per sample). */
 async function loadElevation(f: Frame, radius: number, signal?: AbortSignal): Promise<(p: P) => number> {
-  terrain ??= new PMTiles(GROUND);
+  const heights = archive(GROUND);
   const z = 12, size = (2 * MERC) / 2 ** z, m = (radius + 200) / f.k;
   const x0 = Math.floor((f.mx - m + MERC) / size), x1 = Math.floor((f.mx + m + MERC) / size), y0 = Math.floor((MERC - f.my - m) / size), y1 = Math.floor((MERC - f.my + m) / size);
   const W = (x1 - x0 + 1) * 256, H = (y1 - y0 + 1) * 256, g = new Float32Array(W * H).fill(NaN);
   await Promise.all(Array.from({ length: (x1 - x0 + 1) * (y1 - y0 + 1) }, async (_, i) => {
-    const x = x0 + (i % (x1 - x0 + 1)), y = y0 + Math.floor(i / (x1 - x0 + 1)), t = await terrain!.getZxy(z, x, y, signal);
+    const x = x0 + (i % (x1 - x0 + 1)), y = y0 + Math.floor(i / (x1 - x0 + 1)), t = await heights.getZxy(z, x, y, signal);
     if (!t) return;
     const d = new DataView(t.data);
     for (let r = 0; r < 256; r++) for (let k = 0; k < 256; k++) g[((y - y0) * 256 + r) * W + (x - x0) * 256 + k] = d.getInt16((r * 256 + k) * 2, true) / 10;
