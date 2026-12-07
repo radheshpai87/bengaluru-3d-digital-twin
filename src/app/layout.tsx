@@ -1,35 +1,22 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
+import { THEME_SCRIPT } from "@/components/ui/theme";
 import "./globals.css";
-import AppProviders from "@/components/AppProviders";
 
 export const metadata: Metadata = {
-  title: "Naksha 3D — Bengaluru Digital Twin & Spatial Platform",
-  description: "Real-time 2D and 3D architectural digital twin of Bengaluru with parcel due diligence, 15-minute neighborhood intelligence, and solar climate analytics",
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/favicon.png", type: "image/png" },
-    ],
-    shortcut: "/favicon.ico",
-    apple: "/apple-touch-icon.png",
-  },
+  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
+  title: { default: "Naksha: Bengaluru in 3D", template: "%s · Naksha" },
+  description: "Every building, street, lake and tree in Bengaluru as one 3D model. Walk through it, see its shadows, check where water collects and test a plot before you build.",
+  icons: { icon: "/icon.svg" },
+  openGraph: { images: ["/shots/city-light.webp"] },
 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: light)", color: "#eef2ec" }, { media: "(prefers-color-scheme: dark)", color: "#0a120f" }] };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <head>
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="icon" href="/favicon.png" type="image/png" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-      </head>
-      <body className="antialiased bg-[#121214] text-[#e4e4e7]">
-        <AppProviders>{children}</AppProviders>
-      </body>
+    <html lang="en" suppressHydrationWarning>
+      <head><script nonce={headers().get("x-nonce") ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
+      <body>{children}</body>
     </html>
   );
 }
