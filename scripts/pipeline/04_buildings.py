@@ -7,6 +7,7 @@ import json, time
 import duckdb, numpy as np, rasterio, shapely
 from pyproj import Transformer
 from rasterio.features import rasterize
+from rasterio.windows import Window
 from config import RAW, OUT, UTM
 
 FLOOR = 3.3  # metres per storey, used only where a floor count is mapped
@@ -22,17 +23,15 @@ area = shapely.area(u); n = len(g); print(n, "buildings", f"{time.time()-t0:.0f}
 
 # Satellite estimate: 75th percentile of height pixels whose centre is inside the footprint.
 sat = np.full(n, np.nan, "float32")
-with rasterio.open(RAW / "building_height_2m.tif") as ds:
-    H, W, tr = ds.height, ds.width, ds.transform; hgt, pres = ds.read(1), ds.read(2)
-lab = np.zeros((H, W), "int32"); step = 2048; tree = shapely.STRtree(u)
-for r in range(0, H, step):
-    y1 = tr.f + r * tr.e; y0 = tr.f + min(H, r + step) * tr.e
-    idx = tree.query(shapely.box(tr.c, y0, tr.c + W * tr.a, y1))
-    if len(idx):
-        lab[r:r+step] = rasterize(((u[i], int(i) + 1) for i in idx), out_shape=lab[r:r+step].shape,
-                                  transform=rasterio.Affine(tr.a, 0, tr.c, 0, tr.e, y1), dtype="int32")
-ok = (lab > 0) & (pres > 60) & (hgt > 0)
-ids, hv = lab[ok] - 1, hgt[ok].astype("float32") / 2
+tree = shapely.STRtree(u); ids, hv = [], []
+with rasterio.open(RAW / "building_height_2m.tif") as ds:  # strips, so the whole region never sits in memory
+    tr, W = ds.transform, ds.width
+    for r in range(0, ds.height, 2048):
+        k = min(2048, ds.height - r); y1 = tr.f + r * tr.e; idx = tree.query(shapely.box(tr.c, y1 - k * tr.a, tr.c + W * tr.a, y1))
+        if not len(idx): continue
+        lab = rasterize(((u[i], int(i) + 1) for i in idx), out_shape=(k, W), transform=rasterio.Affine(tr.a, 0, tr.c, 0, tr.e, y1), dtype="int32")
+        hgt, pres = ds.read(window=Window(0, r, W, k)); ok = (lab > 0) & (pres > 60) & (hgt > 0); ids.append(lab[ok] - 1); hv.append(hgt[ok].astype("float32") / 2)
+ids, hv = np.concatenate(ids), np.concatenate(hv)
 o = np.lexsort((hv, ids)); ids, hv = ids[o], hv[o]
 uid, start, cnt = np.unique(ids, return_index=True, return_counts=True)
 sat[uid] = hv[start + np.minimum((cnt * 0.75).astype(int), cnt - 1)]

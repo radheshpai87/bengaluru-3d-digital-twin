@@ -15,7 +15,7 @@ from config import RAW, UTM
 F = Transformer.from_crs("EPSG:4326", UTM, always_xy=True); B = Transformer.from_crs(UTM, "EPSG:4326", always_xy=True)
 metro = json.loads((RAW / "osm_metro.json").read_text())["elements"]
 roads = json.loads((RAW / "osm_bridges.json").read_text())["elements"]
-COL = {"Purple": "#8e24aa", "Green": "#00965e", "Yellow": "#f5b700", "Pink": "#ec4899", "Blue": "#2563eb"}
+COL = {"Purple": "#8e24aa", "Green": "#00965e", "Yellow": "#f5b700", "Pink": "#ec4899", "Blue": "#2563eb", "Orange": "#f97316"}
 line_of = {}
 for r in metro:
     if r["type"] == "relation":
@@ -37,11 +37,11 @@ ways, rails = [], []
 for w in metro:
     if w["type"] != "way" or "railway" not in w["tags"]: continue
     t = w["tags"]; ln = metro_line(w); yard = t.get("service") in ("yard", "siding")
-    building = t["railway"] == "construction" or (t.get("construction") == "subway")
+    building = 2 if t["railway"] == "proposed" else int(t["railway"] == "construction" or t.get("construction") == "subway")
     pts = [(p["lon"], p["lat"]) for p in w["geometry"]]
     if ln and not yard and t.get("service") != "crossover":
         rails.append(dict(line=ln, color=COL.get(ln, "#888"), underground=int(t.get("tunnel") == "yes"), building=int(building), pts=pts))
-    if t.get("bridge") not in (None, "no") and not yard:
+    if t.get("bridge") not in (None, "no") and not yard and building < 2:
         ways.append(dict(kind="metro", name=f"Namma Metro {ln} Line" if ln else "Namma Metro", color=COL.get(ln, "#9ca3af"), w=5.2, grade=.035,
                          target=10.5 + 4 * (min(int(t.get("layer", 1)), 3) - 1), nodes=w["nodes"], pts=pts, building=int(building)))
 for w in roads:

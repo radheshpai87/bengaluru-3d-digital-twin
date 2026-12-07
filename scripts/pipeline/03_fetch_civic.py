@@ -30,7 +30,7 @@ print("bus stops", len(json.loads(p.read_text())))
 
 B = f"({SOUTH},{WEST},{NORTH},{EAST})"
 Q = {
- "osm_metro": f'[out:json][timeout:180];(way[railway~"^(subway|light_rail)$"]{B};way[railway=construction][construction~"subway|light_rail"]{B};node[railway=station]{B};node[station=subway]{B};way[station=subway]{B};relation[route=subway]{B};);out geom;',
+ "osm_metro": f'[out:json][timeout:180];(way[railway~"^(subway|light_rail)$"]{B};way[railway=construction][construction~"subway|light_rail"]{B};way[railway=proposed][proposed~"subway|light_rail"]{B};node[railway=station]{B};node[station=subway]{B};way[station=subway]{B};relation[route=subway]{B};);out geom;',
  "osm_bridges": f'[out:json][timeout:180];way[highway][bridge]{B};out geom;',
  "osm_trees": f'[out:json][timeout:180];node[natural=tree]{B};out;',
 }

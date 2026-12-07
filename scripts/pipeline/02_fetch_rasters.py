@@ -37,7 +37,7 @@ def heights(res=2.0):
         if x0 < r and x1 > l and y0 < t and y1 > b:
             jobs.append("/vsicurl/" + m["uriPrefix"].replace("gs://", "https://storage.googleapis.com/") + s["uris"][0])
     print(len(jobs), "height tiles intersect")
-    acc = np.zeros((2, H, W), "float32")
+    acc = np.zeros((2, H, W), "uint8")
 
     def one(u):
         with rasterio.Env(**ENV), rasterio.open(u) as ds:
@@ -54,28 +54,32 @@ def heights(res=2.0):
         for i, (u, names, cnt, ov, a, r0, c0) in enumerate(ex.map(one, jobs)):
             if i == 0: print("tile bands", names, cnt, "overviews", ov)
             h, w = a.shape[1:]; h, w = min(h, H-r0), min(w, W-c0)
-            s = acc[:, r0:r0+h, c0:c0+w]; np.maximum(s, np.nan_to_num(a[:, :h, :w]), out=s)
+            s = acc[:, r0:r0+h, c0:c0+w]; a = np.nan_to_num(a[:, :h, :w]) * np.array([2, 250], "float32")[:, None, None]; np.maximum(s, np.clip(a, 0, 255).astype("uint8"), out=s)
             print(f"  {i+1}/{len(jobs)} max h {a[0].max():.1f} max p {a[1].max():.2f}", flush=True)
-    q = np.stack([np.clip(acc[0]*2, 0, 255), np.clip(acc[1]*250, 0, 255)]).astype("uint8")
     with rasterio.open(out, "w", count=2, dtype="uint8", width=W, height=H, crs=UTM, transform=from_origin(l, t, res, res), **OPT) as d:
-        d.write(q); d.update_tags(band1="height_m * 2", band2="presence * 250")
+        d.write(acc); d.update_tags(band1="height_m * 2", band2="presence * 250")
     print("heights", W, H)
 
 
 def canopy():
-    out = RAW / "canopy_1m.tif"
-    if out.exists(): return print("canopy exists")
-    u = "/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/123303312.tif"
-    with rasterio.Env(**ENV), rasterio.open(u) as ds:
-        win = from_bounds(*transform_bounds("EPSG:4326", ds.crs, *BOX), ds.transform).round_offsets().round_lengths()
-        print("canopy", ds.crs, ds.res, ds.dtypes, win)
-        win = win.intersection(Window(0, 0, ds.width, ds.height)); tr = ds.window_transform(win)
-        H, W = int(win.height), int(win.width)
-        with rasterio.open(out, "w", count=1, dtype="uint8", width=W, height=H, crs=ds.crs, transform=tr, **OPT) as d:
-            for y in range(0, H, 2048):
-                h = min(2048, H-y); w = Window(win.col_off, win.row_off+y, W, h)
-                a = np.nan_to_num(ds.read(1, window=w)); a[a > 60] = 0
-                d.write(np.clip(a, 0, 255).astype("uint8"), 1, window=Window(0, y, W, h)); print("  row", y, "/", H, flush=True)
+    """One file per source tile that touches the area, at native ~1.2 m resolution."""
+    x0, y1 = mercator_tile(WEST, SOUTH, 9); x1, y0 = mercator_tile(EAST, NORTH, 9)
+    for x in range(x0, x1+1):
+        for y in range(y0, y1+1):
+            q = "".join(str(((x >> i) & 1) + 2*((y >> i) & 1)) for i in range(8, -1, -1)); out = RAW / f"canopy_{q}.tif"
+            if out.exists(): print(q, "exists"); continue
+            with rasterio.Env(**ENV), rasterio.open(f"/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{q}.tif") as ds:
+                win = from_bounds(*transform_bounds("EPSG:4326", ds.crs, *BOX), ds.transform).round_offsets().round_lengths().intersection(Window(0, 0, ds.width, ds.height))
+                H, W = int(win.height), int(win.width); tmp = RAW / f"canopy_{q}.part"
+                with rasterio.open(tmp, "w", count=1, dtype="uint8", width=W, height=H, crs=ds.crs, transform=ds.window_transform(win), **OPT) as d:
+                    for r in range(0, H, 2048):
+                        h = min(2048, H-r); a = np.nan_to_num(ds.read(1, window=Window(win.col_off, win.row_off+r, W, h))); a[a > 60] = 0
+                        d.write(np.clip(a, 0, 255).astype("uint8"), 1, window=Window(0, r, W, h))
+                tmp.rename(out); print("canopy", q, W, H, flush=True)
+
+
+def mercator_tile(lon, lat, z):
+    return int((lon+180)/360*2**z), int((1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*2**z)
 
 
 def dem():

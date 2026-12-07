@@ -11,7 +11,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin, array_bounds
 from rasterio.warp import Resampling, calculate_default_transform, reproject, transform_bounds
 from scipy import ndimage as nd
-from config import RAW, OUT, UTM, WEST, SOUTH, EAST, NORTH
+from config import RAW, OUT, UTM, CORE
 
 WEIGHTS = {"sink": .30, "near_drain_level": .25, "runoff": .25, "paved": .10, "lost_water": .10}
 DRAIN_BUF = {"primary": 15, "secondary": 10}  # UDD 2025 reduced buffers: the smaller, so flags hold under old and new rules
@@ -23,7 +23,7 @@ def layer(n):
     return fs, shapely.make_valid(to_utm(shapely.force_2d(np.array([shapely.geometry.shape(f["geometry"]) for f in fs]))))
 
 # --- ground surface -------------------------------------------------------
-l, b, r, t = transform_bounds("EPSG:4326", UTM, WEST, SOUTH, EAST, NORTH); m = 1500
+l, b, r, t = transform_bounds("EPSG:4326", UTM, *CORE); m = 1500
 l, t = math.floor((l-m)/RES)*RES, math.ceil((t+m)/RES)*RES; W, H = int((r+m-l)/RES), int((t-b+m)/RES); tr = from_origin(l, t, RES, RES)
 dsm = np.zeros((H, W), "float32")
 with rasterio.open(RAW / "dem_30m.tif") as ds:
@@ -37,7 +37,7 @@ print("ground", H, W, gnd.min(), gnd.max(), "filled gap cells", int(bad.sum()))
 _, lakes = layer("lakes"); lostf, lost = layer("lakes_lost"); _, dp = layer("drains_primary"); _, ds_ = layer("drains_secondary")
 con = duckdb.connect()
 ow = to_utm(shapely.make_valid(shapely.from_wkb(np.array([bytes(x[0]) for x in con.execute(f"select wkb from '{RAW}/water.parquet' where subtype in ('lake','reservoir','pond','water') and class not in ('wastewater') ").fetchall()], dtype=object))))
-ow = ow[shapely.area(ow) > 400]
+ow = ow[(shapely.area(ow) > 400) & shapely.intersects(ow, shapely.box(l, t-H*RES, l+W*RES, t))]
 ras = lambda g, v=1, at=True: rasterize(((x, v) for x in g if not x.is_empty), out_shape=(H, W), transform=tr, all_touched=at, dtype="float32") if len(g) else np.zeros((H, W), "float32")
 water = np.maximum(ras(lakes, at=False), ras(ow, at=False)) > 0; D1, D2 = ras(dp) > 0, ras(ds_) > 0
 
@@ -69,13 +69,15 @@ hand = np.clip(z - ref, 0, 40).reshape(H, W)
 # --- paving, runoff -------------------------------------------------------
 bt = pq.read_table(RAW / "buildings_h.parquet", columns=["wkb", "area"]); bu = to_utm(shapely.from_wkb(np.array([bytes(x) for x in bt["wkb"].to_pylist()], dtype=object)))
 ba = np.asarray(bt["area"]); c = shapely.centroid(bu); cx, cy = shapely.get_x(c), shapely.get_y(c)
-ci, cj = ((t-cy)/RES).astype(int).clip(0, H-1), ((cx-l)/RES).astype(int).clip(0, W-1)
-bd = np.zeros((H, W)); np.add.at(bd, (ci, cj), ba)
+ci, cj = ((t-cy)/RES).astype(int), ((cx-l)/RES).astype(int); inb = (ci >= 0) & (ci < H) & (cj >= 0) & (cj < W)
+bd = np.zeros((H, W)); np.add.at(bd, (ci[inb], cj[inb]), ba[inb])
 rd = con.execute(f"select class, wkb from '{RAW}/segments.parquet' where subtype='road' and class not in ('footway','path','steps','track','cycleway','bridleway')").fetchall()
 rw = {"motorway": 16, "trunk": 14, "primary": 13, "secondary": 11, "tertiary": 8.5}
 rg = to_utm(shapely.from_wkb(np.array([bytes(x[1]) for x in rd], dtype=object)))
 rl = np.zeros((H, W))
+bx = shapely.box(l, t-H*RES, l+W*RES, t)
 for g, (k, _) in zip(rg, rd):
+    if not bx.contains(g): continue
     n = max(1, int(g.length // 15)); p = shapely.get_coordinates(shapely.line_interpolate_point(g, np.linspace(0, g.length, n+1)[:-1] + g.length/n/2))
     np.add.at(rl, (((t-p[:, 1])/RES).astype(int).clip(0, H-1), ((p[:, 0]-l)/RES).astype(int).clip(0, W-1)), g.length/n*rw.get(k, 5.5))
 paved = nd.uniform_filter(np.clip((bd+rl)/RES**2, 0, 1), 3)
@@ -94,7 +96,7 @@ for g, d in ((dp, DRAIN_BUF["primary"]), (ds_, DRAIN_BUF["secondary"])):
     flag[np.unique(T.query(g, predicate="dwithin", distance=d)[1])] |= 2
     flag[np.unique(T.query(g, predicate="intersects")[1])] |= 8
 pq.write_table(pa.table({"e": flag}), RAW / "buildings_flag.parquet")
-enc = np.zeros((H, W)); k = (flag & 11) > 0; np.add.at(enc, (ci[k], cj[k]), ba[k]); enc = nd.gaussian_filter(enc/RES**2, 5)
+enc = np.zeros((H, W)); k = inb & ((flag & 11) > 0); np.add.at(enc, (ci[k], cj[k]), ba[k]); enc = nd.gaussian_filter(enc/RES**2, 5)
 lostr = nd.gaussian_filter(ras(lost), 2)
 
 # --- score ----------------------------------------------------------------
@@ -129,6 +131,6 @@ for i, f in enumerate(wf):
     wr.append({"ward": p.get("ward_name") or p.get("Name") or p.get("name"), "no": p.get("ward_id"), "corp": p.get("Corporation"), "buildings": len(k), "on_drain_buffer": int(((flag[k] & 2) > 0).sum()),
       "over_drain": int(((flag[k] & 8) > 0).sum()), "on_lost_lake": int(((flag[k] & 4) > 0).sum()), "on_lake": int(((flag[k] & 1) > 0).sum()), "waterlogging": round(float(score[mk].mean()), 3) if mk.any() else None, "high_share": round(float((score[mk] > .85).mean()), 3) if mk.any() else None})
 meta = {"bounds": [bl, bb, br, bt_], "weights": WEIGHTS, "drain_buffer_m": DRAIN_BUF, "check": {"places": chk, "auc_vs_random": round(auc, 2)},
-  "totals": {"buildings": int(len(bu)), "on_drain_buffer": int(((flag & 2) > 0).sum()), "over_drain": int(((flag & 8) > 0).sum()), "on_lost_lake": int(((flag & 4) > 0).sum()), "on_lake": int(((flag & 1) > 0).sum())}, "wards": wr}
-(OUT / "water_risk.json").write_text(json.dumps(meta)); np.save(RAW / "ground_30m.npy", gnd); (RAW / "ground_30m.json").write_text(json.dumps({"l": l, "t": t, "res": RES, "w": W, "h": H}))
+  "totals": {"buildings": int(len(bi)), "on_drain_buffer": int(((flag & 2) > 0).sum()), "over_drain": int(((flag & 8) > 0).sum()), "on_lost_lake": int(((flag & 4) > 0).sum()), "on_lake": int(((flag & 1) > 0).sum())}, "wards": wr}
+(OUT / "water_risk.json").write_text(json.dumps(meta))
 print(json.dumps({k: meta[k] for k in ("bounds", "check", "totals")}, indent=1)); print(rgb.shape, sorted(wr, key=lambda w: -(w["waterlogging"] or 0))[:4], wf[0]["properties"].keys())
