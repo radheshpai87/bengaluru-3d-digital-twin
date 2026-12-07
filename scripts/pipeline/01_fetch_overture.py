@@ -16,7 +16,7 @@ LAYERS = {
     "land": ("base", "land", "id, names.primary AS name, subtype, class"),
     "infrastructure": ("base", "infrastructure", "id, names.primary AS name, subtype, class"),
     "places": ("places", "place",
-        "id, names.primary AS name, categories.primary AS category, confidence, operating_status"),
+        "id, names.primary AS name, basic_category AS category, confidence, operating_status"),
 }
 
 con = duckdb.connect()
