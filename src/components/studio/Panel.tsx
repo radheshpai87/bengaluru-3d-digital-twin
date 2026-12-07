@@ -135,10 +135,13 @@ function ExportTab() {
   return (<><Section title="Download this site"><ul className="-mx-2">{F.map(([id, t, d, f]) => <li key={id}><button type="button" disabled={!!busy} onClick={() => void go(id, f)} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-2.5 text-left hover:bg-ink/5 disabled:opacity-50"><span><span className="block text-sm font-semibold">{t}</span><span className="block text-[13px] text-muted">{busy === id ? "Preparing…" : d}</span></span><Download size={16} className="shrink-0 text-muted" /></button></li>)}</ul>{err && <p role="alert" className="text-sm text-bad">{err}</p>}</Section><Note>Keep the credit “© OpenStreetMap contributors, Overture Maps” with anything you publish.</Note></>);
 }
 
+/** A closing panel stays mounted while it fades out, so it must cope with the site already being gone. */
+const withSite = (C: () => React.ReactNode) => function SiteOnly() { return useStudio((s) => !!s.site) ? <C /> : null; };
+const BODY = { layers: LayersTab, water: WaterTab, site: SiteTab, build: withSite(BuildTab), sun: withSite(SunTab), export: withSite(ExportTab) };
+
 export default function Panel() {
   const s = useStudio(), tab = s.tab && (s.site || !TABS.find((t) => t.id === s.tab)?.site) ? s.tab : null; if (s.walking) return null;
-  const Body = { layers: LayersTab, water: WaterTab, site: SiteTab, build: BuildTab, sun: SunTab, export: ExportTab };
-  const B = tab ? Body[tab] : null;
+  const B = tab ? BODY[tab] : null;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-3 top-[5.25rem] z-20 flex flex-col-reverse gap-2 md:right-auto md:flex-row">
       <nav aria-label="Tools" className="sheet pointer-events-auto flex shrink-0 justify-around self-stretch p-1 md:flex-col md:justify-start md:self-start">
