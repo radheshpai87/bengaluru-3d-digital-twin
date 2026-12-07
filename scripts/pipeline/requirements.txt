@@ -1,0 +1,10 @@
+contourpy
+duckdb>=2.0
+numpy
+pillow
+pmtiles
+pyarrow
+pyproj
+rasterio
+scipy
+shapely>=2.1
