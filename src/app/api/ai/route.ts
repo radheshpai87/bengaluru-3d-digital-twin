@@ -16,7 +16,7 @@ export const POST = route(async (req) => {
   await limit(`ai:${u.id}`, 120, 3600);
   const ask = (model: string) => fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST", signal: AbortSignal.timeout(30_000), headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, temperature: 0.2, max_completion_tokens: 1200, messages: [{ role: "system", content: SYSTEM }, ...messages], tools: toolSchemas(), tool_choice: "auto" }),
+    body: JSON.stringify({ model, temperature: 0.2, max_completion_tokens: 1200, messages: [{ role: "system", content: `${SYSTEM}\nNow: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" })}, India time. Leave the date alone unless the person names one.` }, ...messages], tools: toolSchemas(), tool_choice: "auto" }),
   }).catch(() => { throw new HttpError(502, "The copilot did not respond. Please try again."); });
   let r = await ask(process.env.GROQ_MODEL ?? "openai/gpt-oss-120b");
   if (r.status === 429) r = await ask("openai/gpt-oss-20b");

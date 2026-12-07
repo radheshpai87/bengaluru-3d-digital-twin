@@ -267,7 +267,7 @@ if(vWall.x>=0.){
   private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, done }; this.touch(); }
   /** Where to stand so a round model of radius R and height H fills the free part of the screen. */
   private fit(dir: THREE.Vector3, H: number) {
-    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = (38 * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - this.free.top - 110) / h), fw = Math.max(0.3, (w - this.free.left - (H ? 190 : 40)) / w);
+    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = (38 * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - this.free.top - 110) / h), fw = Math.max(0.3, (w - this.free.left - this.free.right - (H ? 190 : 40)) / w);
     const tall = R * d.y + (H / 2) * Math.sqrt(1 - d.y * d.y), dist = Math.max(tall / (Math.tan(v) * fh), R / (Math.tan(v) * (w / h) * fw)) + R * 0.75, c = new THREE.Vector3(0, H / 2, 0); return [c.clone().addScaledVector(d, dist), c] as const;
   }
   private home = new THREE.Vector3(0.5, 0.62, 0.8);
@@ -323,10 +323,10 @@ if(vWall.x>=0.){
 
   // ---------------------------------------------------------------- loop
   touch() { this.dirty = true; }
-  private free = { left: 0, top: 0 };
-  /** Pixels covered by panels on the left and top, so the model stays centred in what is left. */
-  setInsets(left: number, top: number) { const first = !this.free.top; this.free = { left, top }; this.resize(); if (first) this.camera.position.copy(this.fit(this.home, 0)[0]); }
-  private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; const k = this.walk ? 0 : 0.5; this.camera.setViewOffset(w, h, -this.free.left * k, -this.free.top * k, w, h); this.camera.updateProjectionMatrix(); this.touch(); }
+  private free = { left: 0, top: 0, right: 0 };
+  /** Pixels covered by panels on each side, so the model stays centred in what is left. */
+  setInsets(left: number, top: number, right = 0) { const first = !this.free.top; this.free = { left, top, right }; this.resize(); if (first) this.camera.position.copy(this.fit(this.home, 0)[0]); }
+  private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; const k = this.walk ? 0 : 0.5; this.camera.setViewOffset(w, h, -(this.free.left - this.free.right) * k, -this.free.top * k, w, h); this.camera.updateProjectionMatrix(); this.touch(); }
   private tick = (now: number) => {
     if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
     if (this.explode.now !== this.explode.to) busy = this.stepExplode(now) || busy;
