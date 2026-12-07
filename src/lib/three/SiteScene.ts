@@ -267,7 +267,7 @@ if(vWall.x>=0.){
   private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, done }; this.touch(); }
   /** Where to stand so a round model of radius R and height H fills the free part of the screen. */
   private fit(dir: THREE.Vector3, H: number) {
-    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = (38 * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - this.free.top - 110) / h), fw = Math.max(0.3, (w - this.free.left - this.free.right - (H ? 190 : 40)) / w);
+    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = (38 * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - Math.abs(this.free.top) - 110) / h), fw = Math.max(0.3, (w - this.free.left - this.free.right - (H ? 190 : 40)) / w);
     const tall = R * d.y + (H / 2) * Math.sqrt(1 - d.y * d.y), dist = Math.max(tall / (Math.tan(v) * fh), R / (Math.tan(v) * (w / h) * fw)) + R * 0.75, c = new THREE.Vector3(0, H / 2, 0); return [c.clone().addScaledVector(d, dist), c] as const;
   }
   private home = new THREE.Vector3(0.5, 0.62, 0.8);

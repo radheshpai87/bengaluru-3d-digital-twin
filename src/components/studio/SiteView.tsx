@@ -13,7 +13,7 @@ export default function SiteView() {
 
   useEffect(() => {
     if (!site) return; const st = useStudio.getState();
-    const draw = (l: Label[]) => { for (const x of l) { let n = nodes.current.get(x.key); if (!n) { n = document.createElement("div"); n.className = x.kind === "layer" ? "absolute left-0 top-0 whitespace-nowrap rounded-[3px] bg-ink px-2.5 py-1 font-display text-[13px] font-semibold text-bg transition-opacity duration-300" : "absolute left-0 top-0 whitespace-nowrap rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs font-semibold shadow-sheet transition-opacity"; n.textContent = x.text; tags.current?.appendChild(n); nodes.current.set(x.key, n); } n.style.opacity = x.visible ? "1" : "0"; n.style.transform = `translate(${x.x}px,${x.y}px) translate(${x.kind === "layer" ? "14px,-50%" : "-50%,-100%"})`; } };
+    const draw = (l: Label[]) => { for (const x of l) { let n = nodes.current.get(x.key); if (!n) { n = document.createElement("div"); n.className = x.kind === "layer" ? "absolute left-0 top-0 whitespace-nowrap rounded-[3px] bg-ink px-2.5 py-1 font-display text-[13px] font-semibold text-bg transition-opacity duration-300" : "absolute left-0 top-0 whitespace-nowrap rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs font-semibold shadow-sheet transition-opacity"; n.textContent = x.text; tags.current?.appendChild(n); nodes.current.set(x.key, n); } n.style.opacity = x.visible ? "1" : "0"; n.style.transform = `translate(${x.x}px,${x.y}px) translate(${x.kind !== "layer" ? "-50%,-100%" : x.x > innerWidth - 150 ? "-100%,-50%" : "14px,-50%"})`; } };
     const pointer = (p: P | null, click: boolean) => {
       const q = useStudio.getState(), pl = q.placing, sc = q.scene; if (!pl || !sc || !q.site) return; cursor.current = p ?? cursor.current; if (!p) return;
       if (pl.kind === "rect") { const r = rectangle(p, pl.w, pl.d, pl.angle), c = checkPlot(r, q.site); sc.preview(r, c.allowed); q.set({ preview: c }); if (click && q.place(r)?.allowed) sc.preview(null, true); return; }
@@ -35,7 +35,7 @@ export default function SiteView() {
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);
   useEffect(() => { if (scene) scene.setDesign(s.design?.ring ?? null, s.mass?.envelope ?? [], s.design?.floors ?? 0, s.design?.floorHeight ?? 3, !s.mass?.problems.length); }, [scene, s.design, s.mass]);
   useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
-  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, 60, innerWidth >= 1100 && s.copilot ? 348 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot]);
+  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : -90, innerWidth >= 1100 && s.copilot ? 348 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot]);
   const exploded = s.exploded, was = useRef(false);
   useEffect(() => { if (scene && exploded !== was.current) { was.current = exploded; scene.setExplode(exploded); } }, [scene, exploded]);
   useEffect(() => { was.current = false; }, [site]);
