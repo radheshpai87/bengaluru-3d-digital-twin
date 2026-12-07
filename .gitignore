@@ -44,3 +44,7 @@ next-env.d.ts
 __pycache__/
 ai-engine/
 Naksha_3D/
+
+# data pipeline
+/data/raw/
+/.data/
