@@ -5,13 +5,13 @@ import { body, HttpError, route } from "@/lib/server/http";
 import { ProjectInput } from "@/lib/project";
 
 export const dynamic = "force-dynamic";
-type Ctx = { params: { id: string } };
+type Ctx = { params: Promise<{ id: string }> };
 
 /** Every query is scoped to the owner, so another account's id behaves like a missing one. */
 async function owned(ctx: Ctx) {
   const u = await currentUser();
   if (!u) throw new HttpError(401, "Sign in to open this project.");
-  const id = z.uuid().safeParse(ctx.params.id);
+  const id = z.uuid().safeParse((await ctx.params).id);
   if (!id.success) throw new HttpError(404, "Project not found");
   return [id.data, u.id];
 }

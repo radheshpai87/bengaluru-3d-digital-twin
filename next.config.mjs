@@ -3,11 +3,11 @@ export default {
   output: "standalone",
   distDir: process.env.NAKSHA_PREVIEW_BUILD === "1" ? ".next-preview" : ".next",
   poweredByHeader: false,
-  experimental: {
-    serverComponentsExternalPackages: ["@electric-sql/pglite", "pg"],
-    // Served as static files and mounted at run time, so keep them out of the server bundle.
-    outputFileTracingExcludes: { "*": ["./public/tiles/**/*", "./.data/**/*"] },
-  },
+  serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // Served as static files and mounted at run time, so keep them out of the server bundle.
+  outputFileTracingExcludes: { "*": ["./public/tiles/**/*", "./.data/**/*"] },
+  // The pictures are already sized WebP, so the image optimiser (and its attack surface) stays off.
+  images: { unoptimized: true },
   async headers() {
     return [
       { source: "/(.*)", headers: [

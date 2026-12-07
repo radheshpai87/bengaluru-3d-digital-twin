@@ -9,7 +9,7 @@ Walk through it, watch its shadows, see where water collects, and test a plot be
 
 [Run it](#-run-it) &nbsp;·&nbsp; [Features](#-what-you-can-do) &nbsp;·&nbsp; [Data](#-where-the-data-comes-from) &nbsp;·&nbsp; [Limits](#-what-it-does-not-do) &nbsp;·&nbsp; [How it works](#-how-it-works)
 
-![Next.js 14](https://img.shields.io/badge/Next.js-14-10201a?style=flat-square)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-10201a?style=flat-square)
 ![Three.js](https://img.shields.io/badge/Three.js-WebGL-10201a?style=flat-square)
 ![MapLibre](https://img.shields.io/badge/MapLibre-GL-10201a?style=flat-square)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-187048?style=flat-square)
