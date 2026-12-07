@@ -246,7 +246,7 @@ if(vWall.x>=0.){
   private light() {
     const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
     this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.6 : 3.4) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
-    this.sky.intensity = (dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
+    this.sky.intensity = (this.walk ? 1.25 : dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
     const walk = !!this.walk; this.dome.visible = walk; const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
   }
   private reshadow() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }

@@ -34,21 +34,26 @@ function Nav({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-const LIFT = 88; // per cent of one plate's height between plates when fully open
+const LIFT = 74; // per cent of one plate's height between plates when fully open
+function usePlate(i: number, p: MotionValue<number>) {
+  const n = LAYERS.length, d = ((n - 1 - i) / (n - 1)) * 0.18, t = useTransform(p, [0.16 + d, 0.62 + d], [0, 1]);
+  return { y: useTransform(t, (v) => `${(-(i - (n - 1) / 2) * v * LIFT) / 6}%`), o: useTransform(t, [0.5, 1], [0, 1]) };
+}
 function Plate({ k, i, p }: { k: LayerKey; i: number; p: MotionValue<number> }) {
-  const n = LAYERS.length, d = ((n - 1 - i) / (n - 1)) * 0.3, t = useTransform(p, [0.16 + d * 0.6, 0.62 + d * 0.6], [0, 1]), y = useTransform(t, (v) => `${(-(i - (n - 1) / 2) * v * LIFT) / 6}%`), o = useTransform(t, [0.5, 1], [0, 1]);
-  return (
-    <motion.div style={{ y, zIndex: i }} className="absolute inset-0 will-change-transform"><Shot name={`layers/${k}`} alt={i === 5 ? "A neighbourhood of Bengaluru as a round 3D model" : ""} priority={i > 3} sizes="(max-width: 768px) 130vw, 70vw" className="object-contain" />
-      <motion.span style={{ opacity: o }} className="absolute left-[80%] top-1/2 hidden -translate-y-1/2 items-center gap-3 whitespace-nowrap font-display text-sm font-semibold md:flex"><span className="h-px w-10 bg-ink/50" />{LAYER_LABEL[k]}</motion.span></motion.div>
-  );
+  return <motion.div style={{ y: usePlate(i, p).y, zIndex: i }} className="absolute inset-0 will-change-transform"><Shot name={`layers/${k}`} alt="" sizes="(max-width: 768px) 150vw, 84vw" className="object-contain" /></motion.div>;
+}
+/** Names sit above every plate, so no layer hides another's label. */
+function PlateName({ k, i, p }: { k: LayerKey; i: number; p: MotionValue<number> }) {
+  const { y, o } = usePlate(i, p);
+  return <motion.div style={{ y, opacity: o }} className="pointer-events-none absolute inset-0 z-20 hidden md:block"><span className="absolute left-[95%] top-[54%] flex items-center gap-3 whitespace-nowrap font-display text-xl font-semibold"><span className="h-px w-12 bg-ink/50" />{LAYER_LABEL[k]}</span></motion.div>;
 }
 function Hero({ meta }: { meta: Meta | null }) {
-  const ref = useRef<HTMLElement>(null), calm = useReducedMotion(), { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] }), text = useTransform(p, [0.05, 0.2], [1, 0]), up = useTransform(p, [0.05, 0.2], [0, -50]), scale = useTransform(p, [0, 0.25, 0.8], [1, 0.86, 0.7]), x = useTransform(p, [0.02, 0.25], ["0%", "-9%"]), late = useTransform(p, [0.66, 0.78], [0, 1]), click = useTransform(p, (v) => (v > 0.12 ? "none" : "auto"));
+  const ref = useRef<HTMLElement>(null), calm = useReducedMotion(), { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] }), text = useTransform(p, [0.05, 0.2], [1, 0]), up = useTransform(p, [0.05, 0.2], [0, -50]), scale = useTransform(p, [0, 0.25, 0.8], [1, 0.86, 0.7]), x = useTransform(p, [0.02, 0.25], ["0%", "-12%"]), late = useTransform(p, [0.66, 0.78], [0, 1]), whole = useTransform(p, [0.15, 0.24], [1, 0]), click = useTransform(p, (v) => (v > 0.12 ? "none" : "auto"));
   return (
     <section ref={ref} id="model" className={calm ? "" : "h-[320vh]"}>
       <div className={`${calm ? "relative min-h-dvh" : "sticky top-0 h-dvh"} overflow-hidden`}>
         <div className="absolute inset-0 opacity-60 [background-image:linear-gradient(rgb(var(--line)/.6)_1px,transparent_1px),linear-gradient(90deg,rgb(var(--line)/.6)_1px,transparent_1px)] [background-size:80px_80px] [mask-image:radial-gradient(circle_at_65%_55%,#000,transparent_70%)]" aria-hidden />
-        <motion.div style={calm ? undefined : { scale, x }} className="absolute left-1/2 top-[58%] aspect-[16/10] w-[150vw] -translate-x-1/2 -translate-y-1/2 md:left-[66%] md:top-[54%] md:w-[84vw] md:max-w-[1500px]">{LAYERS.map((k, i) => <Plate key={k} k={k} i={i} p={p} />)}</motion.div>
+        <div className="absolute left-1/2 top-[66%] aspect-[16/10] w-[150vw] -translate-x-1/2 -translate-y-1/2 md:left-[69%] md:top-[50%] md:w-[74vw] md:max-w-[1400px]"><motion.div style={calm ? undefined : { scale, x }} className="h-full w-full">{LAYERS.map((k, i) => <Plate key={k} k={k} i={i} p={p} />)}{LAYERS.map((k, i) => <PlateName key={k} k={k} i={i} p={p} />)}<motion.div style={calm ? undefined : { opacity: whole }} className="absolute inset-0 z-10"><Shot name="layers/all" alt="Halasuru, Bengaluru, as a round 3D model with its lake, metro line and trees" priority sizes="(max-width: 768px) 150vw, 84vw" className="object-contain" /></motion.div></motion.div></div>
         <motion.div style={calm ? undefined : { opacity: text, y: up, pointerEvents: click }} className="relative mx-auto flex h-full max-w-7xl flex-col px-5 pt-28 md:justify-center md:px-10 md:pt-0">
           <motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.2, 0, 0, 1] }} className="max-w-xl text-[clamp(2.9rem,7.2vw,6.2rem)] font-extrabold leading-[0.93]">Bengaluru, layer by layer.</motion.h1>
           <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="mt-5 max-w-sm text-lg leading-relaxed text-muted">{meta ? `${nf(meta.counts.buildings)} buildings` : "Every mapped building"}, with the streets, lakes, metro and trees around them, in one 3D model you can walk through and plan on.</motion.p>
@@ -76,7 +81,7 @@ function SunDemo() {
 }
 function Water({ meta }: { meta: Meta | null }) {
   return (
-    <section id="water" className="relative overflow-hidden bg-ink text-bg"><div className="mx-auto grid max-w-7xl gap-10 px-5 py-24 md:grid-cols-12 md:px-10 md:py-32">
+    <section id="water" className="relative overflow-hidden bg-[#10201a] text-[#e6efe8]"><div className="mx-auto grid max-w-7xl gap-10 px-5 py-24 md:grid-cols-12 md:px-10 md:py-32">
       <Reveal className="md:col-span-5"><h2 className="text-4xl font-bold leading-[1.02] md:text-6xl">Find where water will collect</h2><p className="mt-5 max-w-md text-lg leading-relaxed opacity-75">Slide the rainfall up and watch the low ground fill in. The map reads hollows, drains, paving and {meta ? `${meta.counts.lakes_lost} lost lakes` : "lost lakes"} that streets now cover.</p><p className="mt-4 max-w-md leading-relaxed opacity-75">A second map shows buildings standing on lakes and drain buffers. Both rank places against each other. Neither predicts a flood.</p><Link href="/studio" className="mt-8 inline-flex items-center gap-2 font-semibold underline decoration-2 underline-offset-8">Check your ward<ArrowRight size={17} /></Link></Reveal>
       <Reveal className="md:col-span-7 md:-mr-40"><div className="relative aspect-[16/10]"><Shot name="water" alt="Waterlogging map of central Bengaluru with drains and wards" sizes="(max-width: 768px) 100vw, 65vw" className="rounded-sheet object-cover" /></div></Reveal></div></section>
   );
