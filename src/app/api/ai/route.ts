@@ -1,0 +1,26 @@
+import { z } from "zod";
+import { Message, SYSTEM, toolSchemas } from "@/lib/copilot";
+import { currentUser } from "@/lib/server/auth";
+import { body, HttpError, limit, route } from "@/lib/server/http";
+
+export const dynamic = "force-dynamic";
+const Input = z.object({ messages: z.array(Message).min(1).max(40) });
+
+/** Relays one turn to Groq. Signed-in only, because every call costs quota. */
+export const POST = route(async (req) => {
+  const u = await currentUser();
+  if (!u) throw new HttpError(401, "Sign in to use the copilot.");
+  const key = process.env.GROQ_API_KEY;
+  if (!key) throw new HttpError(503, "The copilot is off on this server. Add GROQ_API_KEY to turn it on.");
+  const { messages } = await body(req, Input, 120_000);
+  await limit(`ai:${u.id}`, 120, 3600);
+  const ask = (model: string) => fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST", signal: AbortSignal.timeout(30_000), headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, temperature: 0.2, max_completion_tokens: 1200, messages: [{ role: "system", content: SYSTEM }, ...messages], tools: toolSchemas(), tool_choice: "auto" }),
+  }).catch(() => { throw new HttpError(502, "The copilot did not respond. Please try again."); });
+  let r = await ask(process.env.GROQ_MODEL ?? "openai/gpt-oss-120b");
+  if (r.status === 429) r = await ask("openai/gpt-oss-20b");
+  if (!r.ok) { console.error("groq", r.status, (await r.text()).slice(0, 300)); throw new HttpError(r.status === 429 ? 429 : 502, r.status === 429 ? "The copilot is busy. Try again in a minute." : "The copilot could not answer. Please try again."); }
+  const m = ((await r.json()) as { choices: { message: { content: string | null; tool_calls?: unknown[] } }[] }).choices[0]?.message;
+  return { message: { role: "assistant", content: m?.content ?? null, ...(m?.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) } };
+});
