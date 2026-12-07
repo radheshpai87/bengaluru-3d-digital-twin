@@ -5,8 +5,8 @@ export default {
   poweredByHeader: false,
   experimental: {
     serverComponentsExternalPackages: ["@electric-sql/pglite", "pg"],
-    // The tiles are served as static files; keep them out of the server bundle.
-    outputFileTracingExcludes: { "*": ["public/tiles/**", "data/**", ".data/**", "docs/**", "Naksha_3D/**", "scripts/**"] },
+    // Served as static files and mounted at run time, so keep them out of the server bundle.
+    outputFileTracingExcludes: { "*": ["./public/tiles/**/*", "./.data/**/*"] },
   },
   async headers() {
     return [
