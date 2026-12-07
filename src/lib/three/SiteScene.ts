@@ -3,9 +3,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { area, bbox, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
 import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
-import { beam, buildingsMesh, crown, disc, extrude, flat, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
+import { beam, buildingsMesh, crown, disc, extrude, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { LAYERS, LAYER_LABEL, type LayerKey } from "./layers";
-import { FLAG_COLORS, GREEN, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
+import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
 
 export type { LayerKey };
 export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "windows";
@@ -37,7 +37,7 @@ export class SiteScene {
   private raf = 0; private dirty = true; private last = 0; private alive = true;
   private explode = { now: 0, from: 0, to: 0, t0: 0 };
   private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; done?: () => void } | null = null;
-  private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number; back: [THREE.Vector3, THREE.Vector3] } | null = null;
+  private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
   private sunDir = new THREE.Vector3(0.4, 0.8, 0.3); private visible: Record<LayerKey, boolean>; private selected = -1; private mode: ColorMode = "plain";
   private abort = new AbortController();
@@ -49,7 +49,7 @@ export class SiteScene {
     this.visible = Object.fromEntries(LAYERS.map((k) => [k, true])) as Record<LayerKey, boolean>;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.ratio = Math.min(devicePixelRatio, 2);
-    this.renderer.setPixelRatio(this.ratio); this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
+    this.renderer.setPixelRatio(this.ratio); this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     el.appendChild(this.renderer.domElement); Object.assign(this.renderer.domElement.style, { display: "block", touchAction: "none" });
     const R = site.radius; this.camera = new THREE.PerspectiveCamera(38, 1, 1, R * 14);
@@ -59,13 +59,23 @@ export class SiteScene {
     this.controls.addEventListener("change", () => this.touch());
     this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(4096, 4096); s.bias = -0.0004; s.normalBias = 0.35; s.radius = 2.5;
     const c = s.camera; c.left = c.bottom = -R * 1.05; c.right = c.top = R * 1.05; c.near = 10; c.far = R * 5;
-    this.scene.add(this.sun, this.sun.target, this.sky, this.design, this.hover, ...LAYERS.map((k) => this.groups[k]));
+    this.dome.scale.setScalar(site.radius * 8); this.dome.renderOrder = -10; this.dome.visible = false; this.dome.frustumCulled = false; this.scene.add(this.dome, this.sun, this.sun.target, this.sky, this.design, this.hover, ...LAYERS.map((k) => this.groups[k]));
     this.build(); this.setTheme(theme); this.bind();
-    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.raf = requestAnimationFrame(this.tick);
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.camera.position.copy(this.fit(this.home, 0)[0]); this.raf = requestAnimationFrame(this.tick);
   }
 
   // ---------------------------------------------------------------- build
   private mat(o: THREE.MeshStandardMaterialParameters) { return new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o }); }
+  /** Fine grain so ground and tarmac hold up at eye level. Fades out with distance. */
+  private grain(m: THREE.MeshStandardMaterial, scale: number, amount: number) {
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+varying vec3 vW; float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+1.),f.x),f.y);}`)
+        .replace("#include <color_fragment>", `#include <color_fragment>\n{vec2 q=vW.xz*${scale.toFixed(2)}; float fd=1.-smoothstep(.3,1.2,fwidth(q.x)+fwidth(q.y)); float n=gn(q)*.5+gn(q*2.7)*.3+gh(floor(q*9.))*.2*(1.-smoothstep(.02,.1,fwidth(q.x))); diffuseColor.rgb*=1.+(n-.5)*${amount.toFixed(2)}*fd+(gn(vW.xz*.045)-.5)*.1;}`);
+    }; return m;
+  }
   private add(k: LayerKey, g: THREE.BufferGeometry, m: THREE.Material, o: { cast?: boolean; receive?: boolean; tag?: string; order?: number } = {}) {
     const x = new THREE.Mesh(g, m); x.castShadow = !!o.cast; x.receiveShadow = o.receive !== false; x.userData.tag = o.tag; if (o.order) x.renderOrder = o.order; this.groups[k].add(x); return x;
   }
@@ -83,8 +93,8 @@ export class SiteScene {
     };
     // land and green
     let low = Infinity; for (let a = 0; a < 64; a++) low = Math.min(low, g([Math.cos(a / 10.186) * R, Math.sin(a / 10.186) * R]));
-    this.add("land", disc(R, g), this.mat({}), { tag: "land" }); this.add("land", skirt(R, g, low - R * 0.045), this.mat({ side: THREE.DoubleSide }), { tag: "cut", receive: false });
-    this.add("green", disc(R, g, { lift: 0.06 }), this.mat({ transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { tag: "green", order: 1 });
+    this.add("land", disc(R, g), this.grain(this.mat({}), 1.4, 0.3), { tag: "land" }); this.add("land", skirt(R, g, low - R * 0.045), this.mat({ side: THREE.DoubleSide }), { tag: "cut", receive: false });
+    this.add("green", disc(R, g, { lift: 0.06 }), this.grain(this.mat({ transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 2.6, 0.42), { tag: "green", order: 1 });
     // water sits level at its own lowest bank
     const w = new Mesher();
     for (const p of s.ground) if (p.k === "water") { const c = this.clipRing(p.rings[0]); if (c.length < 3) continue; const y = c.reduce((m, q) => Math.min(m, g(q)), Infinity); flat(w, [c], (q) => Math.max(y + 0.2, g(q) + 0.12)); }
@@ -97,7 +107,7 @@ export class SiteScene {
       const k = r.c === "standard_gauge" ? "rail" : ["motorway", "trunk", "primary", "secondary"].includes(r.c) ? "major" : ["footway", "path", "steps", "track", "cycleway", "pedestrian", "bridleway"].includes(r.c) ? "path" : "road";
       for (const c of clip(r.line)) { ribbon(kinds[k][0], c, r.w, (p) => g(p) + kinds[k][1]); if (k === "major") this.dashes(marks, c, (p) => g(p) + 0.27); }
     }
-    Object.entries(kinds).forEach(([k, [m]], i) => { if (m.count) this.add("roads", m.build(), this.mat({ polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i }), { tag: k, order: 2 + i }); });
+    Object.entries(kinds).forEach(([k, [m]], i) => { if (m.count) this.add("roads", m.build(), this.grain(this.mat({ polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i }), 3.2, 0.26), { tag: k, order: 2 + i }); });
     if (marks.count) this.add("roads", marks.build(), this.mat({ polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }), { tag: "mark", order: 7 });
     // elevated metro and flyovers
     const deck = new Mesher(), trim = new Map<string, Mesher>();
@@ -126,6 +136,14 @@ export class SiteScene {
     LAYERS.forEach((k, i) => { if (!i) return; const l = rim(0), p = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); p.position.y = -1; l.userData.rim = p.userData.plate = true; this.groups[k].add(l, p); this.rings.push(l, p); });
     const guide = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return [new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R), new THREE.Vector3(Math.cos(a) * R, 1, Math.sin(a) * R)]; })), new THREE.LineDashedMaterial({ transparent: true, opacity: 0, dashSize: 0.012, gapSize: 0.012 })); guide.computeLineDistances(); guide.name = "guide"; this.scene.add(guide);
   }
+  private dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uSun: { value: new THREE.Vector3() }, uDay: { value: 1 } },
+    vertexShader: "varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+    fragmentShader: `varying vec3 d; uniform vec3 uSun; uniform float uDay; void main(){ vec3 v=normalize(d); float h=max(v.y,0.), s=max(dot(v,uSun),0.), low=1.-smoothstep(.0,.35,uSun.y);
+      vec3 top=mix(vec3(.012,.02,.045),vec3(.16,.36,.68),uDay), hor=mix(vec3(.04,.055,.085),vec3(.7,.82,.9),uDay); hor=mix(hor,vec3(.95,.55,.3),low*uDay*pow(s,3.)*.8);
+      vec3 c=mix(hor,top,pow(h,.55)); c+=vec3(1.,.8,.5)*(pow(s,420.)*1.4+pow(s,12.)*.12)*uDay; gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
   private clipRing(r: Ring): Ring { // Sutherland-Hodgman against a 64-gon rim
     let out = r; const N = 64, R = this.site.radius * 0.9995;
     for (let i = 0; i < N && out.length; i++) { const a = ((i + 0.5) / N) * 2 * Math.PI, nx = Math.cos(a), ny = Math.sin(a), lim = R * Math.cos(Math.PI / N), sd = (p: P) => lim - p[0] * nx - p[1] * ny, next: Ring = []; out.forEach((p, k) => { const q = out[(k + 1) % out.length], s = sd(p), t = sd(q); if (s >= 0) next.push(p); if (s >= 0 !== t >= 0) { const u = s / (s - t); next.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]); } }); out = next; }
@@ -135,9 +153,12 @@ export class SiteScene {
   private buildTrees() {
     const t = this.site.trees, bins: number[][] = [[], [], []]; t.forEach((x, i) => bins[Math.floor(x.r * 2.999)].push(i));
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.8, 1, 5, 1, true), this.mat({}), t.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); trunk.userData.tag = "trunk";
+    const leaf = this.mat({ vertexColors: true, roughness: 1, map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide });
+    // light both faces of a leaf card the same way, or half of every crown turns black
+    leaf.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0")); };
     const width = (h: number, r: number) => h * (0.62 + 0.28 * r);
     bins.forEach((ids, v) => {
-      if (!ids.length) return; const c = new THREE.InstancedMesh(crown(v + 1), this.mat({ vertexColors: true, roughness: 1 }), ids.length); c.userData.tag = "crown"; c.userData.ids = ids; c.castShadow = true; c.receiveShadow = true;
+      if (!ids.length) return; const c = new THREE.InstancedMesh(crown(v + 1), leaf, ids.length); c.userData.tag = "crown"; c.userData.ids = ids; c.castShadow = true;
       ids.forEach((i, k) => { const x = t[i], y = this.ground(x.at), w = width(x.h, x.r); c.setMatrixAt(k, m.compose(new THREE.Vector3(x.at[0], y + x.h * 0.04, -x.at[1]), q.setFromAxisAngle(up, x.r * 40), new THREE.Vector3(w, x.h, w))); trunk.setMatrixAt(i, m.compose(new THREE.Vector3(x.at[0], y + x.h * 0.2, -x.at[1]), q.identity(), new THREE.Vector3(0.03 * x.h, x.h * 0.46, 0.03 * x.h))); });
       c.computeBoundingSphere(); this.groups.trees.add(c);
     });
@@ -160,6 +181,7 @@ if(vWall.x>=0.){
   float win=smoothstep(wx-e.x,wx+e.x,f.x)*(1.-smoothstep(1.-wx-e.x,1.-wx+e.x,f.x))*smoothstep(.3-e.y,.3+e.y,f.y)*(1.-smoothstep(hi-e.y,hi+e.y,f.y));
   win*=step(.6,vWall.y)*step(h21(id+vSeed*91.),.9);
   float slab=1.-smoothstep(.035,.035+e.y*2.,f.y);
+  float shop=step(.45,fract(vSeed*13.))*step(vWall.y,fl)*step(6.,vTall); win=mix(win,smoothstep(.06-e.x,.06+e.x,f.x)*(1.-smoothstep(.94-e.x,.94+e.x,f.x))*step(.02,f.y)*(1.-smoothstep(.72-e.y,.72+e.y,f.y)),shop);
   diffuseColor.rgb*=mix(1.,.86,slab*fade); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.18,.2)+.08*h21(id),win*fade*.82);
   diffuseColor.rgb*=mix(.74,1.,smoothstep(-.2,4.5,vWall.y));
   gGlass=win*fade; gLit=step(.58,h21(id*1.7+vSeed*37.))*win*max(fade,.12*uWindows);
@@ -185,7 +207,7 @@ if(vWall.x>=0.){
   private paintGreen(m: THREE.MeshStandardMaterial) {
     const N = 2048, R = this.site.radius, cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d")!, at = (p: P) => [((p[0] + R) / R / 2) * N, (1 - (p[1] + R) / R / 2) * N] as const;
     const order = ["industrial", "military", "campus", "medical", "farm", "scrub", "grass", "wetland", "cemetery", "sport", "park", "wood", "apron"];
-    for (const k of order) for (const p of this.site.ground) if (p.k === k) { x.fillStyle = GREEN[this.theme][k]; x.beginPath(); for (const r of p.rings) { r.forEach((q, i) => (i ? x.lineTo(...at(q)) : x.moveTo(...at(q)))); x.closePath(); } x.fill("evenodd"); }
+    for (const k of order) for (const p of this.site.ground) if (p.k === k) { x.fillStyle = GREEN_LIT[this.theme][k]; x.beginPath(); for (const r of p.rings) { r.forEach((q, i) => (i ? x.lineTo(...at(q)) : x.moveTo(...at(q)))); x.closePath(); } x.fill("evenodd"); }
     m.map?.dispose(); m.map = new THREE.CanvasTexture(cv); m.map.colorSpace = THREE.SRGBColorSpace; m.map.anisotropy = 8; m.needsUpdate = true;
   }
   colorBuildings(mode: ColorMode) {
@@ -223,9 +245,9 @@ if(vWall.x>=0.){
   }
   private light() {
     const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
-    this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.4 : 3.1) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
-    this.sky.intensity = (dark ? 0.7 : 0.55) + (dark ? 0.9 : 1.25) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
-    const walk = !!this.walk, bg = walk ? new THREE.Color().setHSL(0.57, 0.42, 0.07 + 0.72 * day) : new THREE.Color(c.bg).multiplyScalar(walk ? 1 : 0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.35, R * 1.5) : null; this.touch();
+    this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.6 : 3.4) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
+    this.sky.intensity = (dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
+    const walk = !!this.walk; this.dome.visible = walk; const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
   }
   private reshadow() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
 
@@ -243,11 +265,18 @@ if(vWall.x>=0.){
 
   // ---------------------------------------------------------------- camera
   private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, done }; this.touch(); }
-  view(k: "home" | "top" | "axon") { const R = this.site.radius; this.go(k === "top" ? new THREE.Vector3(0, R * 3.3, 0.01) : k === "axon" ? new THREE.Vector3(R * 1.7, R * 1.75, R * 1.7) : new THREE.Vector3(R * 1.15, R * 1.25, R * 1.75), new THREE.Vector3()); }
+  /** Where to stand so a round model of radius R and height H fills the free part of the screen. */
+  private fit(dir: THREE.Vector3, H: number) {
+    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = (38 * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - this.free.top - 110) / h), fw = Math.max(0.3, (w - this.free.left - (H ? 190 : 40)) / w);
+    const tall = R * d.y + (H / 2) * Math.sqrt(1 - d.y * d.y), dist = Math.max(tall / (Math.tan(v) * fh), R / (Math.tan(v) * (w / h) * fw)) + R * 0.75, c = new THREE.Vector3(0, H / 2, 0); return [c.clone().addScaledVector(d, dist), c] as const;
+  }
+  private home = new THREE.Vector3(0.5, 0.62, 0.8);
+  view(k: "home" | "top" | "axon") { this.go(...this.fit(k === "top" ? new THREE.Vector3(0, 1, 0.001) : k === "axon" ? new THREE.Vector3(1, 0.82, 1) : this.home, 0)); }
   focus(p: P, d = 90) { const t = new THREE.Vector3(p[0], this.ground(p) + 4, -p[1]), v = this.camera.position.clone().sub(this.controls.target).normalize(); v.y = Math.max(0.55, v.y); this.go(t.clone().addScaledVector(v.normalize(), d), t); }
   setExplode(on: boolean) {
-    if (this.walk) this.stopWalk(); const R = this.site.radius, to = on ? 1 : 0; this.explode = { now: this.explode.now, from: this.explode.now, to, t0: performance.now() };
-    if (on) { const h = this.gap() * (LAYERS.length - 1); this.go(new THREE.Vector3(R * 2.5, h * 0.5 + R * 2.1, R * 2.9), new THREE.Vector3(0, h * 0.46, 0), 1500); } else this.go(new THREE.Vector3(R * 1.15, R * 1.25, R * 1.75), new THREE.Vector3(), 1300);
+    const to = on ? 1 : 0; if (this.explode.to === to) return; if (this.walk) this.stopWalk();
+    this.explode = { now: this.explode.now, from: this.explode.now, to, t0: performance.now() };
+    if (on) this.go(...this.fit(new THREE.Vector3(0.55, 0.5, 0.85), this.gap() * (LAYERS.length - 1)), 1500); else this.go(...this.fit(this.home, 0), 1300);
     this.touch();
   }
   private gap() { return this.site.radius * 0.36; }
@@ -265,10 +294,10 @@ if(vWall.x>=0.){
     if (this.walk) return; if (this.explode.to) { this.explode = { now: 0, from: 0, to: 0, t0: 0 }; this.stepExplode(performance.now()); }
     const p = at && !this.blocked(at) ? at : this.streetNear([0, 0]), g = this.ground(p); this.controls.enabled = false;
     const r = this.site.roads.find((x) => x.line.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)), i = r ? r.line.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) : 0, n = r ? r.line[i + 1] ?? r.line[i - 1] : ([p[0], p[1] + 1] as P), yaw = Math.atan2(-(n[0] - p[0]), n[1] - p[1]);
-    const back: [THREE.Vector3, THREE.Vector3] = [this.camera.position.clone(), this.controls.target.clone()], eye = new THREE.Vector3(p[0], g + EYE, -p[1]);
-    this.go(eye, eye.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))), 1400, () => { this.walk = { yaw, pitch: 0, keys: new Set(), bob: 0, back }; this.camera.near = 0.1; this.camera.fov = 68; this.resize(); this.light(); this.ev.walk?.(true); });
+    const eye = new THREE.Vector3(p[0], g + EYE, -p[1]);
+    this.go(eye, eye.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))), 1400, () => { this.walk = { yaw, pitch: 0, keys: new Set(), bob: 0 }; this.camera.near = 0.1; this.camera.fov = 68; this.resize(); this.light(); this.ev.walk?.(true); });
   }
-  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); this.go(w.back[0], w.back[1], 1100, () => { this.controls.enabled = true; }); this.ev.walk?.(false); }
+  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); this.go(...this.fit(this.home, 0), 1200, () => { this.controls.enabled = true; }); this.ev.walk?.(false); }
   key(k: string, on: boolean) { if (this.walk) { if (on) this.walk.keys.add(k); else this.walk.keys.delete(k); this.touch(); } }
   look(dx: number, dy: number) { if (!this.walk) return; this.walk.yaw -= dx * 0.0023; this.walk.pitch = Math.max(-1.3, Math.min(1.3, this.walk.pitch - dy * 0.0023)); this.touch(); }
   private streetNear(c: P): P { let best: P = c, m = Infinity; for (const r of this.site.roads) if (!r.bridge && !r.tunnel && r.c !== "standard_gauge") for (const p of r.line) { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < m && Math.hypot(...p) < this.site.radius * 0.95 && !this.blocked(p)) { m = d; best = p; } } return best; }
@@ -276,7 +305,7 @@ if(vWall.x>=0.){
   private stepWalk(dt: number) {
     const w = this.walk!, k = w.keys, f = +(k.has("w") || k.has("arrowup")) - +(k.has("s") || k.has("arrowdown")), s = +(k.has("d") || k.has("arrowright")) - +(k.has("a") || k.has("arrowleft")), moving = !!(f || s), c = this.camera.position;
     if (moving) { const L = Math.hypot(f, s), v = (k.has("shift") ? 9 : 3.2) * dt, dx = ((-Math.sin(w.yaw) * f + Math.cos(w.yaw) * s) / L) * v, dy = ((Math.cos(w.yaw) * f + Math.sin(w.yaw) * s) / L) * v, p: P = [c.x, -c.z]; if (!this.blocked([p[0] + dx, p[1]])) p[0] += dx; if (!this.blocked([p[0], p[1] + dy])) p[1] += dy; c.x = p[0]; c.z = -p[1]; w.bob += v * 1.9; }
-    const y = this.ground([c.x, -c.z]) + EYE + (moving ? Math.sin(w.bob) * 0.035 : 0); c.y += (y - c.y) * Math.min(1, dt * 14); this.camera.rotation.set(w.pitch, w.yaw, 0, "YXZ"); return moving;
+    const y = this.ground([c.x, -c.z]) + EYE + (moving ? Math.sin(w.bob) * 0.035 : 0); c.y += (y - c.y) * Math.min(1, dt * 14); this.camera.rotation.set(w.pitch, w.yaw, 0, "YXZ"); this.dome.position.copy(c); return moving;
   }
 
   // ---------------------------------------------------------------- input
@@ -296,7 +325,7 @@ if(vWall.x>=0.){
   touch() { this.dirty = true; }
   private free = { left: 0, top: 0 };
   /** Pixels covered by panels on the left and top, so the model stays centred in what is left. */
-  setInsets(left: number, top: number) { this.free = { left, top }; this.resize(); }
+  setInsets(left: number, top: number) { const first = !this.free.top; this.free = { left, top }; this.resize(); if (first) this.camera.position.copy(this.fit(this.home, 0)[0]); }
   private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; const k = this.walk ? 0 : 0.5; this.camera.setViewOffset(w, h, -this.free.left * k, -this.free.top * k, w, h); this.camera.updateProjectionMatrix(); this.touch(); }
   private tick = (now: number) => {
     if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
