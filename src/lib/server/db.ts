@@ -1,0 +1,74 @@
+import "server-only";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+
+/**
+ * One SQL interface, two engines:
+ *   - DATABASE_URL set: a real PostgreSQL server (Docker, production).
+ *   - otherwise: PGlite, the same PostgreSQL running inside this process, saved in ./.data.
+ * Map data is not stored here. It is read-only and served as static tiles.
+ */
+interface Db {
+  query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text NOT NULL UNIQUE,
+  name text NOT NULL,
+  password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS projects (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  state jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS projects_user ON projects(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS api_cache (
+  key text PRIMARY KEY,
+  body jsonb NOT NULL,
+  expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key text PRIMARY KEY,
+  hits integer NOT NULL,
+  resets_at timestamptz NOT NULL
+);`;
+
+async function connect(): Promise<Db> {
+  const url = process.env.DATABASE_URL;
+  if (url) {
+    const { Pool } = await import("pg");
+    const pool = new Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 5000 });
+    pool.on("error", (e) => console.error("postgres pool error:", e.message));
+    await pool.query(SCHEMA);
+    return { query: async (sql, params) => (await pool.query(sql, params)).rows as never };
+  }
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_EMBEDDED_DB !== "1")
+    throw new Error("DATABASE_URL is required in production");
+  const { PGlite } = await import("@electric-sql/pglite");
+  const dir = process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pg");
+  if (dir !== "memory://") mkdirSync(path.dirname(dir), { recursive: true });
+  const lite = new PGlite(dir);
+  await lite.exec(SCHEMA);
+  return { query: async (sql, params) => (await lite.query(sql, params as never[])).rows as never };
+}
+
+// Survives hot reloads in development; a failed connection is retried on the next call.
+const g = globalThis as { __nakshaDb?: Promise<Db> };
+export async function sql<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]> {
+  g.__nakshaDb ??= connect().catch((e) => { g.__nakshaDb = undefined; throw e; });
+  return (await g.__nakshaDb).query<T>(text, params);
+}
