@@ -1,65 +1,74 @@
 <div align="center">
 
-<img src="public/icon.svg" width="76" alt="Naksha logo">
+<img src="public/og.jpg" width="100%" alt="Naksha: Bengaluru, layer by layer. Walk it, pull it apart, plan on it.">
 
-# Naksha
+<br><br>
 
-**Bengaluru as one 3D model: 20 lakh buildings, the metro, lakes, drains and trees.**<br>
-Walk through it, watch its shadows, see where water collects, and test a plot before you build.
+**The whole city as one 3D model: 20 lakh buildings, the metro, lakes, drains and trees.**<br>
+Walk a street, watch its shadows, see where water collects, and test a plot before you build.
 
-[Run it](#-run-it) &nbsp;·&nbsp; [Features](#-what-you-can-do) &nbsp;·&nbsp; [Data](#-where-the-data-comes-from) &nbsp;·&nbsp; [Limits](#-what-it-does-not-do) &nbsp;·&nbsp; [How it works](#-how-it-works)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-c42a61?style=flat-square)](LICENSE)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-10201a?style=flat-square&logo=nextdotjs)
+![Three.js](https://img.shields.io/badge/Three.js-3D-10201a?style=flat-square&logo=threedotjs)
+![MapLibre](https://img.shields.io/badge/MapLibre-map-10201a?style=flat-square&logo=maplibre)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-187048?style=flat-square&logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-187048?style=flat-square&logo=docker&logoColor=white)
 
-![Next.js 15](https://img.shields.io/badge/Next.js-15-10201a?style=flat-square)
-![Three.js](https://img.shields.io/badge/Three.js-WebGL-10201a?style=flat-square)
-![MapLibre](https://img.shields.io/badge/MapLibre-GL-10201a?style=flat-square)
-![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-187048?style=flat-square)
-![Docker](https://img.shields.io/badge/Docker-ready-187048?style=flat-square)
-![Open data](https://img.shields.io/badge/map%20data-open-c42a61?style=flat-square)
-
-<br>
-
-![Halasuru in Naksha, pulled apart into its layers](public/shots/explode-light.webp)
+[**Run it**](#-run-it) &nbsp;·&nbsp; [**Features**](#-everything-else) &nbsp;·&nbsp; [**Data**](#-where-the-data-comes-from) &nbsp;·&nbsp; [**Limits**](#-what-it-does-not-do) &nbsp;·&nbsp; [**How it works**](#-how-it-works) &nbsp;·&nbsp; [**Licence**](#-licence)
 
 </div>
 
 <br>
 
-## ✨ What it is
+## 🥞 Pull any place apart
 
-Pick a circle anywhere in Bengaluru Urban or Bengaluru North (formerly Bangalore Rural). Naksha builds that place
-from open data, then every tool works on the same model.
+Pick a circle anywhere in Bengaluru Urban or Bengaluru North (formerly Bangalore Rural). One button lifts it into a tower
+of 27 plates: the model's own 7 layers, and 20 more that read the site. See them as a tower, side by side or one by one.
 
-```mermaid
-flowchart LR
-  A([Find a place]) --> B[Open a circle in 3D]
-  B --> C[Walk, shade, explode]
-  B --> D[Check water and ground]
-  B --> E[Place a plot]
-  E --> F{Anything<br>in the way?}
-  F -- yes --> E
-  F -- no --> G[Shape the building]
-  C & D & G --> H([Save or export])
-  classDef step fill:#e8efe8,stroke:#187048,color:#12201a
-  classDef end1 fill:#c42a61,stroke:#12201a,color:#ffffff
-  class B,C,D,E,F,G step
-  class A,H end1
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/explode-dark.webp"><img src="public/shots/explode-light.webp" alt="Halasuru lifted into a tower of 27 plates" width="100%"></picture>
 
-| City map | Street level | Water |
-| :---: | :---: | :---: |
-| ![City map around Halasuru Lake](public/shots/city-light.webp) | ![A Jayanagar street at eye level](public/shots/walk-light.webp) | ![Waterlogging map](public/shots/water-light.webp) |
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/plates-dark.webp"><img src="public/shots/plates-light.webp" alt="The same 27 plates side by side" width="100%"></picture>
+
+<details>
+<summary><b>All 27 plates</b></summary>
+
+| Group | Plates |
+| --- | --- |
+| **Model** | Ground, parks and land use, lakes and drains, roads, metro and flyovers, buildings, trees |
+| **Buildings** | City blocks, building use, building height, floors, floor area |
+| **Places** | Business, facilities, walking time, people |
+| **Ground** | Contours, slope, waterlogging, ground heat, vegetation |
+| **Sun and wind** | Shadow now, hours of sun, open sky, roof sun, wind, sun path |
+
+Each one has its colour key, what it found at this site, and where the figures come from.
+
+</details>
 
 <br>
 
-## 🧰 What you can do
+## 🚶 Walk it, then plan on it
+
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/walk-dark.webp"><img src="public/shots/walk-light.webp" alt="A Jayanagar street at eye level"></picture><br><b>Street level</b><br>Drop to eye height and walk. Walls stop you, and after sunset the windows light up.</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/build-dark.webp"><img src="public/shots/build-light.webp" alt="A plot placed on open ground in Yelahanka"></picture><br><b>Place a building</b><br>A plot cannot land on a building, road, lake, drain buffer, park or flyover.</td>
+</tr>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/water-dark.webp"><img src="public/shots/water-light.webp" alt="The waterlogging map"></picture><br><b>Where water collects</b><br>A waterlogging map that answers to a rainfall slider or the live forecast.</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/city-dark.webp"><img src="public/shots/city-light.webp" alt="The city map around Halasuru Lake"></picture><br><b>The whole city</b><br>Every mapped building at its height, with the metro and flyovers raised on piers.</td>
+</tr>
+</table>
+
+<br>
+
+## 🧰 Everything else
 
 | | |
 | --- | --- |
-| 🏙️ **See the whole city**<br>Buildings at their heights, real tree positions, raised metro and flyovers with piers, lakes, drains, wards, contours and satellite imagery. Every layer switches on and off. | 🚶 **Walk a street**<br>Drop to eye level and move with W A S D or on-screen arrows. Walls stop you. After sunset the windows light up. |
-| 🥞 **Take it apart**<br>One button lifts the model into its 7 layers and deals out 20 more that read the site: use, height, floors, density, walking time, people, heat, greenery, waterlogging, shade, hours of sun, wind and others. Click one for its key, its finding and its source. | ☀️ **Follow the sun**<br>Any date and hour, with the sun's true path over Bengaluru and shadows from buildings and trees. Play a whole day. |
-| 💧 **Read the water**<br>A waterlogging map that answers to a rainfall slider or the live forecast, a heatmap of buildings on lakes and drain buffers, 111 lost lakes, and a ranking of all 369 wards. | 🏗️ **Place a building**<br>Plots cannot be dropped on buildings, roads, lakes, drain buffers, parks or flyovers. Open ground gets setbacks, height, floor area and the source of each limit. |
-| 🤖 **Ask the copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through ten checked actions and only quotes figures they return. | 📦 **Take it with you**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
-| 🌦️ **Know the climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
+| ☀️ **Sun and shadows**<br>Any date and hour, with the sun's true path over Bengaluru. Play a whole day. | 🏗️ **Building rules**<br>Setbacks, height and floor area for your plot, with the source of each limit. |
+| 🌊 **Lakes and drains**<br>A heatmap of buildings on lakes and drain buffers, 111 lost lakes, and all 369 wards ranked. | 🌦️ **Climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. |
+| 🤖 **Copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through ten checked actions. | 📦 **Exports**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
+| 🔐 **Accounts**<br>Email, or Google, Microsoft, GitHub, LinkedIn, Facebook and Discord once you add their keys. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
 
 <br>
 
@@ -192,6 +201,15 @@ container runs without root on a read-only disk, and the database has no public 
 | `docs/hackathon` | Material from the first version. Its claims do not describe this app |
 
 </details>
+
+<br>
+
+## 📄 Licence
+
+The code is [MIT](LICENSE): use it, change it and ship it, and keep the copyright notice.
+
+**The map data is not covered by that.** It belongs to the sources above and keeps their terms. It is not in this
+repository: `scripts/pipeline` downloads it. Keep "© OpenStreetMap contributors, Overture Maps" with anything you publish.
 
 <br>
 
