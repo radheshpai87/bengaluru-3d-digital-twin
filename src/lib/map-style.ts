@@ -96,4 +96,14 @@ export function cityStyle(theme: Theme, origin: string, mode: ColorMode): StyleS
     layers: L.filter((l) => l.id !== "risk" && l.id !== "encroach").map((l) => (OFF.has(l.id) ? ({ ...l, layout: { ...l.layout, visibility: "none" } } as LayerSpecification) : l)),
   };
 }
+/** With the satellite picture on, the drawn map steps back: buildings turn to glass so their real roofs show, and roads, lakes and parks become a light hint. */
+/** How solid buildings are over the photo: hardly there from straight above, where the picture says it all, and with a body of their own once the map is tilted. */
+export const glass = (pitch: number, mode: ColorMode) => (mode === "plain" ? 0.12 + 0.5 * Math.min(1, Math.max(0, (pitch - 8) / 42)) : 0.45 + 0.35 * Math.min(1, pitch / 50));
+export function overPhoto(on: boolean, theme: Theme, mode: ColorMode, pitch: number): [id: string, name: string, value: unknown][] {
+  const name = { "text-color": "#ffffff", "text-halo-color": "rgba(10,18,15,.85)", "text-halo-width": 1.6 }, look: Record<string, Record<string, unknown>> = {
+    buildings: { "fill-extrusion-opacity": glass(pitch, mode), ...(mode === "plain" ? { "fill-extrusion-color": ["case", ["boolean", ["feature-state", "on"], false], "#e0457b", theme === "dark" ? "#b9b3a6" : "#e4dac8"] } : {}) },
+    water: { "fill-opacity": 0.22 }, "road-glow": { "line-opacity": 0 }, "road-case": { "line-opacity": 0 }, road: { "line-opacity": 0.3 }, "road-path": { "line-opacity": 0.25 }, rail: { "line-opacity": 0.5 },
+    "road-name": name, "green-name": name, "water-name": name, "station-name": name, "ward-name": name, places: name };
+  const base = cityStyle(theme, "", mode).layers as { id: string; paint?: Record<string, unknown> }[]; return Object.entries(look).flatMap(([id, p]) => { const l = base.find((x) => x.id === id); return l ? Object.entries(p).map(([k, v]): [string, string, unknown] => [id, k, on ? v : l.paint?.[k]]) : []; });
+}
 export const RISK_LAYERS = (["risk", "encroach"] as const).map((id) => ({ id, type: "raster" as const, source: id, paint: { "raster-opacity": 0.75, "raster-fade-duration": 0 } }));

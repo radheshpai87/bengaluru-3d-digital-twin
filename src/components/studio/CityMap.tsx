@@ -8,7 +8,7 @@ import { Frame } from "@/lib/geo/geometry";
 import { loadRisk, paintRisk } from "@/lib/geo/risk";
 import { archive } from "@/lib/geo/range";
 import { cityTiles, TERRAIN, TILES } from "@/lib/geo/tiles";
-import { buildingColor, CITY_LAYERS, cityStyle, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
+import { buildingColor, CITY_LAYERS, cityStyle, glass, overPhoto, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
 import { BOUNDS, CENTER, inRegion } from "@/lib/region";
 import { useStudio } from "@/lib/store";
 import { boot } from "@/lib/boot";
@@ -69,7 +69,7 @@ export default function CityMap({ hidden }: { hidden: boolean }) {
     return () => { on = false; };
   }, [styleAt, layers, rain]);
   useEffect(() => { const map = cityMap.current; if (!map || !styleAt) return; for (const [k, v] of Object.entries(CITY_LAYERS)) for (const id of v.ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", layers[k as CityLayer] ? "visible" : "none"); }, [layers, styleAt]);
-  useEffect(() => { const map = cityMap.current; if (!map || !styleAt || !map.getLayer("buildings")) return; map.setPaintProperty("buildings", "fill-extrusion-color", ["case", ["boolean", ["feature-state", "on"], false], "#e0457b", buildingColor(color, theme)]); }, [color, styleAt, theme]);
+  useEffect(() => { const map = cityMap.current; if (!map || !styleAt || !map.getLayer("buildings")) return; map.setPaintProperty("buildings", "fill-extrusion-color", ["case", ["boolean", ["feature-state", "on"], false], "#e0457b", buildingColor(color, theme)]); for (const [id, k, v] of overPhoto(layers.satellite, theme, color, map.getPitch())) if (map.getLayer(id)) map.setPaintProperty(id, k as never, v as never); if (!layers.satellite) return; let was = -9; const f = () => { const p = map.getPitch(); if (Math.abs(p - was) > 2 && map.getLayer("buildings")) { was = p; map.setPaintProperty("buildings", "fill-extrusion-opacity", glass(p, color)); } }; map.on("pitch", f); map.on("pitchend", f); return () => { map.off("pitch", f); map.off("pitchend", f); }; }, [color, styleAt, theme, layers.satellite]);
   useEffect(() => { const map = cityMap.current; if (!map || !styleAt || !picked || hidden) return; const f = { source: "city", sourceLayer: "buildings", id: picked.id }; map.setFeatureState(f, { on: true }); return () => { if (cityMap.current === map && map.getSource("city")) map.setFeatureState(f, { on: false }); }; }, [picked, styleAt, hidden]);
   useEffect(() => { const map = cityMap.current; if (!map || !styleAt) return; map.getCanvas().style.cursor = choosing ? "crosshair" : ""; const s = map.getSource("pick") as GeoJSONSource | undefined; if (choosing) { const c = map.getCenter(); s?.setData(circle(c.lng, c.lat, radius)); } else s?.setData(EMPTY); }, [choosing, radius, styleAt]);
 
