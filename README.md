@@ -72,13 +72,29 @@ You need [Docker](https://docs.docker.com/get-docker/), Python 3.11 or newer, ab
 ./scripts/docker-up.sh      # builds and starts the app and its database
 ```
 
-Open **http://localhost:3000**. The first run writes a random database password to `.env.docker`. Keep that file.
+Open **http://localhost:3000** and create an account: the map opens only for signed-in people. The first run writes a random database password to `.env.docker`. Keep that file.
 
 | Optional | How |
 | --- | --- |
 | Turn on the copilot | Put a free [Groq key](https://console.groq.com/keys) in `.env.local` as `GROQ_API_KEY=...`, then run `docker-up.sh` again |
+| Add social sign-in | `./scripts/social-login.sh google`, then `docker-up.sh` again. Also `microsoft`, `github`, `linkedin`, `facebook` and `discord` |
 | Put it on the internet | Set `APP_URL=https://your.domain` and `TRUST_PROXY=1` in `.env.docker`, with a TLS proxy such as Caddy in front of port 3000 |
 | Stop it | `docker compose --env-file .env.docker down`. Accounts and projects stay in the `naksha_db` volume |
+
+<details>
+<summary><b>Social sign-in, step by step</b></summary>
+
+1. Run `./scripts/social-login.sh google`. It shows the page to open and the exact address to paste there.
+2. Create the keys on that page and paste them back. They are saved in `.env.local`, which git ignores.
+3. Run `./scripts/docker-up.sh`. The button appears on the sign-in page. To remove it, delete the two lines.
+
+If you later move to your own domain, set `APP_URL` first and add the new callback address with each service:
+`https://your.domain/api/auth/oauth/<service>/callback`.
+
+A matching email never joins two accounts by itself, because whoever registered it here first may not own it.
+People connect a service from their account menu while signed in.
+
+</details>
 
 <details>
 <summary><b>Develop without Docker</b></summary>
@@ -88,7 +104,7 @@ npm install
 npm run dev        # http://localhost:3000, with an embedded PostgreSQL saved in .data/
 npm test           # geometry, sun, rules, exports, passwords
 npm run typecheck && npm run lint
-BASE=http://localhost:3000 node scripts/shots.mjs   # recreate the pictures on this page
+LOGIN=you@example.com:password BASE=http://localhost:3000 node scripts/shots.mjs   # recreate the pictures on this page
 ```
 
 </details>
@@ -107,7 +123,7 @@ BASE=http://localhost:3000 node scripts/shots.mjs   # recreate the pictures on t
 | Ground | Copernicus GLO-30 | 30 m terrain with buildings smoothed out |
 | Ground heat | Landsat 8 and 9 (USGS), clear mornings, March to May 2026 | Surface temperature, not air. True detail is about 100 m |
 | Greenery | Sentinel-2 (Copernicus), January to April 2026 | Dry-season greenness at about 20 m |
-| People | [WorldPop](https://www.worldpop.org) 2025, CC BY 4.0 | Modelled at about 100 m, not a head count |
+| People | [GHS-POP R2023A](https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php), European Commission JRC, CC BY 4.0 | Only the region's 2025 total is used, shared over the floor area of homes. A rough estimate that undercounts crowded areas |
 | Bus stops | [BMTC GTFS](https://github.com/Vonter/bmtc-gtfs) (unofficial, ODbL) | |
 | Weather, air, climate | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use |
 | Satellite picture | Esri World Imagery | Check Esri's terms before commercial use |
@@ -143,10 +159,10 @@ flowchart TB
   end
   subgraph server [Docker]
     N[Next.js] --> D[(PostgreSQL<br>private network)]
-    N --> W[Open-Meteo, Groq]
+    N --> W[Open-Meteo, Groq,<br>social sign-in]
   end
-  T -- byte ranges --> M & S
-  browser <--> N
+  T --> N
+  browser <-- session --> N
   classDef a fill:#e8efe8,stroke:#187048,color:#12201a
   class P,T,M,S,V,K,X,A,N,D,W,O a
 ```
@@ -156,10 +172,10 @@ each layer into one mesh, draws nothing while still, and lowers its resolution b
 of Chickpet, 4,349 buildings, holds 60 frames a second on integrated Intel graphics at 1440 × 900.
 
 **The database holds people's things only**: accounts, sessions, projects and a short cache of weather replies. Map data
-is read-only, so static files serve it faster and with nothing to attack.
+is read-only, so it stays in plain files, outside the public folder, and is read in small pieces by signed-in people.
 
 **Security.** Passwords are hashed with scrypt. Sessions are random tokens in HTTP-only cookies, and only their hashes are
-stored. Sign-in is rate limited, writes are same-origin only, and every page has a nonce-based content policy. The
+stored. Social sign-in uses a one-time state, and PKCE where the service supports it. Sign-in is rate limited, writes are same-origin only, and every page has a nonce-based content policy. The
 container runs without root on a read-only disk, and the database has no public port.
 
 <details>
@@ -167,7 +183,7 @@ container runs without root on a read-only disk, and the database has no public 
 
 | Path | What is in it |
 | --- | --- |
-| `scripts/pipeline` | Downloads open data and builds `public/tiles` |
+| `scripts/pipeline` | Downloads open data and builds `data/tiles` |
 | `src/lib/geo` | Site loading, geometry, sun, shade and density analyses, planning rules, placement check |
 | `src/lib/three` | The 3D scene |
 | `src/components/studio` | The map application |
@@ -180,5 +196,5 @@ container runs without root on a read-only disk, and the database has no public 
 <br>
 
 <div align="center">
-<sub>© OpenStreetMap contributors · Overture Maps Foundation · Google · Microsoft · Meta and WRI · MOD Foundation · Contains modified Copernicus data 2026 · USGS · WorldPop · Open-Meteo · Esri</sub>
+<sub>© OpenStreetMap contributors · Overture Maps Foundation · Google · Microsoft · Meta and WRI · MOD Foundation · Contains modified Copernicus data 2026 · USGS · European Commission JRC · Open-Meteo · Esri</sub>
 </div>
