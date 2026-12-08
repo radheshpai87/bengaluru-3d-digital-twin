@@ -13,4 +13,5 @@ if [ ! -f .env.docker ]; then
   echo "Created .env.docker with a new database password. Keep it: the saved data needs it."
 fi
 docker compose --env-file .env.docker up -d --build --wait
-echo "Naksha is running at http://localhost:${PORT:-3000}"
+P=$( { grep -s "^PORT=" .env.docker || true; } | tail -1 | cut -d= -f2); U=$( { grep -s "^APP_URL=" .env.docker || true; } | tail -1 | cut -d= -f2-)
+echo "Naksha is running at http://localhost:${P:-3000}${U:+, and people reach it at $U}"

@@ -52,4 +52,4 @@ Naksha_3D/
 __pycache__/
 /data/
 .venv-data/
-.env.docker
+.env.docker*

@@ -89,6 +89,7 @@ It is a simulation, not live traffic. It is tuned until main roads run at the sp
 | ☀️ **Sun and shadows**<br>Any date and hour, with the sun's true path over Bengaluru. Play a whole day. | 🏗️ **Building rules**<br>Setbacks, height and floor area for your plot, with the source of each limit. A plot cannot land on a building, road, lake, drain buffer, park or flyover. |
 | 🌊 **Lakes and drains**<br>A heatmap of buildings on lakes and drain buffers, 111 lost lakes, and all 369 wards ranked. | 🌦️ **Climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. |
 | 🤖 **Copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through eleven checked actions. | 📦 **Exports**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
+| 🚇 **Open pages**<br>Station areas for 87 Namma Metro stops and a setback calculator, free to read without an account. | 📱 **On your phone**<br>The map, the tower and the walk all work on a small screen. |
 | 🔐 **Accounts**<br>Email, or Google, Microsoft, GitHub, LinkedIn, Facebook and Discord once you add their keys. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
 
 <br>
@@ -109,7 +110,8 @@ Open **http://localhost:3000** and create an account: the map opens only for sig
 | Turn on the copilot | Put a free [Groq key](https://console.groq.com/keys) in `.env.local` as `GROQ_API_KEY=...`, then run `docker-up.sh` again |
 | Add social sign-in | `./scripts/social-login.sh google`, then `docker-up.sh` again. Also `microsoft`, `github`, `linkedin`, `facebook` and `discord` |
 | Add the sewers | Download the three "Detailed Map" KML files from [OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru) into `data/manual`, then run `./scripts/pipeline/run.sh sewers` |
-| Put it on the internet | Set `APP_URL=https://your.domain` and `TRUST_PROXY=1` in `.env.docker`, with a TLS proxy such as Caddy in front of port 3000 |
+| Put it on the internet | Point a tunnel or TLS proxy (Cloudflare Tunnel, Caddy) at the local address, then run `./scripts/domain.sh naksha.example.com` there |
+| Send it to your server | `./scripts/deploy.sh my-server 3012` copies the code and map files over SSH and starts it on that port |
 | Stop it | `docker compose --env-file .env.docker down`. Accounts and projects stay in the `naksha_db` volume |
 
 <details>
