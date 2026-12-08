@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import { sql } from "./db";
+import { answered, fault } from "./telemetry";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -9,7 +10,7 @@ export class HttpError extends Error {
 
 /** Wraps a route so expected errors become clean JSON and unexpected ones never leak details. */
 export function route<A extends unknown[]>(fn: (req: Request, ...a: A) => Promise<unknown>) {
-  return async (req: Request, ...a: A) => {
+  const run = async (req: Request, ...a: A) => {
     try {
       if (!["GET", "HEAD"].includes(req.method)) sameOrigin(req);
       const out = await fn(req, ...a);
@@ -17,10 +18,13 @@ export function route<A extends unknown[]>(fn: (req: Request, ...a: A) => Promis
     } catch (e) {
       if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
       if (e instanceof ZodError) return NextResponse.json({ error: e.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+      if (req.signal.aborted || (e as { code?: string })?.code === "ECONNRESET") return new Response(null, { status: 499 }); // they left before the request arrived: not an error of ours
       console.error(req.method, new URL(req.url).pathname, e);
+      fault("server", `${req.method} ${new URL(req.url).pathname}`, e);
       return NextResponse.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
     }
   };
+  return async (req: Request, ...a: A) => { const t = performance.now(), res = await run(req, ...a); answered(new URL(req.url).pathname, res.status, performance.now() - t); return res; };
 }
 
 /** Blocks cross-site form posts (CSRF) on top of SameSite cookies. */

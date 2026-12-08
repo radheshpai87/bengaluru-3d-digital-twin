@@ -14,6 +14,7 @@ import CityMap, { cityMap } from "./CityMap";
 import Copilot from "./Copilot";
 import Panel from "./Panel";
 import TopBar from "./TopBar";
+import { watch } from "./watch";
 
 const SiteView = dynamic(() => import("./SiteView"), { ssr: false });
 
@@ -73,8 +74,9 @@ function Hint() {
 }
 function Zoom() { const s = useStudio(), z = (d: number) => cityMap.current?.easeTo({ zoom: cityMap.current.getZoom() + d, duration: 250 }); if (s.site) return null; return <div className="sheet absolute bottom-[4.5rem] right-3 z-10 hidden flex-col p-1 md:flex"><button type="button" aria-label="Zoom in" onClick={() => z(1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"><Plus size={17} /></button><button type="button" aria-label="Zoom out" onClick={() => z(-1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"><Minus size={17} /></button><button type="button" onClick={() => { const m = cityMap.current; m?.easeTo(m.getPitch() > 5 ? { pitch: 0, bearing: 0, duration: 600 } : { pitch: 55, bearing: -18, duration: 600 }); }} className="grid h-9 w-9 place-items-center rounded-md text-xs font-bold hover:bg-ink/5" aria-label="Switch between flat and tilted view">3D</button></div>; }
 
-export default function Studio({ user, notice, sewers }: { user: User; notice: string | null; /** The server has BWSSB sewer lines. */ sewers: boolean }) {
-  const s = useStudio(), once = useRef(false);
+export default function Studio({ user, notice, sewers, banner }: { user: User; notice: string | null; /** Written by an admin, for everyone. */ banner: string; /** The server has BWSSB sewer lines. */ sewers: boolean }) {
+  const s = useStudio(), once = useRef(false), [told, setTold] = useState(false);
+  useEffect(() => watch(), []);
   useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, sewers, error: notice, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); }, [user, notice, sewers]);
   useEffect(() => { const f = () => { if (document.visibilityState === "visible") api<{ user: User | null }>("/api/auth/me").then((r) => { if (r.user) useStudio.getState().set({ user: r.user }); else signInAgain(); }).catch(() => {}); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
   return (
@@ -83,6 +85,7 @@ export default function Studio({ user, notice, sewers }: { user: User; notice: s
       {!s.walking && <TopBar />}<Panel />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
       <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{!s.copilot && !s.picked && s.plate && s.exploded && <PlateCard />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>
       <AnimatePresence>{s.loading && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm" role="status"><div className="flex flex-col items-center gap-4"><motion.div animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1.1, ease: "easeInOut" }}><Mark size={52} /></motion.div><p className="font-display font-bold">{s.loading}</p></div></motion.div>}</AnimatePresence>
+      {banner && !told && !s.walking && <div role="status" className="sheet absolute bottom-24 left-3 right-3 z-20 flex items-start gap-3 p-3.5 text-sm md:bottom-3 md:left-auto md:w-80"><p className="flex-1 leading-relaxed">{banner}</p><button type="button" aria-label="Dismiss the notice" onClick={() => setTold(true)} className="text-muted hover:text-ink"><X size={16} /></button></div>}
       {s.error && <div role="alert" className="sheet absolute bottom-24 left-1/2 z-50 flex w-[min(30rem,calc(100%-1.5rem))] -translate-x-1/2 items-start gap-3 !border-bad p-4 text-sm md:bottom-5"><p className="flex-1">{s.error}</p><button type="button" aria-label="Dismiss" onClick={() => s.set({ error: null })}><X size={16} /></button></div>}
     </main>
   );

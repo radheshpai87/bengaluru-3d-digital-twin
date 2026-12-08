@@ -8,6 +8,7 @@ import { concern, runoff } from "../src/lib/geo/risk";
 import type { SiteModel } from "../src/lib/geo/site";
 import { provider, PROVIDERS, safeNext, type ProviderId } from "../src/lib/oauth";
 import { ProjectInput } from "../src/lib/project";
+import { ALLOWED, box, EDGES, pageOf, percentile, scrub, sourceOf } from "../src/lib/telemetry";
 import { hashPassword, verifyPassword } from "../src/lib/server/password";
 
 const site: SiteModel = {
@@ -61,4 +62,10 @@ describe("social sign-in", () => {
     for (const bad of ["https://evil.in", "//evil.in", "/\\evil.in", "/x\nSet-Cookie: a", "javascript:alert(1)", undefined, ["/a"]]) assert.equal(safeNext(bad), "/studio");
     const q = `/studio?${new URLSearchParams({ lon: "77.6", lat: "12.97", r: "350", name: "St. Mark's Road, Ashok Nagar" })}`; assert.equal(safeNext(q), q);
   });
+});
+describe("counting", () => {
+  it("accepts only the names it knows", () => { assert.ok(ALLOWED.view("/studio") && ALLOWED.use("traffic") && ALLOWED.export("dxf") && ALLOWED["t:site"]("14")); for (const [k, d] of [["view", "/studio?lon=77.6"], ["use", "my secret"], ["use", "constructor"], ["from", "evil.example"], ["t:site", "15"], ["t:page", "-1"], ["device", ""]]) assert.ok(!ALLOWED[k](d), `${k} ${d}`); });
+  it("turns an address into a page and a kind of source, and keeps neither", () => { assert.equal(pageOf("/metro/mg-road"), "/metro/station"); assert.equal(pageOf("/admin"), "other"); assert.equal(sourceOf("https://www.google.co.in/search?q=me", "naksha.in"), "Google"); assert.equal(sourceOf("https://gemini.google.com/app", "naksha.in"), "AI assistants"); assert.equal(sourceOf("https://notgithub.com/", "naksha.in"), "Another site"); assert.equal(sourceOf("http://localhost:3000/about", "localhost:3000"), null); assert.equal(sourceOf("", "x"), "Typed or saved link"); });
+  it("cuts people and places out of errors", () => { const t = scrub("Failed for asha.r@example.com at https://naksha.in/studio?lon=77.606123&name=Home:12:5 id 3f2b8c1e-1111-4222-8333-444455556666 key gsk_abcdefghijklmnop0123456789xyz near 12.971598"); for (const x of ["asha", "example.com", "77.6", "Home", "3f2b8c1e", "gsk_", "12.97"]) assert.ok(!t.includes(x), `${x} in ${t}`); assert.ok(t.includes("https://naksha.in/studio")); assert.equal(scrub("x".repeat(900)).length, 300); });
+  it("finds the time most visits beat", () => { assert.equal(percentile({}, 0.75), null); assert.equal(box(0), 0); assert.equal(box(1e9), EDGES.length); const c: Record<string, number> = {}; for (let ms = 10; ms <= 2000; ms += 10) c[box(ms)] = (c[box(ms)] ?? 0) + 1; assert.ok(Math.abs(percentile(c, 0.5)! - 1000) < 120 && Math.abs(percentile(c, 0.75)! - 1500) < 220); });
 });

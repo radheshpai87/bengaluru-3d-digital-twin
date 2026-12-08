@@ -16,6 +16,6 @@ export const POST = route(async (req) => {
   const ok = await verifyPassword(password, u?.password_hash ?? (await (decoy ??= hashPassword("decoy"))));
   if (!u?.password_hash || !ok) throw new HttpError(401, "Email or password is incorrect.");
   await sql("DELETE FROM rate_limits WHERE key = $1", [`login:${email}`]);
-  await createSession(u.id);
-  return { user: { id: u.id, name: u.name, email } };
+  await createSession(u.id, "Password");
+  return { ok: true };
 });

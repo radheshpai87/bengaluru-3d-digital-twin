@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import { provider, PROVIDERS, safeNext, type ProviderId } from "../oauth";
 import { createSession, currentUser } from "./auth";
 import { sql } from "./db";
+import { settings } from "./settings";
+import { count } from "./telemetry";
 
 const COOKIE = "naksha_oauth", b64 = (n: number) => randomBytes(n).toString("base64url");
 const keys = (id: ProviderId) => { const e = provider(id).env, client = process.env[`${e}_CLIENT_ID`]?.trim(), secret = process.env[`${e}_CLIENT_SECRET`]?.trim(); return client && secret ? { client, secret } : null; };
@@ -44,10 +46,11 @@ export async function finish(req: Request, id: ProviderId): Promise<string> {
     const u = await currentUser(); if (u?.id !== f.link) throw new OAuthError("expired"); if (known && known.user_id !== u.id) throw new OAuthError("taken");
     if (!known) { const r = await sql("INSERT INTO identities (provider, subject, user_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING user_id", [id, who.id, u.id]); if (!r.length) throw new OAuthError("taken"); } return f.next;
   }
-  if (known) { await createSession(known.user_id); return f.next; }
+  if (known) { await createSession(known.user_id, p.label); return f.next; }
+  if (!(await settings()).signups) throw new OAuthError("closed");
   // A matching email never joins two accounts by itself: whoever registered that address here first may not own it.
   // One statement, so two tabs finishing together cannot leave an account with no way in.
   const [made] = await sql<{ user_id: string }>(`WITH u AS (INSERT INTO users (name, email) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING RETURNING id)
     INSERT INTO identities (provider, subject, user_id) SELECT $3, $4, id FROM u RETURNING user_id`, [who.name, who.email, id, who.id]);
-  if (!made) throw new OAuthError("exists"); await createSession(made.user_id); return f.next;
+  if (!made) throw new OAuthError("exists"); count("signup"); await createSession(made.user_id, p.label); return f.next;
 }

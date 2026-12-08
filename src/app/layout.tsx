@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import Telemetry from "@/components/Telemetry";
 import { THEME_SCRIPT } from "@/components/ui/theme";
 import { ABOUT, base, pageMeta, SOCIAL, TITLE } from "@/lib/site-info";
 import "./globals.css";
@@ -20,7 +21,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" suppressHydrationWarning>
       <head><script nonce={(await headers()).get("x-nonce") ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} /></head>
-      <body>{children}</body>
+      <body><Telemetry />{children}</body>
     </html>
   );
 }

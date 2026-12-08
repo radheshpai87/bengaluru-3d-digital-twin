@@ -16,6 +16,7 @@ import { daylight } from "@/lib/geo/sun";
 import { CITY_LAYERS, type CityLayer } from "@/lib/map-style";
 import { FINISHES } from "@/lib/project";
 import { api, nowMinutes, today, useStudio, type Tab } from "@/lib/store";
+import { fault, track } from "@/lib/track";
 import { ANALYSES, ANALYSIS, GROUPS, LAYER_LABEL, LAYERS, pick, SETS, type SetKey } from "@/lib/three/layers";
 import { FLOW } from "@/lib/three/cars-key";
 import { FLAG_COLORS, HEIGHT_RAMP, HEIGHT_STOPS, SOURCE_COLORS, USE } from "@/lib/three/palette";
@@ -171,7 +172,7 @@ function SunTab() {
 }
 function ExportTab() {
   const s = useStudio(), [busy, setBusy] = useState(""), [err, setErr] = useState(""), n = `naksha-${slug(s.project?.name ?? s.site!.name)}`, x = { design: s.design, mass: s.mass, plan: s.plan };
-  const go = async (id: string, f: () => void | Promise<void>) => { setBusy(id); setErr(""); try { await new Promise((r) => setTimeout(r, 30)); await f(); } catch (e) { setErr((e as Error).message); } setBusy(""); };
+  const go = async (id: string, f: () => void | Promise<void>) => { setBusy(id); setErr(""); try { await new Promise((r) => setTimeout(r, 30)); await f(); track("export", id); } catch (e) { setErr((e as Error).message); fault(e, "Export"); } setBusy(""); };
   const F: [string, string, string, () => void | Promise<void>][] = [
     ["png", "Picture", "The view on screen, PNG", async () => save(await s.scene!.png(), `${n}.png`)], ["svg", "Plan drawing", "To scale, SVG for Illustrator or Inkscape", () => save(svg(s.site!, x), `${n}.svg`, "image/svg+xml")], ["dxf", "CAD", "Layered 3D DXF in metres, for AutoCAD, Rhino, Revit", () => save(dxf(s.site!, x), `${n}.dxf`, "application/dxf")],
     ["glb", "3D model", "GLB, for Blender, SketchUp, Windows 3D Viewer", async () => save(await model("glb"), `${n}.glb`)], ["obj", "3D mesh", "OBJ, for almost any 3D program", async () => save(await model("obj"), `${n}.obj`)], ["stl", "3D print", "STL in metres. Scale and repair it in your slicer.", async () => save(await model("stl"), `${n}.stl`)], ["geojson", "Map data", "GeoJSON, for QGIS", () => save(geojson(s.site!, x), `${n}.geojson`, "application/geo+json")]];

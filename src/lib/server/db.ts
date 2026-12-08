@@ -56,7 +56,60 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   key text PRIMARY KEY,
   hits integer NOT NULL,
   resets_at timestamptz NOT NULL
+);
+-- The admin panel. The role is only ever set from the server, by scripts/admin.sh.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'member';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS paused_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS seen_on date;
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_log (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  at timestamptz NOT NULL DEFAULT now(),
+  admin_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  action text NOT NULL,
+  target uuid,
+  detail text
+);
+-- Usage is kept as totals for the day. No row here belongs to a person.
+CREATE TABLE IF NOT EXISTS usage_daily (
+  day date NOT NULL,
+  event text NOT NULL,
+  detail text NOT NULL DEFAULT '',
+  n bigint NOT NULL,
+  PRIMARY KEY (day, event, detail)
+);
+-- Tells two visitors apart for one day. Both tables are emptied once the day is over, so the codes lead nowhere.
+CREATE TABLE IF NOT EXISTS visit_salt (
+  day date PRIMARY KEY,
+  salt text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS visit_seen (
+  day date NOT NULL,
+  who text NOT NULL,
+  PRIMARY KEY (day, who)
+);
+CREATE TABLE IF NOT EXISTS faults (
+  id text PRIMARY KEY,
+  source text NOT NULL,
+  place text NOT NULL,
+  message text NOT NULL,
+  stack text NOT NULL DEFAULT '',
+  browser text NOT NULL DEFAULT '',
+  n integer NOT NULL DEFAULT 1,
+  first_at timestamptz NOT NULL DEFAULT now(),
+  last_at timestamptz NOT NULL DEFAULT now(),
+  fixed_at timestamptz
 );`;
+/** Days run from midnight to midnight in India. */
+export const TODAY = "(now() AT TIME ZONE 'Asia/Kolkata')::date";
 
 async function connect(): Promise<Db> {
   const url = process.env.DATABASE_URL;
@@ -81,7 +134,7 @@ async function connect(): Promise<Db> {
 const g = globalThis as { __nakshaDb?: Promise<Db> };
 /** Forget what has expired every ten minutes, so sign-in counts, old sessions and cached replies do not pile up. */
 const tidy = globalThis as { __nakshaTidy?: ReturnType<typeof setInterval> };
-function keepTidy() { if (tidy.__nakshaTidy) return; tidy.__nakshaTidy = setInterval(() => { for (const q of ["DELETE FROM rate_limits WHERE resets_at < now()", "DELETE FROM sessions WHERE expires_at < now()", "DELETE FROM api_cache WHERE expires_at < now()"]) sql(q).catch((e) => console.error("tidy:", e.message)); }, 600_000); tidy.__nakshaTidy.unref?.(); }
+function keepTidy() { if (tidy.__nakshaTidy) return; tidy.__nakshaTidy = setInterval(() => { for (const q of ["DELETE FROM rate_limits WHERE resets_at < now()", "DELETE FROM sessions WHERE expires_at < now()", "DELETE FROM api_cache WHERE expires_at < now()", "DELETE FROM password_resets WHERE expires_at < now()", `DELETE FROM visit_seen WHERE day < ${TODAY}`, `DELETE FROM visit_salt WHERE day < ${TODAY}`, `DELETE FROM usage_daily WHERE day < ${TODAY} - 400`, "DELETE FROM faults WHERE last_at < now() - interval '90 days'", "DELETE FROM admin_log WHERE at < now() - interval '400 days'"]) sql(q).catch((e) => console.error("tidy:", e.message)); }, 600_000); tidy.__nakshaTidy.unref?.(); }
 export async function sql<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]> {
   g.__nakshaDb ??= connect().catch((e) => { g.__nakshaDb = undefined; throw e; });
   const db = await g.__nakshaDb; keepTidy(); return db.query<T>(text, params);

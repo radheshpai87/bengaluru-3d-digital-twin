@@ -28,5 +28,5 @@ export const safeNext = (n: unknown) => (typeof n === "string" && n.length < 600
 /** What the sign-in page says when a social sign-in comes back without a session. */
 export const OAUTH_ERRORS: Record<string, string> = {
   cancelled: "Sign-in was cancelled.", expired: "That sign-in took too long or was opened twice. Please try again.", failed: "The sign-in service did not answer properly. Please try again.",
-  exists: "An account with this email already exists. Sign in the way you did before, then connect this service from your account menu.", taken: "That login is already connected to another Naksha account.", off: "That sign-in option is not set up on this server.", busy: "Too many attempts. Please wait a few minutes.",
+  exists: "An account with this email already exists. Sign in the way you did before, then connect this service from your account menu.", taken: "That login is already connected to another Naksha account.", off: "That sign-in option is not set up on this server.", paused: "This account has been paused. Contact the person who runs this site.", closed: "New accounts are closed for now. If you already have one, sign in the way you did before.", busy: "Too many attempts. Please wait a few minutes.",
 };

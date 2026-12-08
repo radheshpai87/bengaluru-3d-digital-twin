@@ -16,7 +16,7 @@ import type { ColorMode } from "./three/palette";
 export interface Design extends Form, Boundary { ring: Ring; floorHeight: number; roadWidth: number; far: number; finish: Finish }
 export type Placing = { kind: "rect"; w: number; d: number; angle: number } | { kind: "draw"; pts: Ring } | null;
 export type Tab = "traffic" | "layers" | "water" | "site" | "build" | "sun" | "export";
-export interface User { id: string; name: string; email: string | null }
+export interface User { id: string; name: string; email: string | null; admin?: boolean }
 export interface Picked { kind: "building"; name?: string; h: number; hs: number; e: number; use: string; useMapped: boolean; lon: number; lat: number; id: number; area?: number }
 
 export const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
