@@ -4,7 +4,7 @@ import { currentUser } from "@/lib/server/auth";
 import { body, HttpError, limit, route } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
-const Input = z.object({ messages: z.array(Message).min(1).max(40) });
+const Input = z.object({ messages: z.array(Message).min(1).max(40), site: z.string().max(100).transform((s) => s.replace(/[^\p{L}\p{N} .,'&()/-]/gu, " ")).nullish() });
 
 /** Relays one turn to Groq. Signed-in only, because every call costs quota. */
 export const POST = route(async (req) => {
@@ -12,11 +12,11 @@ export const POST = route(async (req) => {
   if (!u) throw new HttpError(401, "Sign in to use the copilot.");
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new HttpError(503, "The copilot is off on this server. Add GROQ_API_KEY to turn it on.");
-  const { messages } = await body(req, Input, 120_000);
+  const { messages, site } = await body(req, Input, 120_000);
   await limit(`ai:${u.id}`, 120, 3600);
   const ask = (model: string) => fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST", signal: AbortSignal.timeout(30_000), headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, temperature: 0.2, max_completion_tokens: 1200, messages: [{ role: "system", content: `${SYSTEM}\nNow: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" })}, India time. Leave the date alone unless the person names one.` }, ...messages], tools: toolSchemas(), tool_choice: "auto" }),
+    body: JSON.stringify({ model, temperature: 0.2, max_completion_tokens: 1200, messages: [{ role: "system", content: `${SYSTEM}\nNow: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" })}, India time. Leave the date alone unless the person names one.\n${site ? `A site is open now, named "${site}". Questions without a place are about it, so use the site tools directly and do not ask which place.` : "No site is open now."}` }, ...messages], tools: toolSchemas(), tool_choice: "auto" }),
   }).catch(() => { throw new HttpError(502, "The copilot did not respond. Please try again."); });
   let r = await ask(process.env.GROQ_MODEL ?? "openai/gpt-oss-120b");
   if (r.status === 429) r = await ask("openai/gpt-oss-20b");
