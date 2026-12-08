@@ -7,9 +7,10 @@ import { Shot } from "@/components/site/Shot";
 const PLACES = [
   { shot: "fly-hebbal", name: "Hebbal flyover", text: "Loops and ramps beside the lake, each on its own pillars, with the new metro viaduct going up behind.", alt: "Hebbal flyover in the 3D model, with its loops, the lake and traffic", to: "lon=77.5915&lat=13.0440&r=480&name=Hebbal" },
   { shot: "fly-silk", name: "Silk Board", text: "The street, the flyover, the ramps that cross it and the Yellow Line on top. Turn it round to see what passes under what.", alt: "Silk Board junction in the 3D model, with roads on several levels and the Yellow Line above them", to: "lon=77.6227&lat=12.9172&r=420&name=Silk%20Board" },
+  { shot: "fly-ecity", name: "Electronic City", text: "The loop over Hosur Road, the link road beside the lake, and the expressway coming down between them, with the Yellow Line above.", alt: "Electronic City in the 3D model, with the loop over Hosur Road, the expressway ramp and the metro viaduct", to: "lon=77.6729&lat=12.8449&r=600&name=Electronic%20City" },
   { shot: "fly-metro", name: "Purple Line, MG Road", text: "Track, side walls and pillars along the whole line. Walk below it, or plan a building next to it.", alt: "The Purple Line on its viaduct above MG Road in the 3D model", to: "lon=77.6095&lat=12.9752&r=450&name=MG%20Road" },
 ];
-/** Three real places side by side. The chosen one opens up; the pictures keep their size and are only uncovered, so nothing stretches. */
+/** Real places side by side. The chosen one opens up; the pictures keep their size and are only uncovered, so nothing stretches. */
 export default function Flyovers({ stations }: { stations?: number }) {
   const [on, set] = useState(0);
   return (
