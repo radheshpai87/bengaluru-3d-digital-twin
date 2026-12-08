@@ -8,7 +8,7 @@ import { SCENE, type Theme } from "./palette";
 const W = WORLD, MIN_ZOOM = 14, MAX_TILES = 16, SUN = [-0.5, -0.7, 1.1] as const;
 type Lobe = [x: number, y: number, z: number, wide: number, tall: number];
 /** Three habits seen on Bengaluru's streets: a spreading rain tree, a round mango, a tall narrow one. The data has heights, not species, so which tree gets which is only for variety. */
-const HABITS: { stem: number; lobes: Lobe[] }[] = [
+export const HABITS: { stem: number; lobes: Lobe[] }[] = [
   { stem: 0.5, lobes: [[0.02, 0, 0.74, 0.4, 0.25], [0.27, 0.07, 0.6, 0.25, 0.19], [-0.21, 0.2, 0.62, 0.25, 0.19], [-0.05, -0.28, 0.58, 0.24, 0.18]] },
   { stem: 0.42, lobes: [[0, 0, 0.64, 0.41, 0.31], [0.08, 0.05, 0.86, 0.24, 0.15], [-0.22, -0.15, 0.52, 0.25, 0.2]] },
   { stem: 0.36, lobes: [[0, 0, 0.5, 0.37, 0.23], [0.04, -0.03, 0.7, 0.29, 0.2], [-0.02, 0.03, 0.88, 0.18, 0.14]] },
@@ -25,6 +25,8 @@ export function cityTree({ stem, lobes }: (typeof HABITS)[number], fine: boolean
   });
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setAttribute("bark", new THREE.Float32BufferAttribute(bark, 1)); g.computeVertexNormals(); return g;
 }
+/** Gives a tree its trunk colour, and lets it grow out of the ground. */
+export const barkAndGrow = (bark: { value: THREE.Color }, grow: { value: number }) => (s: THREE.WebGLProgramParametersWithUniforms) => { s.uniforms.uBark = bark; s.uniforms.uGrow = grow; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float bark; uniform vec3 uBark; uniform float uGrow;").replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, uBark, bark);").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed *= uGrow;"); };
 /** A soft patch of shade, so a tree stands on the ground and does not float over it. */
 function patch() { const pos: number[] = [], col: number[] = [], N = 9, at = (i: number) => [Math.cos((i / N) * 2 * Math.PI) * 0.6, Math.sin((i / N) * 2 * Math.PI) * 0.6, 0]; for (let i = 0; i < N; i++) { pos.push(0, 0, 0, ...at(i), ...at(i + 1)); col.push(0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4)); return g; }
 
@@ -47,7 +49,7 @@ export class CityTrees implements CustomLayerInterface {
   constructor(private theme: Theme, private still: () => boolean = () => false) {
     const c = SCENE[theme], dark = theme === "dark", bark = { value: new THREE.Color(c.trunk).multiplyScalar(dark ? 1.5 : 1.15) }, grow = this.grow;
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true }); this.dim = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, opacity: dark ? 0.5 : 0.34 });
-    this.mat.onBeforeCompile = (s) => { s.uniforms.uBark = bark; s.uniforms.uGrow = grow; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float bark; uniform vec3 uBark; uniform float uGrow;").replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb = mix(vColor.rgb, uBark, bark);").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed *= uGrow;"); };
+    this.mat.onBeforeCompile = barkAndGrow(bark, grow);
     this.dim.onBeforeCompile = (s) => { s.uniforms.uGrow = grow; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uGrow;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed *= uGrow;"); };
     const sun = new THREE.DirectionalLight(0xfff4e2, dark ? 3.1 : 2.7); sun.position.set(...SUN); this.scene.add(sun, new THREE.HemisphereLight(dark ? 0xcfe3ee : 0xffffff, dark ? 0x2b4034 : 0x8d9c78, dark ? 1.9 : 1.7).translateZ(1));
   }
