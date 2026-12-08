@@ -14,14 +14,15 @@ const rest = (m: Model, ms: number, why: string) => resting.set(m.id, { until: D
 /** How long a busy service asks us to wait. Daily limits can be hours. */
 function pause(h: Headers, text: string) { const s = Number(h.get("retry-after")), t = text.match(/try again in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s/i); return Math.min(6 * 3600_000, Math.max(4000, s > 0 ? s * 1000 : t ? (+(t[1] ?? 0) * 3600 + +(t[2] ?? 0) * 60 + +t[3]) * 1000 + 500 : 60_000)); }
 
-export async function answer(messages: unknown[], tools: unknown[], wish: string | null): Promise<{ message: Answer; model: string; calls: number }> {
+/** `last` asks for the answer itself, with no more commands. */
+export async function answer(messages: unknown[], tools: unknown[], wish: string | null, last = false): Promise<{ message: Answer; model: string; calls: number }> {
   const main = (await settings()).model, rank = (m: Model) => (m.id === wish ? -2 : m.id === main ? -1 : MODELS.indexOf(m)), all = ready().sort((a, b) => rank(a) - rank(b)), now = Date.now(); let calls = 0;
   // The good ones answer clearly better. If all of them are resting, a short wait beats a quick answer from a weaker one.
   const left = Math.min(...all.filter((m) => m.good).map((m) => (resting.get(m.id)?.until ?? 0) - now)); if (left > 0 && left <= 14_000) await new Promise((r) => setTimeout(r, left + 150));
   const open = all.filter((m) => (resting.get(m.id)?.until ?? 0) <= Date.now());
   for (const m of open.slice(0, 5)) {
     calls++; const t = performance.now(); let r: Response;
-    try { r = await fetch(`${m.url}/chat/completions`, { method: "POST", signal: AbortSignal.timeout(28_000), headers: { Authorization: `Bearer ${process.env[m.key]!.trim()}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: m.model, temperature: 0.2, max_tokens: 1000, messages, tools, tool_choice: "auto", ...m.extra }) }); }
+    try { r = await fetch(`${m.url}/chat/completions`, { method: "POST", signal: AbortSignal.timeout(28_000), headers: { Authorization: `Bearer ${process.env[m.key]!.trim()}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: m.model, temperature: 0.2, max_tokens: 1000, messages, tools, tool_choice: last ? "none" : "auto", ...m.extra }) }); }
     catch { count("ai:fail", `${m.id} did not answer`); rest(m, 45_000, "It did not answer"); continue; }
     if (!r.ok) {
       const text = (await r.text()).slice(0, 600);

@@ -38,8 +38,8 @@ export const useChat = create<Chat>((set, get) => ({
     const quick = gate(q); if (quick) { finish(quick.text, []); return; } // no AI needed, nothing sent
     ctl = new AbortController(); const signal = ctl.signal; let m: Message[] = [...get().memory, { role: "user", content: q }]; const did: string[] = []; set({ doing: "Thinking" });
     try {
-      for (let i = 0; i < 10; i++) {
-        const r = await patient(() => api<{ message: Extract<Message, { role: "assistant" }>; by: string | null }>("/api/ai", { json: { messages: shorten(m).slice(-38), view: view(), model: get().model || null }, signal }), live, (t) => set({ doing: t })); if (!r || !live()) return; m = [...m, r.message]; set({ memory: m, by: r.by });
+      for (let i = 0; i < 11; i++) {
+        const r = await patient(() => api<{ message: Extract<Message, { role: "assistant" }>; by: string | null }>("/api/ai", { json: { messages: shorten(m).slice(-38), view: view(), model: get().model || null, last: i >= 9 }, signal }), live, (t) => set({ doing: t })); if (!r || !live()) return; m = [...m, r.message]; set({ memory: m, by: r.by });
         if (!r.message.tool_calls?.length) { finish(tidy(r.message.content ?? "") || "Done.", did); return; }
         for (const c of r.message.tool_calls) { const d = DOING[c.function.name as ToolName] ?? ["Working", "Worked on it"]; set({ doing: d[0] }); const out = await run(c.function.name, c.function.arguments); if (!live()) return; if (did[did.length - 1] !== d[1]) did.push(d[1]); m = [...m, { role: "tool", tool_call_id: c.id, content: out }]; set({ steps: [...did] }); } set({ memory: m, doing: "Thinking" });
       }
