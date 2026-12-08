@@ -12,9 +12,9 @@ export const POST = route(async (req) => {
   const { email, password } = await body(req, Input);
   await limit(`login:${email}`, 8, 900);
   await limit(`login-ip:${clientIp(req)}`, 60, 900);
-  const [u] = await sql<{ id: string; name: string; password_hash: string }>("SELECT id, name, password_hash FROM users WHERE email = $1", [email]);
+  const [u] = await sql<{ id: string; name: string; password_hash: string | null }>("SELECT id, name, password_hash FROM users WHERE email = $1", [email]);
   const ok = await verifyPassword(password, u?.password_hash ?? (await (decoy ??= hashPassword("decoy"))));
-  if (!u || !ok) throw new HttpError(401, "Email or password is incorrect.");
+  if (!u?.password_hash || !ok) throw new HttpError(401, "Email or password is incorrect.");
   await sql("DELETE FROM rate_limits WHERE key = $1", [`login:${email}`]);
   await createSession(u.id);
   return { user: { id: u.id, name: u.name, email } };
