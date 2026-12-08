@@ -1,25 +1,20 @@
 import * as THREE from "three";
 import { cutToCircle, onRim } from "../geo/circle";
 import { ccw, type P, type Ring } from "../geo/geometry";
-import type { Building, Deck, SiteModel } from "../geo/site";
+import type { Building, SiteModel } from "../geo/site";
+import { Shape } from "./mesher";
 
 export type Ground = (p: P) => number; // local height, 0 at the site centre
 export const V = (p: P, y: number) => new THREE.Vector3(p[0], y, -p[1]);
 
-/** Growable buffers. Plain arrays are far slower at a few hundred thousand vertices. */
-export class Mesher {
-  pos: number[] = []; nor: number[] = []; wall: number[] = []; idx: number[] = [];
-  get count() { return this.pos.length / 3; }
-  vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u = -1, v = -1) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); this.wall.push(u, v); return this.count - 1; }
-  quad(a: number, b: number, c: number, d: number) { this.idx.push(a, b, c, a, c, d); }
-  build(extra: Record<string, THREE.BufferAttribute> = {}) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute("aWall", new THREE.Float32BufferAttribute(this.wall, 2));
-    for (const k in extra) g.setAttribute(k, extra[k]);
-    g.setIndex(this.count > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    return g;
-  }
+export function built(m: Shape, extra: Record<string, THREE.BufferAttribute> = {}) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(m.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(m.nor, 3)); g.setAttribute("aWall", new THREE.Float32BufferAttribute(m.wall, 2));
+  for (const k in extra) g.setAttribute(k, extra[k]);
+  g.setIndex(m.count > 65535 ? new THREE.Uint32BufferAttribute(m.idx, 1) : new THREE.Uint16BufferAttribute(m.idx, 1));
+  return g;
 }
+export class Mesher extends Shape { build(extra?: Record<string, THREE.BufferAttribute>) { return built(this, extra); } }
 
 /** Walls and flat roof for a footprint with holes. aWall = (metres along the wall, metres above base); -1 marks a roof, or the plain face where `rim` cuts a building. */
 export function extrude(m: Mesher, rings: Ring[], base: number, top: number, sink = 1.5, rim = 0) {
@@ -77,19 +72,6 @@ export function ribbon(m: Mesher, line: P[], w: number, y: Ground, caps = true, 
   p.forEach((q, i) => { for (const k of [1, -1]) { const e: P = [q[0] + (side[i][0] * w * k) / 2, q[1] + (side[i][1] * w * k) / 2]; m.vert(e[0], y(e), -e[1], 0, 1, 0, (k * w) / 2, i); } });
   for (let i = 0; i + 1 < p.length; i++) { const a = s + i * 2; m.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
   if (caps) for (const e of [p[0], p[p.length - 1]]) { const c = m.vert(e[0], y(e), -e[1], 0, 1, 0, 0, 0), N = 10; for (let i = 0; i <= N; i++) { const t = (i / N) * 2 * Math.PI, q: P = [e[0] + (Math.cos(t) * w) / 2, e[1] + (Math.sin(t) * w) / 2]; m.vert(q[0], y(q), -q[1], 0, 1, 0, w / 2, 0); if (i) m.idx.push(c, c + i, c + i + 1); } }
-}
-
-/** A solid box-section beam along a deck: `lo`/`hi` are offsets from the deck surface, `o` the sideways offset. */
-export function beam(m: Mesher, d: Deck, w: number, lo: number, hi: number, ground: Ground, o = 0) {
-  const { p, side, h } = path(d.line, 12, d.z), N = p.length, s = m.count;
-  const c = p.map((q, i) => { const y = ground(q) + h[i], L: P = [q[0] + side[i][0] * (o + w / 2), q[1] + side[i][1] * (o + w / 2)], R: P = [q[0] + side[i][0] * (o - w / 2), q[1] + side[i][1] * (o - w / 2)]; return { L, R, a: Math.max(y + lo, ground(q) - 0.5), b: y + hi, n: side[i] }; });
-  for (const { L, R, a, b, n } of c) {
-    m.vert(L[0], b, -L[1], 0, 1, 0); m.vert(R[0], b, -R[1], 0, 1, 0);
-    m.vert(L[0], a, -L[1], n[0], 0, -n[1]); m.vert(L[0], b, -L[1], n[0], 0, -n[1]);
-    m.vert(R[0], a, -R[1], -n[0], 0, n[1]); m.vert(R[0], b, -R[1], -n[0], 0, n[1]);
-    m.vert(L[0], a, -L[1], 0, -1, 0); m.vert(R[0], a, -R[1], 0, -1, 0);
-  }
-  for (let i = 0; i + 1 < N; i++) { const a = s + i * 8, b = a + 8; m.idx.push(a, a + 1, b + 1, a, b + 1, b, a + 2, a + 3, b + 3, a + 2, b + 3, b + 2, a + 5, a + 4, b + 4, a + 5, b + 4, b + 5, a + 7, a + 6, b + 6, a + 7, b + 6, b + 7); }
 }
 
 /** A pipe through points [east, height, north]. `end` is the radius at the far end as a share of the start, so a short one makes an arrowhead. */

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { joinDecks } from "../geo/decks";
 import { pointSeg, type P } from "../geo/geometry";
 import { loadNetwork } from "../geo/network";
 import type { Hour } from "../geo/hours";
@@ -53,7 +54,7 @@ export class TrafficView {
   private wait() { this.open = true; const p = new Promise<void>((a, b) => { this.resolve = a; this.reject = b; }); p.catch(() => {}); return p; }
   private async start() {
     try {
-      const decks = this.site.decks.filter((d) => d.k === "road"), lift = (p: P, level: number) => { if (level < 0) return this.ground(p) - 6; if (level > 0) { let m = 10, z = 0; for (const d of decks) for (let i = 0; i + 1 < d.line.length; i++) { const a = d.line[i], b = d.line[i + 1], e = pointSeg(p, a, b); if (e < m) { m = e; const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); z = d.z[i] + (d.z[i + 1] - d.z[i]) * t; } } return this.ground(p) + Math.max(0.3, z + 0.05); } return this.ground(p) + 0.3; };
+      const decks = joinDecks(this.site.decks).filter((d) => d.k === "road"), lift = (p: P, level: number) => { if (level < 0) return this.ground(p) - 6; if (level > 0) { let m = 10, z = 0; for (const d of decks) for (let i = 0; i + 1 < d.line.length; i++) { const a = d.line[i], b = d.line[i + 1], e = pointSeg(p, a, b); if (e < m) { m = e; const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); z = d.z[i] + (d.z[i + 1] - d.z[i]) * t; } } return this.ground(p) + Math.max(0.3, z + 0.05); } return this.ground(p) + 0.3; };
       const net = await loadNetwork(this.site.frame, this.site.radius, lift); if (!this.alive) return; if (!net.streets.length) throw new Error("No streets are mapped inside this circle."); this.signals = net.signals.length;
       this.worker = new Worker(new URL("../geo/traffic.worker.ts", import.meta.url)); this.worker.onmessage = (e: MessageEvent<Post>) => this.take(e.data); this.worker.onerror = () => this.stop("Traffic could not run in your browser."); this.sent = this.hour; this.worker.postMessage({ net, hour: this.hour, rate: this.rate });
     } catch (e) { this.stop((e as Error).message); }

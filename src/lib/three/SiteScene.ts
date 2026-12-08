@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { cutSpan, Decks, joinDecks, placePosts } from "../geo/decks";
 import { area, bbox, ccw, centroid, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
-import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
+import { FLAG, type Building, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
-import { beam, buildingsMesh, crown, trunkShape, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
+import { flyover } from "./flyover";
+import { buildingsMesh, built, crown, trunkShape, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
 import { trafficSample, TrafficView, type TrafficInfo } from "./cars";
@@ -17,8 +19,6 @@ export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "wind
 export interface Label { key: string; text: string; sub?: string; kind: "layer" | "under" | "station" | "place"; x: number; y: number; visible: boolean }
 export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void; traffic?: (i: TrafficInfo | null, error?: string) => void; /** The first finished picture is on screen. */ shown?: () => void }
 
-/** The stretches of a deck that lie inside the site. */
-const runs = (d: Deck, ok: (p: P) => boolean): Deck[] => { const out: Deck[] = []; let a = -1; for (let i = 0; i <= d.line.length; i++) { const on = i < d.line.length && ok(d.line[i]); if (on && a < 0) a = i; if (!on && a >= 0) { if (i - a > 1) out.push({ ...d, line: d.line.slice(a, i), z: d.z.slice(a, i) }); a = -1; } } return out; };
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 const EYE = 1.65, BODY = 0.35, FOV = 38, FLAT = 13; // the exploded view uses a long lens, so every plate is drawn at the same angle and size
 
@@ -85,22 +85,22 @@ export class SiteScene {
   // ---------------------------------------------------------------- build
   private mat(o: THREE.MeshStandardMaterialParameters) { return new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o }); }
   /** Fine grain so ground and tarmac hold up at eye level. Fades out with distance. */
-  private grain(m: THREE.MeshStandardMaterial, scale: number, amount: number) {
-    m.onBeforeCompile = (s) => {
+  private grain(m: THREE.MeshStandardMaterial, scale: number, amount: number, lit = 2.3) {
+    m.customProgramCacheKey = () => `grain ${scale} ${amount} ${lit}`; m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.pit, this.street);
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW; varying vec2 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz; vL=position.xz;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vW; varying vec2 vL; uniform sampler2D uGlow; uniform float uGlowR; uniform float uLamps; uniform vec3 uPit[12]; uniform float uPitOn; float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+1.),f.x),f.y);}`)
         .replace("#include <color_fragment>", `#include <color_fragment>\nif(uPitOn>.5){ bool hole=true; for(int i=0;i<12;i++) if(dot(uPit[i].xy,vec2(vW.x,-vW.z))>uPit[i].z) hole=false; if(hole) discard; }\n{vec2 q=vW.xz*${scale.toFixed(2)}; float fd=1.-smoothstep(.3,1.2,fwidth(q.x)+fwidth(q.y)); float n=gn(q)*.5+gn(q*2.7)*.3+gh(floor(q*9.))*.2*(1.-smoothstep(.02,.1,fwidth(q.x))); diffuseColor.rgb*=1.+(n-.5)*${amount.toFixed(2)}*fd+(gn(vW.xz*.045)-.5)*.1;}`)
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ float g=texture2D(uGlow,vec2(vL.x+uGlowR,uGlowR-vL.y)/(2.*uGlowR)).r; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.76,.46)*g*uLamps*2.3; }");
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n{ float g=texture2D(uGlow,vec2(vL.x+uGlowR,uGlowR-vL.y)/(2.*uGlowR)).r; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.76,.46)*g*uLamps*${lit.toFixed(1)}; }`);
     }; return m;
   }
   private add(k: LayerKey, g: THREE.BufferGeometry, m: THREE.Material, o: { cast?: boolean; receive?: boolean; tag?: string; order?: number } = {}) {
     const x = new THREE.Mesh(g, m); x.castShadow = !!o.cast; x.receiveShadow = o.receive !== false; x.userData.tag = o.tag; if (o.order) x.renderOrder = o.order; this.groups[k].add(x); return x;
   }
   private build() {
-    const { site: s, ground: g } = this, R = s.radius, inR = (p: P) => Math.hypot(p[0], p[1]) <= R;
+    const { site: s, ground: g } = this, R = s.radius;
     const clip = (line: P[], wide = 0): P[][] => { // cut lines at the edge of the site so the model has a clean rim. Ends are round, so a wide one stops earlier.
       const E = R - wide / 2;
       const out: P[][] = []; let cur: P[] = [];
@@ -123,36 +123,27 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     const d = new Mesher(); for (const l of s.drains) for (const c of clip(l.line, l.k === "primary" ? 5 : 2.6)) ribbon(d, c, l.k === "primary" ? 5 : 2.6, (p) => g(p) + 0.34); if (d.count) this.add("water", d.build(), this.mat({ color: 0x2b7f97, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), { tag: "drains" });
     // roads, wider classes on top so junctions read cleanly
     const kinds: Record<string, [Mesher, number]> = { path: [new Mesher(), 0.14], road: [new Mesher(), 0.18], major: [new Mesher(), 0.22], rail: [new Mesher(), 0.24] }, marks = new Mesher();
+    const raised = new Decks(joinDecks(s.decks)), over = (l: P[]) => { const i = Math.floor((l.length - 1) / 2), a = l[i], b = l[i + 1] ?? a; return raised.near([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 8).length > 0; }; // a culvert has no deck of its own: without this the road would have a hole
     for (const r of s.roads) {
-      if (r.bridge || r.tunnel) continue;
+      if (r.tunnel || (r.bridge && over(r.line))) continue;
       const k = r.c === "standard_gauge" ? "rail" : ["motorway", "trunk", "primary", "secondary"].includes(r.c) ? "major" : ["footway", "path", "steps", "track", "cycleway", "pedestrian", "bridleway"].includes(r.c) ? "path" : "road";
       for (const c of clip(r.line, r.w)) { ribbon(kinds[k][0], c, r.w, (p) => g(p) + kinds[k][1]); if (k === "major") this.dashes(marks, c, (p) => g(p) + 0.27); }
     }
     Object.entries(kinds).forEach(([k, [m]], i) => { if (m.count) this.add("roads", m.build(), this.grain(this.mat({ polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i }), 3.2, 0.26), { tag: k, order: 2 + i }); });
     if (marks.count) this.add("roads", marks.build(), this.mat({ polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }), { tag: "mark", order: 7 });
     // elevated metro and flyovers
-    const deck = new Mesher(), trim = new Map<string, Mesher>();
-    for (const x0 of s.decks) for (const x of runs(x0, inR)) {
-      const h = x.k === "metro" ? 1.9 : x.k === "road" ? 1.5 : 0.5; beam(deck, x, x.w, -h, 0, g);
-      const t = trim.get(x.color) ?? new Mesher(); trim.set(x.color, t);
-      if (x.k === "metro") { for (const o of [-0.72, 0.72]) beam(deck, x, 0.12, 0, 0.18, g, o); for (const o of [-1, 1]) beam(t, x, 0.16, -0.1, 0.75, g, (o * x.w) / 2); } else for (const o of [-1, 1]) beam(deck, x, 0.25, 0, 0.95, g, (o * x.w) / 2);
-    }
-    if (deck.count) this.add("transit", deck.build(), this.mat({ side: THREE.DoubleSide }), { cast: true, tag: "deck" });
-    for (const [c, m] of trim) if (m.count) this.add("transit", m.build(), this.mat({ color: c, side: THREE.DoubleSide, roughness: 0.6 }), { cast: true });
-    if (s.piers.length) {
-      const pier = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.95, 1.05, 1, 12), this.mat({}), s.piers.length), cap = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.mat({}), s.piers.length), m = new THREE.Matrix4(), q = new THREE.Quaternion();
-      s.piers.forEach((p, i) => {
-        const y = g(p.at), near = s.decks.find((k) => k.k !== "foot" && k.line.some((_, j) => j + 1 < k.line.length && pointSeg(p.at, k.line[j], k.line[j + 1]) < 8)); let a = 0; if (near) for (let j = 0; j + 1 < near.line.length; j++) if (pointSeg(p.at, near.line[j], near.line[j + 1]) < 8) { a = Math.atan2(near.line[j + 1][1] - near.line[j][1], near.line[j + 1][0] - near.line[j][0]); break; }
-        pier.setMatrixAt(i, m.compose(new THREE.Vector3(p.at[0], y + p.h / 2 - 0.5, -p.at[1]), q.identity(), new THREE.Vector3(1, Math.max(0.5, p.h), 1)));
-        cap.setMatrixAt(i, m.compose(new THREE.Vector3(p.at[0], y + p.h - 0.35, -p.at[1]), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(2.2, 1, p.metro ? 7.5 : 8)));
-      });
-      for (const x of [pier, cap]) { x.castShadow = x.receiveShadow = true; x.userData.tag = "deck"; this.groups.transit.add(x); }
-    }
+    const decks = new Decks(joinDecks(s.decks).flatMap((x) => cutSpan(x, R - 0.4))), fly = flyover(decks, placePosts(s.piers.filter((p) => Math.hypot(...p.at) < R - 4), decks), g);
+    if (fly.concrete.count) this.add("transit", built(fly.concrete), this.grain(this.mat({}), 1.1, 0.12, 0.9), { cast: true, tag: "deck" });
+    if (fly.tar.count) this.add("transit", built(fly.tar), this.grain(this.mat({}), 3.2, 0.26), { tag: "tar" });
+    if (fly.bed.count) this.add("transit", built(fly.bed), this.grain(this.mat({}), 2.4, 0.3, 0.9), { tag: "bed" });
+    if (fly.marks.count) this.add("transit", built(fly.marks), this.mat({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { tag: "mark" });
+    if (fly.rails.count) this.add("transit", built(fly.rails), this.mat({ roughness: 0.5 }), { tag: "steel" });
+    for (const [c, m] of fly.stripes) if (m.count) this.add("transit", built(m), this.mat({ color: c, roughness: 0.6 }));
     // buildings
     this.b = buildingsMesh(s.buildings, g, R); const bm = this.mat({ vertexColors: true, roughness: 0.85 }); this.facade(bm); this.bMesh = this.add("buildings", this.b.geometry, bm, { cast: true, tag: "building" }) as typeof this.bMesh;
     s.buildings.forEach((x, i) => { const q = bbox(x.rings[0]); for (let a = Math.floor(q[0] / 12); a <= Math.floor(q[2] / 12); a++) for (let c = Math.floor(q[1] / 12); c <= Math.floor(q[3] / 12); c++) { const k = `${a},${c}`, l = this.grid.get(k); if (l) l.push(i); else this.grid.set(k, [i]); } });
     this.buildTrees();
-    const lit = placeLamps(s, (p) => !!this.grid.get(`${Math.floor(p[0] / 12)},${Math.floor(p[1] / 12)}`)?.some((i) => insidePoly(p, s.buildings[i].rings))); this.street.uGlow.value = lightMap(s, lit); this.street.uGlowR.value = R; this.lamps = drawLamps(lit, g, this.uniforms.uNight); this.lamps.visible = false; this.scene.add(this.lamps);
+    const lit = placeLamps(s, fly.lamps, (p) => !!this.grid.get(`${Math.floor(p[0] / 12)},${Math.floor(p[1] / 12)}`)?.some((i) => insidePoly(p, s.buildings[i].rings))).filter((l) => !decks.near(l.at, 13).some((h) => h.d < h.w / 2 + 1.2 && h.z > (l.up ?? 0) + 1.5 && h.z - 2.2 < (l.up ?? 0) + l.h))/* no lamp goes up through the deck above it */; this.street.uGlow.value = lightMap(s, lit); this.street.uGlowR.value = R; this.lamps = drawLamps(lit, g, this.uniforms.uNight); this.lamps.visible = false; this.scene.add(this.lamps);
     // a soft light behind the disk, so a dark model stands off a dark page. A little grain keeps it from breaking into rings.
     this.halo = new THREE.Mesh(new THREE.PlaneGeometry(R * 7, R * 7).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 } }, vertexShader: "varying vec2 q; void main(){ q=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", fragmentShader: "varying vec2 q; uniform vec3 uC; uniform float uA; void main(){ float d=length(q), n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); gl_FragColor=vec4(uC,max(0.,uA*pow(max(0.,1.-d),2.2)+(n-.5)*.02*step(d,1.))); }" })); this.halo.position.y = low - R * 0.07; this.halo.renderOrder = -5; this.scene.add(this.halo);
     // exploded-view rims and guide lines
@@ -226,7 +217,7 @@ if(vWall.x>=0.){
   // ---------------------------------------------------------------- appearance
   setTheme(t: Theme) {
     this.theme = t; const c = SCENE[t], rnd = (i: number) => Math.abs(Math.sin(i * 127.1) * 43758.5) % 1;
-    const tags: Record<string, number> = { cut: c.cut, road: c.road, major: c.major, path: c.path, rail: c.rail, mark: c.mark, water: c.water, deck: c.deck, trunk: c.trunk };
+    const tags: Record<string, number> = { cut: c.cut, road: c.road, major: c.major, path: c.path, rail: c.rail, mark: c.mark, water: c.water, deck: c.deck, tar: c.tar, bed: c.bed, steel: c.steel, trunk: c.trunk };
     this.scene.traverse((o) => {
       const tag = o.userData.tag as string | undefined, mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
       if (tag && tag in tags) mesh.material.color.set(tags[tag]); if (tag === "land") mesh.material.color.set(c.land); if (tag === "green") this.paintGreen(mesh.material);

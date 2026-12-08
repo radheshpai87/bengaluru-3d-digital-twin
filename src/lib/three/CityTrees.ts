@@ -1,11 +1,11 @@
 import type { VectorTileLayer } from "@mapbox/vector-tile";
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapGL } from "maplibre-gl";
 import * as THREE from "three";
-import { toMercator } from "../geo/geometry";
 import { loadTile } from "../geo/tiles";
+import { borrow, giveBack, inView, project, WORLD } from "./on-map";
 import { SCENE, type Theme } from "./palette";
 
-const W = 2 * 20037508.342789244, MIN_ZOOM = 14, MAX_TILES = 16, SUN = [-0.5, -0.7, 1.1] as const;
+const W = WORLD, MIN_ZOOM = 14, MAX_TILES = 16, SUN = [-0.5, -0.7, 1.1] as const;
 type Lobe = [x: number, y: number, z: number, wide: number, tall: number];
 /** Three habits seen on Bengaluru's streets: a spreading rain tree, a round mango, a tall narrow one. The data has heights, not species, so which tree gets which is only for variety. */
 const HABITS: { stem: number; lobes: Lobe[] }[] = [
@@ -51,22 +51,21 @@ export class CityTrees implements CustomLayerInterface {
     this.dim.onBeforeCompile = (s) => { s.uniforms.uGrow = grow; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uGrow;").replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed *= uGrow;"); };
     const sun = new THREE.DirectionalLight(0xfff4e2, dark ? 3.1 : 2.7); sun.position.set(...SUN); this.scene.add(sun, new THREE.HemisphereLight(dark ? 0xcfe3ee : 0xffffff, dark ? 0x2b4034 : 0x8d9c78, dark ? 1.9 : 1.7).translateZ(1));
   }
-  onAdd(map: MapGL, gl: WebGL2RenderingContext) { this.map = map; this.r = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true }); this.r.autoClear = false; map.on("move", this.soon); map.on("moveend", this.load); map.on("idle", this.load); this.load(); }
-  onRemove() { this.gone = true; clearTimeout(this.retry); this.map.off("move", this.soon); this.map.off("moveend", this.load); this.map.off("idle", this.load); this.tiles.forEach((t) => t !== "loading" && this.drop(t)); this.tiles.clear(); [...this.fine, ...this.plain, this.shade].forEach((g) => g.dispose()); this.mat.dispose(); this.dim.dispose(); this.r.dispose(); }
+  onAdd(map: MapGL, gl: WebGL2RenderingContext) { this.map = map; this.r = borrow(map, gl); map.on("move", this.soon); map.on("moveend", this.load); map.on("idle", this.load); this.load(); }
+  onRemove() { this.gone = true; clearTimeout(this.retry); this.map.off("move", this.soon); this.map.off("moveend", this.load); this.map.off("idle", this.load); this.tiles.forEach((t) => t !== "loading" && this.drop(t)); this.tiles.clear(); [...this.fine, ...this.plain, this.shade].forEach((g) => g.dispose()); this.mat.dispose(); this.dim.dispose(); giveBack(this.map); }
   /** Every tile in view has its trees. */
   ready() { return [...this.tiles.values()].every((t) => t !== "loading"); }
   private drop(t: Plot) { this.scene.remove(t.group); t.group.children.forEach((m) => (m as THREE.InstancedMesh).dispose()); }
   private soon = () => { const n = performance.now(); if (n - this.last > 200) this.load(); }; // trees come while you move, not after
   private load = () => {
     this.last = performance.now(); const zoom = this.map.getZoom(); if (this.gone || zoom < MIN_ZOOM || this.map.getLayoutProperty(this.id, "visibility") === "none") return;
-    const Z = zoom < 15 ? 14 : 15, s = W / 2 ** Z, c = this.map.getCenter(), [mx, my] = toMercator(c.lng, c.lat), b = this.map.getBounds(), at = (lon: number, lat: number) => { const [x, y] = toMercator(lon, lat); return [Math.floor((x + W / 2) / s), Math.floor((W / 2 - y) / s)]; }, [x0, y0] = at(b.getWest(), b.getNorth()), [x1, y1] = at(b.getEast(), b.getSouth()), cx = (mx + W / 2) / s - 0.5, cy = (W / 2 - my) / s - 0.5, all: [number, number, number][] = [];
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) all.push([x, y, Math.hypot(x - cx, y - cy)]); const want = all.sort((a, z) => a[2] - z[2]).slice(0, MAX_TILES), keep = new Set(want.map((w) => `${Z}/${w[0]}/${w[1]}`));
-    for (const [x, y, far] of want) {
-      const k = `${Z}/${x}/${y}`, t = this.tiles.get(k); if (t) { if (t !== "loading") this.detail(t, far); continue; } this.tiles.set(k, "loading");
+    const { z: Z, tiles: want } = inView(this.map, MAX_TILES), s = W / 2 ** Z, keep = new Set(want.map((t) => t.key));
+    for (const { x, y, far, key: k } of want) {
+      const t = this.tiles.get(k); if (t) { if (t !== "loading") this.detail(t, far); continue; } this.tiles.set(k, "loading");
       loadTile(x, y, undefined, Z).then((vt) => { if (this.gone) return; const p = this.make(vt?.layers.trees, x, y, s, Z); this.detail(p, far); this.tiles.set(k, p); this.map.triggerRepaint(); }).catch(() => { this.tiles.delete(k); if (!this.gone) { clearTimeout(this.retry); this.retry = setTimeout(this.load, 2500); } });
     }
     // the other level of detail stays until this one is complete, so no tree blinks on the way in or out
-    const full = want.every((w) => { const t = this.tiles.get(`${Z}/${w[0]}/${w[1]}`); return t && t !== "loading"; }); for (const [k, v] of this.tiles) if (!keep.has(k) && v !== "loading" && (full || v.z === Z)) { this.drop(v); this.tiles.delete(k); }
+    const full = want.every((w) => { const t = this.tiles.get(w.key); return t && t !== "loading"; }); for (const [k, v] of this.tiles) if (!keep.has(k) && v !== "loading" && (full || v.z === Z)) { this.drop(v); this.tiles.delete(k); }
   };
   /** Full trees close by, simpler ones further off. */
   private detail(t: Plot, far: number) { t.far = far; const g = t.z === 15 && far < 1.6 ? this.fine : this.plain; t.trees.forEach((m) => { m.geometry = g[m.userData.habit]; }); }
@@ -85,7 +84,7 @@ export class CityTrees implements CustomLayerInterface {
     const zoom = this.map.getZoom(); if (zoom < MIN_ZOOM) return; const P = new THREE.Matrix4().fromArray(o.defaultProjectionData.mainMatrix as unknown as number[]), now = performance.now(), fade = THREE.MathUtils.smoothstep(zoom, MIN_ZOOM, MIN_ZOOM + 0.3); this.r.resetState(); let more = false;
     const all = [...this.tiles.values()].filter((t): t is Plot => t !== "loading" && t.trees.length > 0); for (const t of all) t.group.visible = false;
     for (const t of all) {
-      const u = 1 / W / t.k; this.cam.projectionMatrix = P.clone().multiply(new THREE.Matrix4().makeTranslation((t.x + W / 2) / W, (W / 2 - t.y) / W, 0)).multiply(new THREE.Matrix4().makeScale(u, -u, u)); this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert();
+      project(this.cam, P, t.x, t.y, t.k);
       this.box.min.set(0, -t.size, 0); this.box.max.set(t.size, 0, 45); if (!this.frustum.setFromProjectionMatrix(this.cam.projectionMatrix).intersectsBox(this.box)) continue;
       const g = Math.min(1, (now - t.born) / 450); if (g < 1) more = true; this.grow.value = Math.max(0.001, fade * (1 - (1 - g) ** 3)); t.group.visible = true; this.r.render(this.scene, this.cam); t.group.visible = false;
     }

@@ -3,7 +3,7 @@ import { VectorTile, type VectorTileFeature } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { area, bbox, centroid, dist, Frame, insidePoly, type P, type Ring } from "./geometry";
 import { archive } from "./range";
-import type { Building, SiteModel } from "./site";
+import type { Building, Deck, SiteModel } from "./site";
 
 export const TILES = "/tiles/bengaluru.pmtiles", GROUND = "/tiles/ground.pmtiles";
 export const TERRAIN = "/tiles/terrain.pmtiles";
@@ -21,10 +21,12 @@ export function tileRange(f: Frame, r: number) {
   return { x0: Math.floor((f.mx - m + MERC) / s), x1: Math.floor((f.mx + m + MERC) / s), y0: Math.floor((MERC - f.my - m) / s), y1: Math.floor((MERC - f.my + m) / s) };
 }
 /** Tile units to local metres. */
-export function geometry(ft: VectorTileFeature, f: Frame, x: number, y: number): P[][] {
-  const s = (2 * MERC) / 2 ** Z / ft.extent, ox = -MERC + x * s * ft.extent, oy = MERC - y * s * ft.extent;
+export function geometry(ft: VectorTileFeature, f: Frame, x: number, y: number, z = Z): P[][] {
+  const s = (2 * MERC) / 2 ** z / ft.extent, ox = -MERC + x * s * ft.extent, oy = MERC - y * s * ft.extent;
   return ft.loadGeometry().map((r) => r.map((p) => f.fromMercator(ox + p.x * s, oy - p.y * s)));
 }
+/** A stretch of flyover or viaduct as the map stores it: a line, with a height for each point. */
+export function deckOf(p: Record<string, unknown>, line: P[] | undefined): Deck | null { const z = String(p.z).split(",").map((v) => +v / 10); return line && z.length === line.length ? { k: p.k as Deck["k"], name: String(p.n ?? ""), color: String(p.c), w: Number(p.w), building: p.b === 1, line, z } : null; }
 /** Split MVT rings into polygons: a ring wound like the first one starts a new outline. */
 function polygons(rings: P[][]): Ring[][] {
   const out: Ring[][] = []; let sign = 0;
@@ -66,7 +68,7 @@ export async function loadSite(lon: number, lat: number, radius: number, name: s
     each("drains", (p, g) => g.forEach((line) => { if (touches(line, 40)) m.drains.push({ k: p.k === "primary" ? "primary" : "secondary", name: str(p.n), line }); }));
     each("contours", (p, g) => g.forEach((line) => { if (touches(line)) m.contours.push({ e: Number(p.e), line }); }));
     each("metro", (p, g) => g.forEach((line) => { if (touches(line)) m.metro.push({ l: String(p.l), color: String(p.c), underground: p.u === 1, status: Number(p.b), line }); }));
-    each("decks", (p, g) => { const z = String(p.z).split(",").map((v) => +v / 10), line = g[0]; if (line && z.length === line.length && line.some((q) => near(q))) m.decks.push({ k: p.k as "metro", name: String(p.n ?? ""), color: String(p.c), w: Number(p.w), building: p.b === 1, line, z }); });
+    each("decks", (p, g) => { const d = deckOf(p, g[0]); if (d?.line.some((q) => near(q))) m.decks.push(d); });
     const pts = (layer: string, fn: (p: Props, at: P) => void) => each(layer, (p, g) => { const at = g[0]?.[0]; if (at && near(at)) fn(p, at); });
     pts("piers", (p, at) => m.piers.push({ at, h: Number(p.h) / 10, generated: p.gen === 1, metro: p.m === 1 }));
     pts("trees", (p, at) => { if (near(at, -0.35 * Number(p.h))) m.trees.push({ at, h: Number(p.h), r: Number(p.r) / 100 }); }); // a crown must not hang over the edge
