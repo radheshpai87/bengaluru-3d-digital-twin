@@ -310,7 +310,14 @@ if(vWall.x>=0.){
   }
   private home = new THREE.Vector3(0.5, 0.62, 0.8);
   view(k: "home" | "top" | "axon") { this.go(...this.fit(k === "top" ? new THREE.Vector3(0, 1, 0.001) : k === "axon" ? new THREE.Vector3(1, 0.82, 1) : this.home, 0)); }
-  focus(p: P, d = 90) { const t = new THREE.Vector3(p[0], this.ground(p) + 4, -p[1]), v = this.camera.position.clone().sub(this.controls.target).normalize(); v.y = Math.max(0.55, v.y); this.go(t.clone().addScaledVector(v.normalize(), d), t); }
+/** Fly to a spot. Keeps the side you were looking from, unless a building is in the way there: then the nearest side with a clear view. */
+  focus(p: P, d = 90) {
+    const t = new THREE.Vector3(p[0], this.ground(p) + 4, -p[1]), v = this.camera.position.clone().sub(this.controls.target).normalize(); v.y = Math.max(0.55, v.y); v.normalize(); let best = v, least = Infinity;
+    for (const turn of [0, 30, -30, 60, -60, 90, -90, 130, -130, 180]) for (const up of [0, 0.35]) { const w = v.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (turn * Math.PI) / 180); w.y += up; w.normalize(); const hid = this.hidden(t, w, d) + Math.abs(turn) / 1000 + up / 10; if (hid < least - 1e-9) { least = hid; best = w; } if (least < 0.001) break; }
+    this.go(t.clone().addScaledVector(best, d), t);
+  }
+  /** How much of the way from a spot to the camera runs through buildings. */
+  private hidden(t: THREE.Vector3, w: THREE.Vector3, d: number) { let n = 0; for (let k = 10; k < d; k += 3) { const x = t.x + w.x * k, y = t.y + w.y * k, q: P = [x, -(t.z + w.z * k)]; if (this.grid.get(`${Math.floor(q[0] / 12)},${Math.floor(q[1] / 12)}`)?.some((i) => { const b = this.site.buildings[i]; return this.b.base[i] + b.h + 1 > y && insidePoly(q, b.rings); })) n++; } return n; }
   /** True from the moment plates leave the model until they are all back. Exports need the model in place. */
   get apart() { return this.explode.to === 1 || this.explode.now > 0 || !!this.tracks; }
   setExplode(on: boolean) {
