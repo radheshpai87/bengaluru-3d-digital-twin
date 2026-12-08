@@ -59,6 +59,10 @@ Each one has its colour key, what it found at this site, and where the figures c
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/water-dark.webp"><img src="public/shots/water-light.webp" alt="The waterlogging map"></picture><br><b>Where water collects</b><br>A waterlogging map that answers to a rainfall slider or the live forecast.</td>
 </tr>
 <tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/fly-hebbal-dark.webp"><img src="public/shots/fly-hebbal-light.webp" alt="Hebbal flyover with its loops beside the lake"></picture><br><b>Flyovers with lanes, ramps and pillars</b><br>Hebbal here. Ramps join, barriers open, and traffic uses them.</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/fly-silk-dark.webp"><img src="public/shots/fly-silk-light.webp" alt="Roads on several levels at Silk Board, with the Yellow Line above"></picture><br><b>Metro lines above the street</b><br>Silk Board here, with the Yellow Line on top.</td>
+</tr>
+<tr>
 <td colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/city-dark.webp"><img src="public/shots/city-light.webp" alt="The city map around Halasuru Lake"></picture><br><b>The whole city</b><br>Every mapped building at its height, with the metro and flyovers raised on piers.</td>
 </tr>
 </table>
