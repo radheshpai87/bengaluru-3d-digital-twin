@@ -4,7 +4,7 @@ import { signedIn } from "@/lib/server/auth";
 import { TILES } from "@/lib/server/files";
 
 export const dynamic = "force-dynamic";
-const FILES: Record<string, string> = { "bengaluru.pmtiles": "application/octet-stream", "terrain.pmtiles": "application/octet-stream", "ground.pmtiles": "application/octet-stream", "analysis.pmtiles": "application/octet-stream", "water_risk.png": "image/png", "water_risk.json": "application/json" };
+const FILES: Record<string, string> = { "bengaluru.pmtiles": "application/octet-stream", "terrain.pmtiles": "application/octet-stream", "ground.pmtiles": "application/octet-stream", "analysis.pmtiles": "application/octet-stream", "pipes.pmtiles": "application/octet-stream", "water_risk.png": "image/png", "water_risk.json": "application/json" };
 const MAX = 16 * 1024 * 1024; // far above any one tile or directory; stops one request from pulling the whole city into memory
 
 /** Map files, in byte ranges, for signed-in people only. */

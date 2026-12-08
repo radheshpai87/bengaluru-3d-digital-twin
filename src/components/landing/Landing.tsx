@@ -59,7 +59,7 @@ function Hero({ meta }: { meta: Meta | null }) {
           <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="mt-5 max-w-sm text-lg leading-relaxed text-muted">{meta ? `${nf(meta.counts.buildings)} buildings` : "Every mapped building"}, with the streets, lakes, metro and trees around them, in one 3D model you can walk through and plan on.</motion.p>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="mt-7 flex flex-wrap gap-3"><Link href="/studio" className="btn-primary h-12 px-6 text-base">Open the map<ArrowRight size={18} /></Link></motion.div>
         </motion.div>
-        {!calm && <motion.p style={{ opacity: late }} className="absolute bottom-8 left-5 max-w-xs font-display text-xl font-bold leading-snug md:bottom-14 md:left-10 md:text-3xl">Every layer lifts off in the app too, with twenty more that read the site.</motion.p>}
+        {!calm && <motion.p style={{ opacity: late }} className="absolute bottom-8 left-5 max-w-xs font-display text-xl font-bold leading-snug md:bottom-14 md:left-10 md:text-3xl">Every layer lifts off in the app too, with more that read the site.</motion.p>}
       </div>
     </section>
   );

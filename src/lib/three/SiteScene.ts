@@ -39,7 +39,7 @@ export class SiteScene {
   private raf = 0; private dirty = true; private last = 0; private alive = true;
   private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
   private tracks: { k: PlateKey; p0: THREE.Vector3; p1: THREE.Vector3; s0: number; s1: number; delay: number }[] | null = null;
-  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60 }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
+  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60, sewers: false }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
   private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; done?: () => void } | null = null;
   private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
@@ -296,7 +296,7 @@ if(vWall.x>=0.){
   setLayout(l: Layout, spacing: number) { if (this.layout === l && this.spacing === spacing) return; const slide = this.layout === l; this.layout = l; this.spacing = spacing; if (this.explode.to && !this.focused) this.arrange(slide ? 260 : 1200); }
   setSettings(o: Settings) { this.opt = o; this.fill(); }
   /** Study one plate on its own, or null to see them all again. */
-  study(k: PlateKey | null) { if (!this.explode.to || this.focused === k) return; if (this.tracks) { this.explode.t0 = -1e9; this.stepExplode(performance.now()); } this.focused = k; this.reveal(); if (k) this.go(...this.fit(new THREE.Vector3(0.35, 0.95, 0.62), 0, this.site.radius, this.groups[k].position.clone()), 900); else this.arrange(900); this.touch(); }
+  study(k: PlateKey | null) { if (!this.explode.to || this.focused === k) return; if (this.tracks) { this.explode.t0 = -1e9; this.stepExplode(performance.now()); } this.focused = k; this.reveal(); if (k) this.go(...this.fit(k === "under" ? new THREE.Vector3(0.45, 0.48, 0.8) : new THREE.Vector3(0.35, 0.95, 0.62), 0, this.site.radius, this.groups[k].position.clone()), 900); else this.arrange(900); this.touch(); }
   private shown() { return PLATES.filter((k) => (k in ANALYSIS ? this.on[k as AnalysisKey] : this.visible[k as LayerKey])); }
   private reveal() { for (const k of PLATES) this.groups[k].visible = this.focused ? k === this.focused : k in ANALYSIS ? this.explode.to === 1 && this.on[k as AnalysisKey] : this.visible[k as LayerKey]; this.design.visible = !this.focused || this.focused === "buildings"; const g = this.scene.getObjectByName("guide"); if (g) g.visible = !this.focused && !this.spreadOut && this.explode.now > 0.01; }
   /** Plates far away need a deeper view, and a nearer near-plane would make surfaces flicker. */

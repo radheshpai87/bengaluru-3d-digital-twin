@@ -90,6 +90,13 @@ export function beam(m: Mesher, d: Deck, w: number, lo: number, hi: number, grou
   for (let i = 0; i + 1 < N; i++) { const a = s + i * 8, b = a + 8; m.idx.push(a, a + 1, b + 1, a, b + 1, b, a + 2, a + 3, b + 3, a + 2, b + 3, b + 2, a + 5, a + 4, b + 4, a + 5, b + 4, b + 5, a + 7, a + 6, b + 6, a + 7, b + 6, b + 7); }
 }
 
+/** A pipe through points [east, height, north]. `end` is the radius at the far end as a share of the start, so a short one makes an arrowhead. */
+export function tube(m: Mesher, p: [number, number, number][], r: number, sides = 8, end = 1) {
+  if (p.length < 2) return; const s = m.count, n = p.length;
+  p.forEach((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, sx = -(b[2] - a[2]) / L, sz = (b[0] - a[0]) / L, R = r * (1 + (end - 1) * (i / (n - 1))); for (let k = 0; k < sides; k++) { const t = ((k + 0.5) / sides) * 2 * Math.PI, c = Math.cos(t), y = Math.sin(t); m.vert(q[0] + sx * c * R, q[1] + y * R, -(q[2] + sz * c * R), sx * c, y, -sz * c); } });
+  for (let i = 0; i + 1 < n; i++) for (let k = 0; k < sides; k++) { const a = s + i * sides + k, b = s + i * sides + ((k + 1) % sides); m.idx.push(a, b + sides, a + sides, a, b, b + sides); }
+}
+
 /** The ground itself: a disc that follows the terrain, with a cut edge like a physical site model. */
 export function disc(radius: number, ground: Ground, o: { skirt?: number; lift?: number } = {}) {
   const A = 96, Rn = Math.max(12, Math.round(radius / 12)), pos: number[] = [0, ground([0, 0]) + (o.lift ?? 0), 0], uv: number[] = [0.5, 0.5], idx: number[] = [];

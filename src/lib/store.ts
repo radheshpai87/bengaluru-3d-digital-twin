@@ -28,7 +28,7 @@ interface State {
   site: SiteModel | null; loading: string | null; error: string | null; scene: SiteScene | null;
   siteLayers: Record<LayerKey, boolean>; extras: Record<Extra, boolean>; exploded: boolean; walking: boolean;
   /** Analysis plates in the exploded view, what each one found, and the one being studied. */
-  plates: Record<AnalysisKey, boolean>; info: Partial<Record<AnalysisKey, PlateInfo>>; plate: PlateKey | null; layout: Layout; spacing: number;
+  plates: Record<AnalysisKey, boolean>; info: Partial<Record<AnalysisKey, PlateInfo>>; plate: PlateKey | null; layout: Layout; spacing: number; sewers: boolean;
   day: string; minutes: number; picked: Picked | null;
   placing: Placing; preview: Placement | null; design: Design | null; placement: Placement | null; mass: Massing | null; plan: SitePlan | null;
   project: { id: string; name: string } | null; copilot: boolean;
@@ -52,7 +52,7 @@ export const useStudio = create<State>((set, get) => ({
   user: undefined, tab: "layers", layers: { ...CITY_DEFAULT }, color: "plain", rain: 60, choosing: false, radius: 350,
   site: null, loading: null, error: null, scene: null,
   siteLayers: Object.fromEntries(LAYERS.map((k) => [k, true])) as Record<LayerKey, boolean>,
-  extras: { shadows: true, sunpath: false, contours: false, open: false, lost: false, windows: true }, exploded: false, walking: false, plates: pick(SETS.all.keys), info: {}, plate: null, layout: "tower", spacing: 1,
+  extras: { shadows: true, sunpath: false, contours: false, open: false, lost: false, windows: true }, exploded: false, walking: false, plates: pick(SETS.all.keys), info: {}, plate: null, layout: "tower", spacing: 1, sewers: false,
   day: today(), minutes: Math.min(1020, Math.max(480, nowMinutes())), picked: null,
   placing: null, preview: null, design: null, placement: null, mass: null, plan: null, project: null, copilot: false,
   set: (p) => set(p),

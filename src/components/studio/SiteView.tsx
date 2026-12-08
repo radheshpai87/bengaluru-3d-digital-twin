@@ -32,7 +32,7 @@ export default function SiteView() {
   useEffect(() => { if (scene) for (const k in s.siteLayers) scene.setLayer(k as LayerKey, s.siteLayers[k as LayerKey]); }, [scene, s.siteLayers]);
   useEffect(() => { if (scene) for (const k in s.extras) scene.setExtra(k as Extra, s.extras[k as Extra]); }, [scene, s.extras]);
   useEffect(() => { scene?.setTime(s.day, s.minutes); }, [scene, s.day, s.minutes, s.extras.sunpath]);
-  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain }); }, [scene, s.day, s.minutes, s.rain]);
+  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain, sewers: s.sewers }); }, [scene, s.day, s.minutes, s.rain, s.sewers]);
   useEffect(() => { scene?.setLayout(s.layout, s.spacing); }, [scene, s.layout, s.spacing]);
   useEffect(() => { scene?.setPlates(s.plates); }, [scene, s.plates]);
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);

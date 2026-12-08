@@ -5,6 +5,7 @@ export const LAYER_LABEL: Record<LayerKey, string> = { land: "Ground", green: "P
 
 /** Plates that only exist in the exploded view. `from` says where the picture comes from and what it cannot tell you. */
 export const ANALYSIS = {
+  under: { label: "Underground", group: "Underground", from: "Real routes: stormwater drains from MOD Foundation, metro tunnels from OpenStreetMap, and BWSSB sewers where this server has them. No depth survey is published, so depths are typical ones, and pipes are drawn thicker than life." },
   blocks: { label: "City blocks", group: "Buildings", from: "Land enclosed by mapped streets. These are not survey or ownership boundaries." },
   use: { label: "Building use", group: "Buildings", from: "Overture and OpenStreetMap. Where a building has no use of its own, the land use around it is taken." },
   height: { label: "Building height", group: "Buildings", from: "Mapped where known, otherwise Google's 2023 satellite estimate: typically within 3 m, and about 11 m for towers." },
@@ -29,14 +30,15 @@ export const ANALYSIS = {
 export type AnalysisKey = keyof typeof ANALYSIS;
 export const ANALYSES = Object.keys(ANALYSIS) as AnalysisKey[];
 export type PlateKey = LayerKey | AnalysisKey;
-export const PLATES: PlateKey[] = [...LAYERS, ...ANALYSES];
+/** Bottom to top: what lies underground, the model, then everything read from it. */
+export const PLATES: PlateKey[] = ["under", ...LAYERS, ...ANALYSES.filter((k) => k !== "under")];
 export const plateLabel = (k: PlateKey) => (k in ANALYSIS ? ANALYSIS[k as AnalysisKey].label : LAYER_LABEL[k as LayerKey]);
-export const GROUPS = ["Buildings", "Places", "Ground", "Sun and wind"] as const;
+export const GROUPS = ["Underground", "Buildings", "Places", "Ground", "Sun and wind"] as const;
 
 export const SETS = {
-  model: { label: "Model only", keys: [] as AnalysisKey[] },
-  site: { label: "Buildings and places", keys: ANALYSES.filter((k) => ["Buildings", "Places"].includes(ANALYSIS[k].group)) },
-  climate: { label: "Ground, sun and wind", keys: ANALYSES.filter((k) => ["Ground", "Sun and wind"].includes(ANALYSIS[k].group)) },
+  model: { label: "Model only", keys: ["under"] as AnalysisKey[] },
+  site: { label: "Buildings and places", keys: ANALYSES.filter((k) => ["Underground", "Buildings", "Places"].includes(ANALYSIS[k].group)) },
+  climate: { label: "Ground, sun and wind", keys: ANALYSES.filter((k) => ["Underground", "Ground", "Sun and wind"].includes(ANALYSIS[k].group)) },
   all: { label: "Everything", keys: ANALYSES },
 };
 export type SetKey = keyof typeof SETS;

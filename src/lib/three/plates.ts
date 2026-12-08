@@ -3,17 +3,18 @@ import { at, floorsOf, slope, type Input, type Job, type Results, type Sun } fro
 import { SPEED_BANDS, type Climate } from "../geo/climate";
 import type { P } from "../geo/geometry";
 import { loadMeasured, type Measured } from "../geo/measured";
+import { loadSewers } from "../geo/pipes";
 import { PLACE_GROUPS, placeGroup } from "../geo/places";
 import { concern, CONCERN, loadRisk, riskAt } from "../geo/risk";
 import type { Place, SiteModel } from "../geo/site";
 import { daylight, istInstant, sunPosition } from "../geo/sun";
-import { buildingsMesh, disc, type Ground } from "./geometry";
+import { buildingsMesh, disc, Mesher, skirt, tube, type Ground } from "./geometry";
 import type { AnalysisKey } from "./layers";
 import { HEIGHT_RAMP, HEIGHT_STOPS, USE, type Theme } from "./palette";
 
 /** What the interface shows beside a plate. `note` replaces the picture when there is no data here. */
 export interface PlateInfo { legend: [color: string, label: string][]; fact: string; note?: string }
-export interface Settings { day: string; minutes: number; rain: number }
+export interface Settings { day: string; minutes: number; rain: number; /** The server has sewer lines. */ sewers: boolean }
 /** Which settings change which plates, so moving the sun redraws three pictures and not twenty. */
 export const DEPENDS: Partial<Record<AnalysisKey, (keyof Settings)[]>> = { shadow: ["day", "minutes"], sunlight: ["day"], sunpath: ["day", "minutes"], flood: ["rain"] };
 
@@ -98,6 +99,23 @@ export class Plates {
     const s = this.site, R = s.radius, bs = s.buildings, ink = INK[t], none = (note: string) => ({ objects: [this.sheet(t, (x) => this.solids(x, ink.solid))], info: { legend: [], fact: "", note } as PlateInfo }), one = (m: THREE.Object3D, legend: PlateInfo["legend"], fact: string) => ({ objects: [m], info: { legend, fact } });
     const suns = (day: string, step: number, w: (alt: number) => number): Sun[] => { const d = daylight(day, s.frame.lat, s.frame.lon), out: Sun[] = []; for (let m = d.rise + step / 2; m < d.set; m += step) { const p = sunPosition(istInstant(day, m), s.frame.lat, s.frame.lon); if (p.altitude > 2 * rad) out.push({ az: p.azimuth, alt: p.altitude, weight: w(p.altitude) }); } return out; };
     switch (k) {
+      case "under": {
+        // The sheet lies deep; street level is `top` above it. Depth is stretched so it can be read.
+        const E = R / 130, top = 19 * E, wide = Math.max(1, R / 260), deep = (p: P, d: number) => this.ground(p) + top - d * E, len = (l: P[]) => l.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0), km = (v: number) => (v < 950 ? `${nf(Math.round(v / 10) * 10)} m` : `${nf(v / 1000, 1)} km`);
+        const runs = (line: P[]): P[][] => { const o: P[][] = []; let c: P[] = []; line.forEach((a, i) => { const b = line[i + 1], N = b ? Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)) : 1; for (let k = 0; k < N; k++) { const p: P = b ? [a[0] + ((b[0] - a[0]) * k) / N, a[1] + ((b[1] - a[1]) * k) / N] : a; if (Math.hypot(...p) <= R) c.push(p); else { if (c.length > 1) o.push(c); c = []; } } }); if (c.length > 1) o.push(c); return o; };
+        const sewers = o.sewers ? await loadSewers(s.frame, R) : [], cast: { l: P[]; w: number }[] = [], legend: PlateInfo["legend"] = [], out: THREE.Object3D[] = [], said: string[] = [], put = (m: Mesher, color: string) => { if (m.count) out.push(new THREE.Mesh(m.build(), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }))); };
+        for (const [k, color, w, d, label] of [["primary", "#1b6f9c", 6, 3, "Main stormwater drain"], ["secondary", "#5bb0cf", 3.4, 2, "Side stormwater drain"]] as const) {
+          const m = new Mesher(), arrows = new Mesher(); let L = 0; for (const q of s.drains.filter((x) => x.k === k)) for (const r of runs(q.line)) { L += len(r); cast.push({ l: r, w }); const down = this.ground(r[0]) >= this.ground(r[r.length - 1]) ? r : [...r].reverse(); tube(m, down.map((p) => [p[0], deep(p, d), p[1]]), w * wide * 0.5, 4); for (let i = 5; i + 1 < down.length; i += 9) { const a = down[i], b = down[i + 1], h = w * wide; tube(arrows, [[a[0], deep(a, d) + h * 0.8, a[1]], [a[0] + ((b[0] - a[0]) / 10) * h * 1.6, deep(b, d) + h * 0.8, a[1] + ((b[1] - a[1]) / 10) * h * 1.6]], h * 0.55, 4, 0.02); } }
+          if (L) { put(m, color); put(arrows, t === "dark" ? "#eaf6fa" : "#0d3a52"); legend.push([color, `${label}, ${km(L)}`]); }
+        }
+        if (legend.length) said.push("Arrows follow the fall of the ground.");
+        for (const [lo, hi, color, w, d, label] of [[0, 151, "#d8a366", 1.1, 2, "Sewer up to 150 mm"], [151, 300, "#b06f2c", 1.6, 3, "Sewer, 150 to 300 mm"], [300, 1e9, "#6f3d10", 2.8, 5, "Sewer, 300 mm and above"]] as const) { const m = new Mesher(); let L = 0; for (const q of sewers) if (q.d >= lo && q.d < hi) for (const r of runs(q.line)) { L += len(r); cast.push({ l: r, w }); tube(m, r.map((p) => [p[0], deep(p, d), p[1]]), w * wide * 0.6, 6); } if (L) { put(m, color); legend.push([color, `${label}, ${km(L)}`]); } }
+        const lines = new Map<string, { c: string; L: number; m: Mesher }>(); for (const q of s.metro) if (q.underground) for (const r of runs(q.line)) { const e = lines.get(q.l) ?? { c: q.color, L: 0, m: new Mesher() }; lines.set(q.l, e); e.L += len(r); cast.push({ l: r, w: 6 }); tube(e.m, r.map((p) => [p[0], deep(p, 16), p[1]]), 3.2 * wide, 10); } for (const [l, e] of lines) { put(e.m, e.c); legend.push([e.c, `${l} Line tunnel`]); }
+        // what lies under each pipe, and the block of soil it runs through
+        out.unshift(this.sheet(t, (x) => { this.solids(x, ink.solid); x.strokeStyle = "rgba(10,20,16,.28)"; x.lineCap = x.lineJoin = "round"; x.filter = "blur(3px)"; for (const { l, w } of cast) { x.lineWidth = Math.max(4, (w * wide * N) / R / 2); x.beginPath(); l.forEach((p, i) => (i ? x.lineTo(...this.px(p)) : x.moveTo(...this.px(p)))); x.stroke(); } x.filter = "none"; }));
+        let low = Infinity; for (let a = 0; a < 48; a++) low = Math.min(low, this.ground([Math.cos(a / 7.64) * R, Math.sin(a / 7.64) * R])); const soil = new THREE.Mesh(skirt(R, (p) => this.ground(p) + top, low), new THREE.MeshBasicMaterial({ color: t === "dark" ? 0x8f7a5e : 0x9a7b52, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })), edge = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 128 }, (_, i) => { const a = (i / 128) * 2 * Math.PI, p: P = [Math.cos(a) * R, Math.sin(a) * R]; return new THREE.Vector3(p[0], this.ground(p) + top, -p[1]); })), new THREE.LineBasicMaterial({ color: t === "dark" ? 0xd8c7a8 : 0x6f5532 })); soil.renderOrder = 5; out.push(soil, edge);
+        if (!o.sewers) said.push("Sewers are not shown: this server does not have BWSSB\u2019s files yet."); else if (!sewers.length) said.push("No BWSSB sewer is mapped here."); if (!legend.length) return { objects: out, info: { legend, fact: "", note: `No drain, sewer or tunnel is mapped under this circle. ${said.join(" ")}` } }; return { objects: out, info: { legend, fact: said.join(" ") } };
+      }
       case "blocks": {
         const b = await this.ask({ job: "blocks" }), whole = b.list.filter((x) => x.whole && x.area > 200);
         return one(this.sheet(t, (x) => { this.field(x, b.n, (i) => { const l = b.label[i]; return l && b.list[l - 1].area > 60 ? BLOCK[(l * 7) % BLOCK.length] : null; }, { alpha: t === "dark" ? 0.8 : 0.95 }); this.solids(x, "rgba(20,32,27,.17)"); }), [], whole.length ? `${nf(whole.length)} whole blocks, typically ${nf(median(whole.map((x) => x.area)) / 1e4, 2)} hectares each.` : "No block lies wholly inside this circle.");
