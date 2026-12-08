@@ -5,7 +5,7 @@ import { OAUTH_ERRORS, safeNext } from "@/lib/oauth";
 import { currentUser } from "@/lib/server/auth";
 import { enabled } from "@/lib/server/oauth";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Sign in", description: "Sign in or create a free account to open the 3D map of Bengaluru.", alternates: { canonical: "/login" }, robots: { index: false, follow: true } };
 export default async function Page({ searchParams }: { searchParams: Promise<{ next?: string; new?: string; error?: string }> }) {
   const q = await searchParams, next = safeNext(q.next);
   if (await currentUser()) redirect(next);
