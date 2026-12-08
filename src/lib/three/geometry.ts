@@ -114,22 +114,28 @@ export function skirt(radius: number, ground: Ground, bottom: number) {
   return m.build();
 }
 
-/** A broad, uneven crown made of leaf cards around a dark core. Normals point out from the middle, so it shades as one soft mass. */
+/** A broad, uneven crown made of two shells of leaf cards around a shaded, leafy core. Normals point out from the middle, so it shades as one soft mass. */
 export function crown(seed: number) {
   let n = seed * 9301 + 7; const rnd = () => ((n = (n * 16807) % 2147483647) / 2147483647), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], C = new THREE.Vector3(0, 0.6, 0);
   const shade = (v: THREE.Vector3) => 0.62 + 0.5 * Math.min(1, Math.max(0, (v.y - 0.3) / 0.65)), push = (v: THREE.Vector3, o: THREE.Vector3, u: number, w: number, k = 1) => { const c = shade(v) * k; pos.push(v.x, v.y, v.z); nor.push(o.x, o.y, o.z); col.push(c, c, c * 0.95); uv.push(u, w); };
-  const core = new THREE.IcosahedronGeometry(0.34, 1).getAttribute("position"), v = new THREE.Vector3();
-  for (let i = 0; i < core.count; i++) { v.fromBufferAttribute(core, i); const o = v.clone().normalize(); v.set(v.x, v.y * 0.72, v.z).add(C); push(v, o, 0.5, 0.5, 0.62); }
-  const N = 58;
-  for (let i = 0; i < N; i++) {
-    const y = 1 - (2 * (i + 0.5)) / N, t = i * 2.39996 + rnd() * 0.5, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(t) * r, y, Math.sin(t) * r), lump = 0.34 + 0.1 * Math.sin(t * 2 + seed) * r + rnd() * 0.07, c = new THREE.Vector3(d.x * lump, d.y * lump * 0.74, d.z * lump).add(C);
+  const core = new THREE.IcosahedronGeometry(0.3, 1).getAttribute("position"), v = new THREE.Vector3(), corner = [[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]];
+  for (let i = 0; i < core.count; i++) { v.fromBufferAttribute(core, i); const o = v.clone().normalize(), k = 1 + 0.16 * Math.sin(o.x * 9 + seed) * Math.cos(o.z * 8 + o.y * 7); v.set(v.x * k, v.y * 0.72 * k, v.z * k).add(C); push(v, o, corner[i % 3][0], corner[i % 3][1], 0.55); }
+  const N = 58, IN = 30;
+  for (let j = 0; j < N + IN; j++) {
+    const deep = j >= N, i = deep ? j - N : j, y = 1 - (2 * (i + 0.5)) / (deep ? IN : N), t = i * 2.39996 + rnd() * 0.5, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(t) * r, y, Math.sin(t) * r), lump = (0.34 + 0.1 * Math.sin(t * 2 + seed) * r + rnd() * 0.07) * (deep ? 0.8 : 1), c = new THREE.Vector3(d.x * lump, d.y * lump * 0.74, d.z * lump).add(C);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.clone().add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.1)).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rnd() * 6.28)), s = 0.155 + rnd() * 0.05;
-    const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(a * s, b * s, 0).applyQuaternion(q).add(c)), o = d.clone().setY(d.y + 0.25).normalize(), k = 0.86 + rnd() * 0.26;
+    const P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(a * s, b * s, 0).applyQuaternion(q).add(c)), o = d.clone().setY(d.y + 0.25).normalize(), k = (0.86 + rnd() * 0.26) * (deep ? 0.74 : 1);
     for (const m of [0, 1, 2, 0, 2, 3]) push(P[m], o, m === 1 || m === 2 ? 1 : 0, m > 1 ? 1 : 0, k);
   }
   const g = new THREE.BufferGeometry(); for (const [k, a, z] of [["position", pos, 3], ["normal", nor, 3], ["color", col, 3], ["uv", uv, 2]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(a, z)); return g;
 }
 /** A spray of leaves, drawn once. White, so each tree tints it. The centre is solid for the crown's core. */
+/** A trunk that widens at the ground and splits into limbs inside the crown. One unit high, about one unit thick; the caller stretches it. */
+export function trunkShape() {
+  const pos: number[] = [], nor: number[] = [], tube = (a: number[], b: number[], ra: number, rb: number, n: number) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A).normalize(), x = new THREE.Vector3(0, 0, 1).cross(d).normalize(), y = d.clone().cross(x), at = (c: THREE.Vector3, r: number, k: number) => { const o = x.clone().multiplyScalar(Math.cos((k / n) * 6.2832)).addScaledVector(y, Math.sin((k / n) * 6.2832)); return [c.clone().addScaledVector(o, r), o] as const; }; for (let k = 0; k < n; k++) { const [p, o] = at(A, ra, k), [q, u] = at(A, ra, k + 1), [r, v] = at(B, rb, k + 1), [s, w] = at(B, rb, k); for (const [g, h] of [[p, o], [q, u], [r, v], [p, o], [r, v], [s, w]]) { pos.push(g.x, g.y, g.z); nor.push(h.x, h.y, h.z); } } };
+  tube([0, -0.5, 0], [0, -0.38, 0], 1.25, 0.8, 7); tube([0, -0.38, 0], [0, 0.22, 0], 0.8, 0.56, 7); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.4, r = 4.6 + (i % 2) * 1.6; tube([0, 0.16 + i * 0.012, 0], [Math.cos(a) * r, 0.62 + (i % 2) * 0.12, Math.sin(a) * r], 0.42, 0.14, 4); } tube([0, 0.2, 0], [0.3, 0.85, 0.2], 0.52, 0.2, 5);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); return g;
+}
 export function leafTexture() {
   const N = 256, c = document.createElement("canvas"); c.width = c.height = N; const x = c.getContext("2d")!; let n = 77; const rnd = () => ((n = (n * 16807) % 2147483647) / 2147483647); x.translate(N / 2, N / 2);
   for (let i = 0; i < 190; i++) { const a = rnd() * 6.283, r = Math.pow(rnd(), 0.62) * N * 0.43, l = 190 + rnd() * 65; x.save(); x.rotate(a); x.translate(r, 0); x.rotate((rnd() - 0.5) * 2.4); x.fillStyle = `rgb(${l},${l},${l})`; x.beginPath(); x.ellipse(0, 0, 13 + rnd() * 6, 5 + rnd() * 3, 0, 0, 6.283); x.fill(); x.restore(); }
