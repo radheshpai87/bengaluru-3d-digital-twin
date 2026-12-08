@@ -12,7 +12,7 @@ import { ThemeToggle } from "./ui/theme";
 
 export default function AuthForm({ next, create, open, contact, social, error }: { next: string; create: boolean; /** New accounts can be made. */ open: boolean; contact: string; social: ProviderId[]; error: string }) {
   const [isNew, setNew] = useState(create), [v, set] = useState({ name: "", email: "", password: "" }), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(error);
-  const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setErr(""); try { await api(isNew ? "/api/auth/signup" : "/api/auth/login", { json: isNew ? v : { email: v.email, password: v.password } }); location.assign(next); } catch (x) { setErr((x as Error).message); setBusy(false); } };
+  const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setErr(""); try { const r = await api<{ welcome?: boolean }>(isNew ? "/api/auth/signup" : "/api/auth/login", { json: isNew ? v : { email: v.email, password: v.password } }); location.assign(r.welcome ? "/welcome" : next); } catch (x) { setErr((x as Error).message); setBusy(false); } };
   const F = (k: "name" | "email", label: string, type: string, ac: string) => <div><label htmlFor={k} className="mb-1.5 block text-sm font-semibold">{label}</label><input id={k} type={type} autoComplete={ac} required value={v[k]} onChange={(e) => set({ ...v, [k]: e.target.value })} className="field" /></div>;
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">

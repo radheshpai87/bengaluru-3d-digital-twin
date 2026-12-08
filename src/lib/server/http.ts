@@ -2,7 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import { sql } from "./db";
-import { answered, fault } from "./telemetry";
+import { answered, fault, request } from "./telemetry";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -24,8 +24,11 @@ export function route<A extends unknown[]>(fn: (req: Request, ...a: A) => Promis
       return NextResponse.json({ error: "Something went wrong on our side. Please try again." }, { status: 500 });
     }
   };
-  return async (req: Request, ...a: A) => { const t = performance.now(), res = await run(req, ...a); answered(new URL(req.url).pathname, res.status, performance.now() - t); return res; };
+  return (req: Request, ...a: A) => timed(req, () => run(req, ...a));
 }
+
+/** Runs a request, then counts how long it took and whose it was. */
+export const timed = (req: Request, f: () => Promise<Response>) => { const who: { user?: string } = {}; return request.run(who, async () => { const t = performance.now(), res = await f(); answered(new URL(req.url).pathname, res.status, performance.now() - t, who.user); return res; }); };
 
 /** Blocks cross-site form posts (CSRF) on top of SameSite cookies. */
 function sameOrigin(req: Request) {

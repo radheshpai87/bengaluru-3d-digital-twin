@@ -61,6 +61,27 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'member';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS paused_at timestamptz;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS seen_on date;
+-- Set while a password was chosen by someone else: it must be replaced at the first sign-in, and stops working at this time.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS temp_until timestamptz;
+-- The owner's account. The database itself refuses to delete, pause or demote it, whoever asks.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS owner boolean NOT NULL DEFAULT false;
+CREATE OR REPLACE FUNCTION keep_owner() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+  IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'the owner account cannot be deleted'; END IF;
+  IF NOT NEW.owner OR NEW.role <> 'admin' OR NEW.paused_at IS NOT NULL THEN RAISE EXCEPTION 'the owner account cannot be paused or demoted'; END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS keep_owner ON users;
+DROP TRIGGER IF EXISTS keep_owner_row ON users;
+CREATE TRIGGER keep_owner BEFORE UPDATE ON users FOR EACH ROW WHEN (OLD.owner) EXECUTE FUNCTION keep_owner();
+CREATE TRIGGER keep_owner_row BEFORE DELETE ON users FOR EACH ROW WHEN (OLD.owner) EXECUTE FUNCTION keep_owner();
+-- How many requests each account made in a day, by kind. Not what was asked for.
+CREATE TABLE IF NOT EXISTS user_calls (
+  day date NOT NULL,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  n integer NOT NULL,
+  PRIMARY KEY (user_id, day, kind)
+);
 CREATE TABLE IF NOT EXISTS password_resets (
   token_hash text PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -134,7 +155,7 @@ async function connect(): Promise<Db> {
 const g = globalThis as { __nakshaDb?: Promise<Db> };
 /** Forget what has expired every ten minutes, so sign-in counts, old sessions and cached replies do not pile up. */
 const tidy = globalThis as { __nakshaTidy?: ReturnType<typeof setInterval> };
-function keepTidy() { if (tidy.__nakshaTidy) return; tidy.__nakshaTidy = setInterval(() => { for (const q of ["DELETE FROM rate_limits WHERE resets_at < now()", "DELETE FROM sessions WHERE expires_at < now()", "DELETE FROM api_cache WHERE expires_at < now()", "DELETE FROM password_resets WHERE expires_at < now()", `DELETE FROM visit_seen WHERE day < ${TODAY}`, `DELETE FROM visit_salt WHERE day < ${TODAY}`, `DELETE FROM usage_daily WHERE day < ${TODAY} - 400`, "DELETE FROM faults WHERE last_at < now() - interval '90 days'", "DELETE FROM admin_log WHERE at < now() - interval '400 days'"]) sql(q).catch((e) => console.error("tidy:", e.message)); }, 600_000); tidy.__nakshaTidy.unref?.(); }
+function keepTidy() { if (tidy.__nakshaTidy) return; tidy.__nakshaTidy = setInterval(() => { for (const q of ["DELETE FROM rate_limits WHERE resets_at < now()", "DELETE FROM sessions WHERE expires_at < now()", "DELETE FROM api_cache WHERE expires_at < now()", "DELETE FROM password_resets WHERE expires_at < now()", `DELETE FROM visit_seen WHERE day < ${TODAY}`, `DELETE FROM visit_salt WHERE day < ${TODAY}`, `DELETE FROM usage_daily WHERE day < ${TODAY} - 400`, `DELETE FROM user_calls WHERE day < ${TODAY} - 90`, "DELETE FROM faults WHERE last_at < now() - interval '90 days'", "DELETE FROM admin_log WHERE at < now() - interval '400 days'"]) sql(q).catch((e) => console.error("tidy:", e.message)); }, 600_000); tidy.__nakshaTidy.unref?.(); }
 export async function sql<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]> {
   g.__nakshaDb ??= connect().catch((e) => { g.__nakshaDb = undefined; throw e; });
   const db = await g.__nakshaDb; keepTidy(); return db.query<T>(text, params);

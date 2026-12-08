@@ -12,10 +12,11 @@ export const POST = route(async (req) => {
   const { email, password } = await body(req, Input);
   await limit(`login:${email}`, 8, 900);
   await limit(`login-ip:${clientIp(req)}`, 60, 900);
-  const [u] = await sql<{ id: string; name: string; password_hash: string | null }>("SELECT id, name, password_hash FROM users WHERE email = $1", [email]);
+  const [u] = await sql<{ id: string; password_hash: string | null; temp: boolean; late: boolean }>("SELECT id, password_hash, temp_until IS NOT NULL AS temp, coalesce(temp_until < now(), false) AS late FROM users WHERE email = $1", [email]);
   const ok = await verifyPassword(password, u?.password_hash ?? (await (decoy ??= hashPassword("decoy"))));
   if (!u?.password_hash || !ok) throw new HttpError(401, "Email or password is incorrect.");
   await sql("DELETE FROM rate_limits WHERE key = $1", [`login:${email}`]);
+  if (u.late) throw new HttpError(403, "This temporary password has expired. Make a new one on the server.");
   await createSession(u.id, "Password");
-  return { ok: true };
+  return u.temp ? { welcome: true } : { ok: true };
 });

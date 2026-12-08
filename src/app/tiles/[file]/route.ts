@@ -2,14 +2,14 @@ import { open } from "node:fs/promises";
 import path from "node:path";
 import { signedIn } from "@/lib/server/auth";
 import { TILES } from "@/lib/server/files";
-import { answered } from "@/lib/server/telemetry";
+import { timed } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
 const FILES: Record<string, string> = { "bengaluru.pmtiles": "application/octet-stream", "terrain.pmtiles": "application/octet-stream", "ground.pmtiles": "application/octet-stream", "analysis.pmtiles": "application/octet-stream", "pipes.pmtiles": "application/octet-stream", "traffic.pmtiles": "application/octet-stream", "water_risk.png": "image/png", "water_risk.json": "application/json" };
 const MAX = 16 * 1024 * 1024; // far above any one tile or directory; stops one request from pulling the whole city into memory
 
 /** Map files, in byte ranges, for signed-in people only. */
-export async function GET(req: Request, a: { params: Promise<{ file: string }> }) { const t = performance.now(), r = await read(req, a); answered("/tiles", r.status, performance.now() - t); return r; }
+export async function GET(req: Request, a: { params: Promise<{ file: string }> }) { return timed(req, () => read(req, a)); }
 async function read(req: Request, { params }: { params: Promise<{ file: string }> }) {
   const { file } = await params, type = Object.hasOwn(FILES, file) ? FILES[file] : null, no = (status: number, h?: HeadersInit) => new Response(null, { status, headers: { "Cache-Control": "no-store", ...h } });
   if (!(await signedIn())) return no(401); if (!type) return no(404);

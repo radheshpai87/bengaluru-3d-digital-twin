@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import Again from "@/components/admin/Again";
 import Admin from "@/components/admin/Admin";
-import { adminState, currentUser } from "@/lib/server/auth";
+import { adminState } from "@/lib/server/auth";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 export default async function Page() {
-  const a = await adminState(); if (!a) { if (!(await currentUser())) redirect("/login?next=/admin"); notFound(); }
+  const a = await adminState(); if (!a) notFound(); // to everyone else, signed in or not, this page does not exist
   return a.fresh ? <Admin me={a.user} /> : <Again />;
 }
