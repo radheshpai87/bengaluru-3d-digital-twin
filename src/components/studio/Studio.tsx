@@ -1,5 +1,5 @@
 "use client";
-import { Boxes, Box, ChevronLeft, ChevronRight, Footprints, Layers2, Minus, Pause, Play, Plus, X } from "lucide-react";
+import { Boxes, Box, ChevronLeft, ChevronRight, Disc, Footprints, LayoutGrid, Layers2, Minus, Pause, Play, Plus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
@@ -28,15 +28,19 @@ function Inspector() {
     </motion.aside>
   );
 }
-/** What one plate shows, how to read it, and where it comes from. */
+
+const shownPlates = () => { const s = useStudio.getState(); return PLATES.filter((x) => (x in ANALYSIS ? s.plates[x as AnalysisKey] : s.siteLayers[x as LayerKey])); };
+const turn = (d: number) => { const s = useStudio.getState(), on = shownPlates(); if (s.plate && on.length) s.set({ plate: on[(on.indexOf(s.plate) + d + on.length) % on.length] }); };
+/** What one plate shows, how to read it, and where it comes from. Arrow keys move through the stack. */
 function PlateCard() {
-  const s = useStudio(), k = s.plate; if (!k || !s.exploded) return null; const a = k in ANALYSIS ? (k as AnalysisKey) : null, i = a && s.info[a], on = PLATES.filter((x) => (x in ANALYSIS ? s.plates[x as AnalysisKey] : s.siteLayers[x as LayerKey])), go = (d: number) => s.set({ plate: on[(on.indexOf(k) + d + on.length) % on.length] });
+  useEffect(() => { const f = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest("input,textarea,select")) return; if (e.key === "ArrowRight" || e.key === "ArrowUp") turn(1); else if (e.key === "ArrowLeft" || e.key === "ArrowDown") turn(-1); else if (e.key === "Escape") useStudio.getState().set({ plate: null }); else return; e.preventDefault(); }; addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
+  const s = useStudio(), k = s.plate; if (!k || !s.exploded) return null; const a = k in ANALYSIS ? (k as AnalysisKey) : null, i = a && s.info[a], on = shownPlates();
   return (
     <motion.aside initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="sheet thin-scroll absolute inset-x-3 top-[5.25rem] z-30 max-h-[42dvh] overflow-y-auto p-4 md:inset-x-auto md:right-3 md:max-h-[calc(100dvh-7rem)] md:w-72" aria-label={`About the plate ${plateLabel(k)}`}>
-      <div className="flex items-center justify-between gap-2"><h2 className="font-bold leading-snug">{plateLabel(k)}</h2><span className="flex"><button type="button" aria-label="Plate below" onClick={() => go(-1)} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:text-ink"><ChevronLeft size={17} /></button><button type="button" aria-label="Plate above" onClick={() => go(1)} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:text-ink"><ChevronRight size={17} /></button></span></div>
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold leading-snug">{plateLabel(k)}</h2><span className="flex items-center"><span className="num mr-1 text-xs text-muted">{on.indexOf(k) + 1} of {on.length}</span><button type="button" aria-label="Plate below" onClick={() => turn(-1)} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:text-ink"><ChevronLeft size={17} /></button><button type="button" aria-label="Plate above" onClick={() => turn(1)} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:text-ink"><ChevronRight size={17} /></button></span></div>
       {a ? i ? <>{i.note ? <p className="mt-2 text-sm text-warn">{i.note}</p> : <p className="mt-2 text-sm leading-relaxed">{i.fact}</p>}{i.legend.length > 0 && <ul className="mt-3 space-y-1.5">{i.legend.map(([c, l]) => <Swatch key={l} color={c}>{l}</Swatch>)}</ul>}</> : <p className="mt-2 text-sm text-muted">Working it out…</p> : <p className="mt-2 text-sm leading-relaxed">This plate is lifted straight out of the model.</p>}
       {a && <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-muted">{ANALYSIS[a].from}</p>}
-      <button type="button" onClick={() => s.set({ plate: null })} className="btn-line mt-4 w-full">Show all plates</button>
+      <button type="button" onClick={() => s.set({ plate: null })} className="btn-line mt-4 w-full">{s.layout === "tower" ? "Back to the tower" : "Show all plates"}</button>
     </motion.aside>
   );
 }
@@ -50,7 +54,8 @@ function ViewBar() {
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-[5.5rem] z-10 flex flex-col items-center gap-2 md:bottom-3 md:left-[26rem]">
       {(s.exploded ? s.tab === "sun" || ["shadow", "sunpath"].includes(s.plate ?? "") : s.tab === "sun" || s.extras.sunpath) && <div className="w-full max-w-md"><SunBar /></div>}
-      <div className="sheet pointer-events-auto flex p-1"><B on={!s.exploded} label="Model" icon={<Boxes size={17} />} go={() => s.set({ exploded: false, plate: null })} /><B on={s.exploded} label="Explode" icon={<Layers2 size={17} />} go={() => s.set({ exploded: !s.exploded, plate: null, picked: null, placing: null, ...(!s.exploded && innerWidth >= 768 ? { tab: "layers" as const } : {}) })} /><B on={false} label="Walk" icon={<Footprints size={17} />} go={() => { s.set({ exploded: false, plate: null, placing: null, picked: null }); s.scene?.startWalk(); }} /></div>
+      <div className="flex flex-col-reverse items-center gap-2 lg:flex-row"><div className="sheet pointer-events-auto flex p-1"><B on={!s.exploded} label="Model" icon={<Boxes size={17} />} go={() => s.set({ exploded: false, plate: null })} /><B on={s.exploded} label="Explode" icon={<Layers2 size={17} />} go={() => s.set({ exploded: !s.exploded, plate: null, picked: null, placing: null, ...(!s.exploded && innerWidth >= 768 ? { tab: "layers" as const } : {}) })} /><B on={false} label="Walk" icon={<Footprints size={17} />} go={() => { s.set({ exploded: false, plate: null, placing: null, picked: null }); s.scene?.startWalk(); }} /></div>
+        {s.exploded && <div className="sheet pointer-events-auto flex p-1" role="group" aria-label="How to show the plates"><B on={!s.plate && s.layout === "tower"} label="Tower" icon={<Layers2 size={17} />} go={() => s.set({ layout: "tower", plate: null })} /><B on={!s.plate && s.layout === "grid"} label="Side by side" icon={<LayoutGrid size={17} />} go={() => s.set({ layout: "grid", plate: null })} /><B on={!!s.plate} label="One by one" icon={<Disc size={17} />} go={() => { if (!s.plate) s.set({ plate: shownPlates()[0] ?? null, picked: null }); }} /></div>}</div>
     </div>
   );
 }

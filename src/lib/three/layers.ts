@@ -42,9 +42,11 @@ export const SETS = {
 export type SetKey = keyof typeof SETS;
 export const pick = (keys: readonly AnalysisKey[]) => Object.fromEntries(ANALYSES.map((k) => [k, keys.includes(k)])) as Record<AnalysisKey, boolean>;
 
-/** How many columns make n round plates largest on a w x h screen. One tall stack stays one stack. */
+/** One tower, or every plate laid out beside the others. */
+export type Layout = "tower" | "grid";
+/** How many columns make n round plates largest on a w x h screen. */
 export function columns(n: number, w: number, h: number, gap: number, tilt: number) {
-  if (n <= 9) return 1; let best = 1, size = 0;
+  let best = 1, size = 0;
   for (let c = 1; c <= 7; c++) { const rows = Math.ceil(n / c), k = Math.min(w / (c * 2.3), h / ((rows - 1) * gap * Math.cos(tilt) + 2 * Math.sin(tilt) + 0.4)); if (k > size) { size = k; best = c; } }
   return best;
 }

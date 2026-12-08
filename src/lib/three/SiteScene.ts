@@ -4,7 +4,7 @@ import { area, bbox, pointSeg, insidePoly, type P, type Ring } from "../geo/geom
 import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { beam, buildingsMesh, crown, disc, extrude, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
-import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type PlateKey } from "./layers";
+import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
 import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 
@@ -38,7 +38,7 @@ export class SiteScene {
   private raf = 0; private dirty = true; private last = 0; private alive = true;
   private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
   private tracks: { k: PlateKey; p0: THREE.Vector3; p1: THREE.Vector3; s0: number; s1: number; delay: number }[] | null = null;
-  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60 }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private cols = 1; private wantPath = false;
+  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60 }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
   private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; done?: () => void } | null = null;
   private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
@@ -137,7 +137,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     // exploded-view rims and guide lines
     const rim = (y: number) => { const pts = Array.from({ length: 129 }, (_, i) => new THREE.Vector3(Math.cos(i / 20.372) * R, y, Math.sin(i / 20.372) * R)); return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); };
     this.plates = new Plates(s, g, this.b, () => this.makeExtra("sunpath"));
-    for (const k of ANALYSES) { const q = this.groups[k]; q.visible = false; const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 128 }, (_, i) => { const a = (i / 128) * 2 * Math.PI, p: P = [Math.cos(a) * R, Math.sin(a) * R]; return new THREE.Vector3(p[0], g(p), -p[1]); })), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); l.userData.rim = true; q.add(l); this.rings.push(l); }
+    for (const k of ANALYSES) { const q = this.groups[k]; q.visible = false; q.scale.setScalar(0.001); const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 128 }, (_, i) => { const a = (i / 128) * 2 * Math.PI, p: P = [Math.cos(a) * R, Math.sin(a) * R]; return new THREE.Vector3(p[0], g(p), -p[1]); })), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); l.userData.rim = true; q.add(l); this.rings.push(l); }
     LAYERS.forEach((k, i) => { if (!i) return; const l = rim(0), p = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); p.position.y = -1; l.userData.rim = p.userData.plate = true; this.groups[k].add(l, p); this.rings.push(l, p); });
     const guide = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return [new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R), new THREE.Vector3(Math.cos(a) * R, 1, Math.sin(a) * R)]; })), new THREE.LineDashedMaterial({ transparent: true, opacity: 0, dashSize: 0.012, gapSize: 0.012 })); guide.computeLineDistances(); guide.name = "guide"; this.scene.add(guide);
   }
@@ -288,36 +288,38 @@ if(vWall.x>=0.){
   }
   /** Which analysis plates belong in the stack. */
   setPlates(on: Record<AnalysisKey, boolean>) { if (ANALYSES.every((k) => this.on[k] === on[k])) return; this.on = { ...on }; if (this.focused && this.focused in ANALYSIS && !on[this.focused as AnalysisKey]) this.focused = null; if (this.explode.to) { this.arrange(1000); this.fill(); } }
+  setLayout(l: Layout, spacing: number) { if (this.layout === l && this.spacing === spacing) return; const slide = this.layout === l; this.layout = l; this.spacing = spacing; if (this.explode.to && !this.focused) this.arrange(slide ? 260 : 1200); }
   setSettings(o: Settings) { this.opt = o; this.fill(); }
   /** Study one plate on its own, or null to see them all again. */
-  study(k: PlateKey | null) { if (!this.explode.to || this.focused === k) return; if (this.tracks) { this.explode.t0 = -1e9; this.stepExplode(performance.now()); } this.focused = k; this.reveal(); if (k) this.go(...this.fit(new THREE.Vector3(0.35, 0.95, 0.62), 0, this.site.radius, this.groups[k].position.clone()), 900); else this.go(...this.spread(), 900); this.touch(); }
+  study(k: PlateKey | null) { if (!this.explode.to || this.focused === k) return; if (this.tracks) { this.explode.t0 = -1e9; this.stepExplode(performance.now()); } this.focused = k; this.reveal(); if (k) this.go(...this.fit(new THREE.Vector3(0.35, 0.95, 0.62), 0, this.site.radius, this.groups[k].position.clone()), 900); else this.arrange(900); this.touch(); }
   private shown() { return PLATES.filter((k) => (k in ANALYSIS ? this.on[k as AnalysisKey] : this.visible[k as LayerKey])); }
-  private reveal() { for (const k of PLATES) this.groups[k].visible = this.focused ? k === this.focused : k in ANALYSIS ? this.explode.to === 1 && this.on[k as AnalysisKey] : this.visible[k as LayerKey]; this.design.visible = !this.focused || this.focused === "buildings"; }
+  private reveal() { for (const k of PLATES) this.groups[k].visible = this.focused ? k === this.focused : k in ANALYSIS ? this.explode.to === 1 && this.on[k as AnalysisKey] : this.visible[k as LayerKey]; this.design.visible = !this.focused || this.focused === "buildings"; const g = this.scene.getObjectByName("guide"); if (g) g.visible = !this.focused && !this.spreadOut && this.explode.now > 0.01; }
   /** Plates far away need a deeper view, and a nearer near-plane would make surfaces flicker. */
-  private lens() { const R = this.site.radius, up = this.apart, k = up ? Math.tan((FOV * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360) : 1, d = this.camera.position.distanceTo(this.controls.target), near = up ? Math.max(1, (d - R * 9) * 0.6, d * 0.04) : 1, far = up ? d + R * 30 : R * 14; this.controls.maxDistance = R * (up ? 26 * k : 7); this.controls.minDistance = up ? R * 0.5 * k : 25; if (Math.abs(this.camera.near - near) > near * 0.02 || Math.abs(this.camera.far - far) > far * 0.02) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); } }
+  private lens() { const R = this.site.radius, up = this.apart, k = up ? Math.tan((FOV * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360) : 1, d = this.camera.position.distanceTo(this.controls.target), near = up ? Math.max(1, (d - R * 9) * 0.6, d * 0.04) : 1, far = up ? d + R * 30 : R * 14; this.controls.maxDistance = R * (up ? 70 * k : 7); this.controls.minDistance = up ? R * 0.5 * k : 25; if (Math.abs(this.camera.near - near) > near * 0.02 || Math.abs(this.camera.far - far) > far * 0.02) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); } }
   private static STACK = new THREE.Vector3(0.55, 0.5, 0.85); private static GRID = new THREE.Vector3(0.5, 0.6, 0.82);
   private plan() {
     const n = this.shown().length, { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, W = w - this.free.left - this.free.right - 60, H = h - Math.abs(this.free.top) - 130, tilt = Math.asin(SiteScene.GRID.y / SiteScene.GRID.length());
-    const cols = columns(n, W, H, 1.6, tilt), rows = Math.ceil(n / cols), dir = cols > 1 ? SiteScene.GRID : SiteScene.STACK, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize(); return { n, cols, rows, dir, right, gap: R * (cols > 1 ? 1.6 : 0.36), step: R * 2.3 };
+    const grid = this.layout === "grid", cols = grid ? columns(n, W, H, 1.6, tilt) : 1, rows = Math.ceil(n / cols), dir = grid ? SiteScene.GRID : SiteScene.STACK, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize(); return { n, grid, cols, rows, dir, right, gap: R * (grid ? 1.6 : (n > 9 ? 0.21 : 0.36) * this.spacing), step: R * 2.3 };
   }
-  private spread() { const q = this.plan(), R = this.site.radius, dome = this.on.sunpath ? R * 0.95 : 0, H = (q.rows - 1) * q.gap + dome, foot = q.cols > 1 ? R * 0.35 : 0; return this.fit(q.dir, H + foot, R + ((q.cols - 1) * q.step) / 2, q.right.clone().multiplyScalar(((q.cols - 1) * q.step) / 2).setY((H - foot) / 2), q.cols > 1 ? 50 : 190); }
-  /** Send every plate from where it is now to where it belongs. Model plates lift first, analyses are dealt out after them. */
+  private spread() { const q = this.plan(), R = this.site.radius, dome = this.on.sunpath ? R * 0.95 : 0, H = (q.rows - 1) * q.gap + dome, foot = q.grid ? R * 0.35 : 0; return this.fit(q.dir, H + foot, R + ((q.cols - 1) * q.step) / 2, q.right.clone().multiplyScalar(((q.cols - 1) * q.step) / 2).setY((H - foot) / 2), q.grid ? 50 : this.el.clientWidth < 768 ? 40 : 190); }
+  /** Send every plate from where it is now to where it belongs. A tower rises top first. In a grid the model lifts and the analyses are dealt out after it. */
   private arrange(ms: number) {
-    const up = !!this.explode.to, q = this.plan(), list = this.shown(), still = matchMedia("(prefers-reduced-motion: reduce)").matches; this.cols = q.cols; const extra = list.filter((k) => k in ANALYSIS).length || 1;
+    if (this.focused) { this.focused = null; this.reveal(); }
+    const up = !!this.explode.to, q = this.plan(), list = this.shown(), still = matchMedia("(prefers-reduced-motion: reduce)").matches; this.spreadOut = q.grid; const extra = list.filter((k) => k in ANALYSIS).length || 1;
     this.tracks = PLATES.map((k) => {
       const g = this.groups[k], a = k in ANALYSIS, i = list.indexOf(k), here = up && i >= 0, p1 = here ? q.right.clone().multiplyScalar(Math.floor(i / q.rows) * q.step).setY((i % q.rows) * q.gap) : new THREE.Vector3(); let s0 = a ? g.scale.x : 1;
       if (a && here && (!g.visible || g.scale.x < 0.01)) { g.position.set(0, this.site.radius * 0.2, 0); s0 = 0.001; } if (a && !g.visible && !here) s0 = 0.001;
-      const order = a ? 0.2 + 0.3 * (ANALYSES.filter((x) => this.on[x]).indexOf(k as AnalysisKey) / extra) : 0.2 * (1 - LAYERS.indexOf(k as LayerKey) / (LAYERS.length - 1)); return { k, p0: g.position.clone(), p1, s0, s1: a ? (here ? 1 : 0.001) : 1, delay: up ? Math.max(0, order) : (0.5 - Math.max(0, order)) * 0.35 };
+      const order = !q.grid && here ? 0.5 * (1 - i / Math.max(1, list.length - 1)) : a ? 0.2 + 0.3 * (ANALYSES.filter((x) => this.on[x]).indexOf(k as AnalysisKey) / extra) : 0.2 * (1 - LAYERS.indexOf(k as LayerKey) / (LAYERS.length - 1)); return { k, p0: g.position.clone(), p1, s0, s1: a ? (here ? 1 : 0.001) : 1, delay: up ? Math.max(0, order) : (0.5 - Math.max(0, order)) * 0.35 };
     });
     for (const t of this.tracks) { this.groups[t.k].scale.setScalar(t.s0); if (t.k in ANALYSIS) this.groups[t.k].visible = t.s0 > 0.01 || t.s1 > 0.01; else this.groups[t.k].visible = this.visible[t.k as LayerKey]; }
-    if (this.focused) this.focused = null; this.design.visible = true; this.explode = { ...this.explode, from: this.explode.now, t0: performance.now(), ms: still ? 1 : ms }; if (up) this.go(...this.spread(), ms); this.touch();
+    this.design.visible = true; this.explode = { ...this.explode, from: this.explode.now, t0: performance.now(), ms: still ? 1 : ms }; if (up) this.go(...this.spread(), ms > 1000 ? ms * 0.65 : ms); this.touch(); // the camera gets there before the last plate does
   }
   private stepExplode(now: number) {
     const x = this.explode, t = Math.min(1, (now - x.t0) / x.ms), v = (x.now = x.from + (x.to - x.from) * t);
     for (const { k, p0, p1, s0, s1, delay } of this.tracks ?? []) { const u = ease(Math.max(0, Math.min(1, (t - delay) / 0.5))), g = this.groups[k]; g.position.lerpVectors(p0, p1, u); g.scale.setScalar(s0 + (s1 - s0) * u); }
     this.sun.shadow.intensity = 1 - Math.min(1, v * 3); this.design.position.copy(this.groups.buildings.position);
-    for (const r of this.rings) ((r as THREE.Mesh).material as THREE.Material & { opacity: number }).opacity = v * (r.userData.rim ? 0.55 : this.cols > 1 ? 0.75 : 0.16);
-    const g = this.scene.getObjectByName("guide") as THREE.LineSegments; g.visible = v > 0.01 && this.cols === 1; g.scale.y = Math.max(0.001, ...this.shown().map((k) => this.groups[k].position.y)); (g.material as THREE.LineDashedMaterial).opacity = v * 0.45;
+    for (const r of this.rings) ((r as THREE.Mesh).material as THREE.Material & { opacity: number }).opacity = v * (r.userData.rim ? 0.55 : this.spreadOut || this.shown().length > 9 ? 0.75 : 0.16);
+    const g = this.scene.getObjectByName("guide") as THREE.LineSegments; g.visible = v > 0.01 && !this.spreadOut; g.scale.y = Math.max(0.001, ...this.shown().map((k) => this.groups[k].position.y)); (g.material as THREE.LineDashedMaterial).opacity = v * 0.45;
     if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); } return t < 1;
   }
   // ---------------------------------------------------------------- analysis plates
@@ -399,8 +401,8 @@ if(vWall.x>=0.){
   private emit() {
     const d = new THREE.Vector3(); this.camera.getWorldDirection(d); this.ev.heading?.((Math.atan2(d.x, -d.z) * 180) / Math.PI); if (!this.ev.labels) return; const { clientWidth: w, clientHeight: h } = this.el, v = new THREE.Vector3(), out: Label[] = [], R = this.site.radius;
     const put = (key: string, text: string, kind: Label["kind"], x: number, y: number, z: number, vis: boolean, sub?: string) => { v.set(x, y, z).project(this.camera); out.push({ key, text, sub, kind, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, visible: vis && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }); };
-    const side = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize(), near = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().negate(), e = this.cols > 1 ? near : side; // names sit on the near rim in a grid, on the right-hand rim in a stack
-    for (const k of PLATES) { const p = this.groups[k].position; put(k, plateLabel(k), this.cols > 1 ? "under" : "layer", p.x + e.x * R, p.y, p.z + e.z * R, this.explode.now > 0.6 && !this.focused && this.groups[k].visible && this.groups[k].scale.x > 0.6); }
+    const side = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize(), near = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().negate(), e = this.spreadOut ? near : side; let last = Infinity; // names sit on the near rim in a grid, on the right-hand rim in a stack
+    for (const k of PLATES) { const p = this.groups[k].position; put(k, plateLabel(k), this.spreadOut ? "under" : "layer", p.x + e.x * R, p.y, p.z + e.z * R, this.explode.now > 0.6 && !this.focused && this.groups[k].visible && this.groups[k].scale.x > 0.6); const l = out[out.length - 1]; if (!this.spreadOut && l.visible) { if (last - l.y < 15) l.visible = false; else last = l.y; } } // in a squeezed tower, leave out names that would overlap
     for (const s of this.site.stations) put("s" + s.name, s.name, "station", s.at[0], this.ground(s.at) + 20 + this.groups.transit.position.y, -s.at[1], !this.walk && this.visible.transit && this.explode.now < 0.05, "Namma Metro"); this.ev.labels(out);
   }
   /** Average frame time while orbiting: used by the performance check, not by the app. */
