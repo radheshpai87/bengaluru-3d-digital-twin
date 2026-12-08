@@ -55,7 +55,7 @@ Eight models, from the walled town of 1791 to today, on one timeline. The first 
 <tr>
 <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-1791-dark.webp"><img src="public/shots/history-1791-light.webp" alt="The walled town and the fort in 1791"></picture><br><b>1791</b><br>The Pete inside its wall and thorn hedge, and the fort.</td>
 <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-1924-dark.webp"><img src="public/shots/history-1924-light.webp" alt="Bengaluru in 1924"></picture><br><b>1924</b><br>Railways, Malleswaram and Basavanagudi, and tanks that are gone.</td>
-<td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-2023-dark.webp"><img src="public/shots/history-2023-light.webp" alt="The city today, coloured by when each part was built on"></picture><br><b>Today</b><br>Coloured by when the ground was first built on.</td>
+<td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-2023-dark.webp"><img src="public/shots/history-2023-light.webp" alt="The city today, with its real buildings and metro lines"></picture><br><b>Today</b><br>Over 12 lakh real buildings, each shown from the year its ground was first built on.</td>
 </tr>
 </table>
 
