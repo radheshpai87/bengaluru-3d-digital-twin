@@ -6,6 +6,7 @@ import { animate, AnimatePresence, motion, useInView, useMotionValue, useMotionV
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Flyovers from "@/components/landing/Flyovers";
 import Kinds from "@/components/landing/Kinds";
+import Through from "@/components/landing/Through";
 import { Typed } from "@/components/landing/Typed";
 import { Footer } from "@/components/site/Frame";
 import { HERO, Picture, Shot } from "@/components/site/Shot";
@@ -19,7 +20,7 @@ import { LAYER_LABEL, LAYERS, type LayerKey } from "@/lib/three/layers";
 export interface Meta { built: string; overture: string; counts: Record<string, number>; heights: { median_abs_error_m: number; checked_against: number; by_source: Record<string, number> } }
 const nf = (n: number) => n.toLocaleString("en-IN");
 
-const NAV = [["The model", "#model"], ["Flyovers", "#flyovers"], ["Sun", "#sun"], ["Water", "#water"], ["Build", "#build"], ["Traffic", "#traffic"], ["Data", "#data"]] as const;
+const NAV = [["The model", "#model"], ["Flyovers", "#flyovers"], ["History", "#history"], ["Sun", "#sun"], ["Water", "#water"], ["Build", "#build"], ["Traffic", "#traffic"], ["Data", "#data"]] as const;
 function Nav({ signedIn }: { signedIn: boolean }) {
   const { scrollY } = useScroll(), [hide, setHide] = useState(false), [solid, setSolid] = useState(false), [open, setOpen] = useState(false), [at, setAt] = useState("");
   useMotionValueEvent(scrollY, "change", (y) => { setHide(y > 400 && y > (scrollY.getPrevious() ?? 0) && !open); setSolid(y > 40); });
@@ -119,7 +120,7 @@ export default function Landing({ meta, signedIn }: { meta: Meta | null; signedI
   useEffect(() => { let off = () => {}; const on = (e: Event) => { if ((e.target as Element).closest?.('a[href^="/studio"]')) { fetchStudio(); stop(); } }, stop = () => { off(); removeEventListener("pointerover", on); removeEventListener("focusin", on); }; addEventListener("pointerover", on, { passive: true }); addEventListener("focusin", on); if (signedIn) off = whenIdle(fetchStudio, 3500); return stop; }, [signedIn]);
   return (
     <><a href="#model" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-panel focus:p-3">Skip to content</a><Nav signedIn={signedIn} />
-      <main className="overflow-x-clip"><Hero meta={meta} signedIn={signedIn} /><Walk /><Flyovers stations={meta?.counts.stations} /><SunDemo /><Water meta={meta} /><Kinds /><Rush /><More /><Data meta={meta} />
+      <main className="overflow-x-clip"><Hero meta={meta} signedIn={signedIn} /><Walk /><Flyovers stations={meta?.counts.stations} /><Through /><SunDemo /><Water meta={meta} /><Kinds /><Rush /><More /><Data meta={meta} />
         <section className="relative overflow-hidden"><div className="absolute inset-0"><Shot name="city" alt="" className="object-cover" /><div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/80 to-bg/10" /></div><Reveal className="relative mx-auto max-w-7xl px-5 py-32 md:px-10 md:py-48"><h2 className="max-w-2xl text-5xl font-extrabold leading-[0.95] md:text-7xl">Find your street.</h2><p className="mt-5 max-w-sm text-lg text-muted">It runs in your browser. All you need is a free account.</p><Link href="/studio" className="btn-primary mt-8 h-12 px-6 text-base">Open the map<ArrowRight size={18} /></Link></Reveal></section></main>
       <Footer built={meta?.built} /></>
   );

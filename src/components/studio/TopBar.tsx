@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Bot, Check, FolderOpen, Gauge, LogOut, Save, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, Check, FolderOpen, Gauge, LogOut, Save, Search, Trash2, History } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -72,7 +72,7 @@ export default function TopBar() {
         {s.site ? <p className="min-w-0 flex-1 truncate font-display font-bold">{s.project?.name ?? s.site.name}</p> : <SearchBox />}
         <div className="ml-auto flex shrink-0 items-center">
           {note && <span role="status" className="mr-2 hidden max-w-[16rem] truncate text-sm text-muted md:block">{note}</span>}
-          <button type="button" onClick={() => s.set({ copilot: !s.copilot })} aria-pressed={s.copilot} className={`btn-quiet !px-2.5 ${s.copilot ? "bg-ink/5 !text-ink" : ""}`}><Bot size={18} /><span className="hidden lg:inline">Copilot</span></button>
+          {!s.site && <Link href="/history" className="btn-quiet !px-2.5"><History size={18} /><span className="hidden lg:inline">Through time</span></Link>}<button type="button" onClick={() => s.set({ copilot: !s.copilot })} aria-pressed={s.copilot} className={`btn-quiet !px-2.5 ${s.copilot ? "bg-ink/5 !text-ink" : ""}`}><Bot size={18} /><span className="hidden lg:inline">Copilot</span></button>
           {s.site && <button type="button" onClick={() => { if (s.project) void save(s.project.name, s.project.id); else { setName(s.site!.name); setMenu("save"); } }} className="btn-quiet !px-2.5"><Save size={18} /><span className="hidden lg:inline">Save</span></button>}
           {s.user && <button type="button" onClick={() => setMenu(menu === "projects" ? null : "projects")} aria-label="Open your projects" className="btn-quiet !px-2.5"><FolderOpen size={18} /></button>}
           <ThemeToggle />
