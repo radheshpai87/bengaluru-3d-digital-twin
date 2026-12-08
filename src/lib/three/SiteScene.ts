@@ -45,7 +45,7 @@ export class SiteScene {
   private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
   private tracks: { k: PlateKey; p0: THREE.Vector3; p1: THREE.Vector3; s0: number; s1: number; delay: number }[] | null = null;
   private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60, sewers: false, hour: "6 pm" }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
-  private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; done?: () => void } | null = null;
+  private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; /** Runs on arrival. */ done?: () => void; /** The way down to the street and back up: the mouse waits for it, or the camera could be left at ground level. */ firm?: boolean } | null = null;
   private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
   private sunDir = new THREE.Vector3(0.4, 0.8, 0.3); private visible: Record<LayerKey, boolean>; private selected = -1; private mode: ColorMode = "plain";
@@ -65,7 +65,7 @@ export class SiteScene {
     const R = site.radius; this.camera = new THREE.PerspectiveCamera(38, 1, 1, R * 14);
     this.camera.position.set(R * 1.15, R * 1.25, R * 1.75);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 25, maxDistance: R * 7, maxPolarAngle: 1.52, zoomToCursor: true });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 14, maxDistance: R * 7, maxPolarAngle: 1.52, zoomToCursor: true, zoomSpeed: 2.2 });
     this.controls.addEventListener("change", () => this.touch());
     this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(4096, 4096); s.bias = -0.0004; s.normalBias = 0.35; s.radius = 2.5;
     const c = s.camera; c.left = c.bottom = -R * 1.05; c.right = c.top = R * 1.05; c.near = 10; c.far = R * 5;
@@ -315,12 +315,14 @@ if(vWall.x>=0.){
   private clear(g: THREE.Object3D) { g.traverse((o) => { if (o.userData.keep) return; const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { if (x.userData.keep) return; (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); }); }); g.clear(); }
 
   // ---------------------------------------------------------------- camera
-  private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, f0: this.camera.fov, f1: this.walk ? this.camera.fov : this.explode.to ? FLAT : FOV, done }; this.touch(); }
+  private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void, firm = !!done) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, f0: this.camera.fov, f1: this.walk ? this.camera.fov : this.explode.to ? FLAT : FOV, done, firm }; this.touch(); }
   /** Where to stand so a round model of radius R and height H fills the free part of the screen. */
   private fit(dir: THREE.Vector3, H: number, half = this.site.radius, mid = new THREE.Vector3(0, H / 2, 0), side = H ? 190 : 40) {
     const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = ((this.explode.to ? FLAT : FOV) * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - Math.abs(this.free.top) - 110) / h), fw = Math.max(0.3, (w - this.free.left - this.free.right - side) / w);
     const tall = R * d.y + (H / 2) * Math.sqrt(1 - d.y * d.y), dist = Math.max(tall / (Math.tan(v) * fh), half / (Math.tan(v) * (w / h) * fw)) + R * 0.75; return [mid.clone().addScaledVector(d, dist), mid] as const;
   }
+  /** Nearer (below 1) or farther (above 1). Pressing again during the move goes on from where it was heading. */
+  zoom(k: number) { const f = this.fly; if (this.walk || f?.firm || this.tracks || (f && f.f0 !== f.f1)) return; const t = (f?.q1 ?? this.controls.target).clone(), v = (f?.p1 ?? this.camera.position).clone().sub(t); this.go(t.clone().add(v.setLength(THREE.MathUtils.clamp(v.length() * k, this.controls.minDistance, this.controls.maxDistance))), t, 260); }
   private home = new THREE.Vector3(0.5, 0.62, 0.8);
   view(k: "home" | "top" | "axon") { this.go(...this.fit(k === "top" ? new THREE.Vector3(0, 1, 0.001) : k === "axon" ? new THREE.Vector3(1, 0.82, 1) : this.home, 0)); }
 /** Fly to a spot. Keeps the side you were looking from, unless a building is in the way there: then the nearest side with a clear view. */
@@ -348,7 +350,7 @@ if(vWall.x>=0.){
   private shown() { return PLATES.filter((k) => (k in ANALYSIS ? this.on[k as AnalysisKey] : this.visible[k as LayerKey])); }
   private reveal() { for (const k of PLATES) this.groups[k].visible = this.focused ? k === this.focused : k in ANALYSIS ? this.explode.to === 1 && this.on[k as AnalysisKey] : this.visible[k as LayerKey]; this.design.visible = !this.focused || this.focused === "buildings"; const g = this.scene.getObjectByName("guide"); if (g) g.visible = !this.focused && !this.spreadOut && this.explode.now > 0.01; }
   /** Plates far away need a deeper view, and a nearer near-plane would make surfaces flicker. */
-  private lens() { const R = this.site.radius, up = this.apart, k = up ? Math.tan((FOV * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360) : 1, d = this.camera.position.distanceTo(this.controls.target), near = up ? Math.max(1, (d - R * 9) * 0.6, d * 0.04) : 1, far = up ? d + R * 30 : R * 14; this.controls.maxDistance = R * (up ? 70 * k : 7); this.controls.minDistance = up ? R * 0.5 * k : 25; if (Math.abs(this.camera.near - near) > near * 0.02 || Math.abs(this.camera.far - far) > far * 0.02) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); } }
+  private lens() { const R = this.site.radius, up = this.apart, k = up ? Math.tan((FOV * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360) : 1, d = this.camera.position.distanceTo(this.controls.target), near = up ? Math.max(1, (d - R * 9) * 0.6, d * 0.04) : 1, far = up ? d + R * 30 : R * 14; this.controls.maxDistance = R * (up ? 70 * k : 7); this.controls.minDistance = up ? R * 0.5 * k : 14; if (Math.abs(this.camera.near - near) > near * 0.02 || Math.abs(this.camera.far - far) > far * 0.02) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); } }
   private static STACK = new THREE.Vector3(0.55, 0.5, 0.85); private static GRID = new THREE.Vector3(0.5, 0.6, 0.82);
   private plan() {
     const n = this.shown().length, { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, W = w - this.free.left - this.free.right - 60, H = h - Math.abs(this.free.top) - 130, tilt = Math.asin(SiteScene.GRID.y / SiteScene.GRID.length());
@@ -404,12 +406,12 @@ if(vWall.x>=0.){
   // ---------------------------------------------------------------- walking
   startWalk(at?: P, look?: P) {
     if (this.walk) return; if (this.apart) { this.focused = null; this.explode.to = 0; this.camera.position.sub(this.controls.target).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((FOV * Math.PI) / 360)).add(this.controls.target); this.camera.fov = FOV; this.arrange(1); this.stepExplode(performance.now() + 10); this.setExtra("sunpath", this.wantPath); }
-    const p = at && !this.blocked(at) ? at : this.streetNear([0, 0]), g = this.ground(p); this.controls.enabled = false;
+    const p = at && !this.blocked(at) ? at : this.streetNear([0, 0]), g = this.ground(p);
     const r = this.site.roads.find((x) => x.line.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)), i = r ? r.line.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) : 0, n = r ? r.line[i + 1] ?? r.line[i - 1] : ([p[0], p[1] + 1] as P), yaw = look ? Math.atan2(-(look[0] - p[0]), look[1] - p[1]) : Math.atan2(-(n[0] - p[0]), n[1] - p[1]);
     const eye = new THREE.Vector3(p[0], g + EYE, -p[1]);
     this.go(eye, eye.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))), 1400, () => { this.walk = { yaw, pitch: 0, keys: new Set(), bob: 0 }; this.camera.near = 0.1; this.camera.fov = 68; this.resize(); this.light(); this.ev.walk?.(true); });
   }
-  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); const back = () => { this.controls.enabled = true; }, c = this.middle; if (c) { const t = new THREE.Vector3(c[0], this.ground(c) + 4, -c[1]); this.go(t.clone().add(new THREE.Vector3(0.5, 0.75, 0.8).multiplyScalar(90)), t, 1200, back); } else this.go(...this.fit(this.home, 0), 1200, back); this.ev.walk?.(false); }
+  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); const c = this.middle; if (c) { const t = new THREE.Vector3(c[0], this.ground(c) + 4, -c[1]); this.go(t.clone().add(new THREE.Vector3(0.5, 0.75, 0.8).multiplyScalar(90)), t, 1200, undefined, true); } else this.go(...this.fit(this.home, 0), 1200, undefined, true); this.ev.walk?.(false); }
   key(k: string, on: boolean) { if (this.walk) { if (on) this.walk.keys.add(k); else this.walk.keys.delete(k); this.touch(); } }
   look(dx: number, dy: number) { if (!this.walk) return; this.walk.yaw -= dx * 0.0023; this.walk.pitch = Math.max(-1.3, Math.min(1.3, this.walk.pitch - dy * 0.0023)); this.touch(); }
   private streetNear(c: P): P { let best: P = c, m = Infinity; for (const r of this.site.roads) if (!r.bridge && !r.tunnel && r.c !== "standard_gauge") for (const p of r.line) { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < m && Math.hypot(...p) < this.site.radius * 0.95 && !this.blocked(p)) { m = d; best = p; } } return best; }
@@ -426,6 +428,8 @@ if(vWall.x>=0.){
   private bind() {
     const c = this.renderer.domElement, o = { signal: this.abort.signal };
     c.addEventListener("pointerdown", (e) => { this.down = [e.clientX, e.clientY]; if (this.walk && e.pointerType === "mouse") c.requestPointerLock?.(); }, o);
+    // whoever takes hold of the model while it flies somewhere gets it at once
+    const take = () => { const f = this.fly; if (f && !f.firm && f.f0 === f.f1 && !this.tracks) this.fly = null; }; c.addEventListener("wheel", take, { ...o, capture: true, passive: true }); c.addEventListener("pointerdown", take, { ...o, capture: true });
     c.addEventListener("pointermove", (e) => { if (this.walk) { if (document.pointerLockElement === c || (e.buttons && e.pointerType !== "mouse")) this.look(e.movementX, e.movementY); } else if (this.ev.ground && !e.buttons) this.ev.ground(this.groundAt(e.clientX, e.clientY), false); }, o);
     c.addEventListener("pointerup", (e) => { const d = this.down; this.down = null; if (!d || this.walk || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 5) return; if (this.explode.to && this.focused !== "buildings") { const k = this.focused ? null : this.plateAt(e.clientX, e.clientY); if (k) this.ev.plate?.(k); } else if (this.picking) this.ev.pick?.(this.buildingAt(e.clientX, e.clientY)); else this.ev.ground?.(this.groundAt(e.clientX, e.clientY), true); }, o);
     const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable]");
@@ -443,6 +447,7 @@ if(vWall.x>=0.){
   private offset() { const { clientWidth: w, clientHeight: h } = this.el, k = this.walk ? 0 : 1; this.camera.setViewOffset(w, h, -this.shift[0] * k, -this.shift[1] * k, w, h); this.camera.updateProjectionMatrix(); }
   private tick = (now: number) => {
     if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); if (!this.warm) { this.last = now; return; } const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
+    this.controls.enabled = !this.walk && !this.fly?.firm; // worked out each time, so an interrupted flight can never leave the mouse locked
     if (this.tracks) { this.stepExplode(now); busy = true; }
     if (this.fly) { const f = this.fly, t = Math.min(1, (now - f.t0) / f.ms), e = ease(t); this.controls.target.lerpVectors(f.q0, f.q1, e);
       if (f.f0 === f.f1) this.camera.position.lerpVectors(f.p0, f.p1, e);
