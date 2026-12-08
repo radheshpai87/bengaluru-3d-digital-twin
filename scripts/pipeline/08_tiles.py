@@ -37,8 +37,14 @@ table("districts", f"SELECT name n, {M.format('geom')} g FROM ST_Read('{RAW}/div
 def clip(t): con.execute(f"DELETE FROM {t} USING distm WHERE NOT ST_Intersects(ST_Point(cx, cy), distm.g)"); print("  clipped", t, con.execute(f"select count(*) from {t}").fetchall()[0][0], flush=True)
 clip("buildings")
 # roads, split so that bridges and tunnels are flagged from Overture's rules
+# Widths are typical for the class unless mapped. One carriageway of a divided road is about half of it, and a link is two lanes: otherwise the two sides and their ramps run into one grey field.
 W = "CASE class WHEN 'motorway' THEN 15 WHEN 'trunk' THEN 14 WHEN 'primary' THEN 12.5 WHEN 'secondary' THEN 10.5 WHEN 'tertiary' THEN 8 WHEN 'service' THEN 4 WHEN 'footway' THEN 2 WHEN 'path' THEN 1.6 WHEN 'steps' THEN 2 WHEN 'cycleway' THEN 2 WHEN 'standard_gauge' THEN 3.4 ELSE 5.5 END"
-table("roads", f"""SELECT name n, class c, {W}::DOUBLE w, (len(coalesce(list_filter(level_rules, lambda x: x.value>0 AND x."between" IS NULL),[]))>0)::INT br,
+HALF = "CASE class WHEN 'motorway' THEN 9.5 WHEN 'trunk' THEN 10.5 WHEN 'primary' THEN 8.5 WHEN 'secondary' THEN 7.5 WHEN 'tertiary' THEN 6.5 ELSE 5.5 END"
+BIG = "class IN ('motorway','trunk','primary','secondary','tertiary')"
+con.execute(f"""CREATE TABLE oneway AS SELECT id FROM '{RAW}/network.parquet' WHERE len(coalesce(list_filter(access_restrictions, lambda x: x.access_type='denied' AND x."when".heading IS NOT NULL AND x."when".vehicle IS NULL AND x."when".during IS NULL
+  AND (x."when".mode IS NULL OR list_has_any(x."when".mode, ['vehicle','motor_vehicle','car']))), []))>0""")
+table("roads", f"""SELECT name n, class c, round(CASE WHEN len(coalesce(width_rules,[]))=1 AND width_rules[1]."between" IS NULL AND width_rules[1].value BETWEEN 3 AND 30 AND {BIG} THEN width_rules[1].value WHEN subclass='link' THEN 7.5 WHEN {BIG} AND id IN (SELECT id FROM oneway) THEN {HALF} ELSE {W} END, 1)::DOUBLE w,
+  (len(coalesce(list_filter(level_rules, lambda x: x.value>0 AND x."between" IS NULL),[]))>0)::INT br,
   (len(coalesce(list_filter(level_rules, lambda x: x.value<0 AND x."between" IS NULL),[]))>0)::INT tn, {wkb()} g FROM '{RAW}/segments.parquet' WHERE subtype IN ('road','rail') AND class<>'subway'""")
 table("ground", f"""SELECT k, n, {wkb()} g FROM (
   SELECT CASE WHEN subtype IN ('park') OR class IN ('garden','village_green') THEN 'park' WHEN subtype IN ('recreation','golf') THEN 'sport' WHEN class='grass' THEN 'grass' WHEN subtype IN ('agriculture','horticulture') THEN 'farm'
@@ -50,9 +56,8 @@ def geo(n, cols): return f"SELECT {cols}, {M.format('geom')} g FROM ST_Read('{RA
 table("lakes_lost", geo("lakes_lost", "name n, year y"))
 table("drains", geo("drains_primary", "'primary' k, \"Drain num\" n, valley v") + " UNION ALL " + geo("drains_secondary", "'secondary' k, \"Drain num\" n, valley v"))
 table("wards", geo("gba_wards", "ward_name n, ward_name_kn kn, ward_id no, Corporation co")); table("city", geo("gba_boundary", "1 a"))
-table("decks", f"SELECT kind k, name n, color c, w, building b, z, {wkb()} g FROM '{RAW}/decks.parquet'")
+table("decks", f"SELECT kind k, name n, color c, w, building b, fill f, z, {wkb()} g FROM '{RAW}/decks.parquet'")
 table("piers", f"SELECT round(h*10)::INT h, gen, metro m, {wkb()} g FROM '{RAW}/piers.parquet'")
-table("deckx", f"SELECT c, round(b*10)::INT b, round(t*10)::INT t, {wkb()} g FROM '{RAW}/deckx.parquet' WHERE ST_Dimension(ST_GeomFromWKB(wkb))=2")
 table("metro", f"SELECT line l, color c, underground u, building b, {wkb()} g FROM '{RAW}/metro_lines.parquet'")
 table("stations", f"SELECT name n, name_kn kn, {wkb()} g FROM '{RAW}/metro_stations.parquet'")
 table("openland", f"SELECT round(area)::INT a, {wkb()} g FROM '{RAW}/openland.parquet'")
@@ -104,8 +109,8 @@ for z in range(9, 16):
     emit("metro", "l,c,u,b", z, simp=s); emit("stations", "n,kn", z); emit("lakes_lost", "n,y", z, simp=s)
     if z >= 10: emit("drains", "k,n,v", z, where="k='primary'" if z < 12 else "true", simp=s)
     if z >= 12: emit("openland", "a", z, where=f"a>{ {12: 3000, 13: 1000, 14: 300}.get(z, 0)}", simp=s); emit("contours", "e", z, where="e%20=0" if z < 14 else "true", simp=s)
-    if z >= 13: emit("buildings", "n,h,hs,e,u,um", z, where={13: "area>350 OR h>220 OR e>0", 14: "area>70 OR e>0"}.get(z, "true"), own=True, simp={13: 4, 14: 1.2}.get(z, 0), fid="fid"); emit("decks", "k,n,c,w,b,z", z, own=True)
-    if z >= 14: emit("deckx", "c,b,t", z, own=True); emit("bus", "n", z); emit("places", "n,c", z, where="true" if z > 14 else "hash(n)%6=0"); emit("piers", "h,gen,m", z, own=True); emit("trees", "h,r", z, where="true" if z > 14 else "h>=12 AND r<35", own=True)
+    if z >= 13: emit("buildings", "n,h,hs,e,u,um", z, where={13: "area>350 OR h>220 OR e>0", 14: "area>70 OR e>0"}.get(z, "true"), own=True, simp={13: 4, 14: 1.2}.get(z, 0), fid="fid"); emit("decks", "k,n,c,w,b,f,z", z, own=True)
+    if z >= 14: emit("bus", "n", z); emit("places", "n,c", z, where="true" if z > 14 else "hash(n)%6=0"); emit("piers", "h,gen,m", z, own=True); emit("trees", "h,r", z, where="true" if z > 14 else "h>=12 AND r<35", own=True)
     print("zoom", z, f"{time.time()-t0:.0f}s", flush=True)
 with open(OUT / "bengaluru.pmtiles.part", "wb") as f:
     w = Writer(f)
