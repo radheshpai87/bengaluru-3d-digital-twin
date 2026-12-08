@@ -7,7 +7,7 @@ import { bbox, insidePoly, pointSeg, type P, type Ring } from "./geometry";
  */
 export interface Input {
   radius: number; n: number; ground: Float32Array; // n x n ground heights, metres
-  buildings: { rings: Ring[]; h: number }[]; trees: { at: P; h: number; r: number }[];
+  buildings: { rings: Ring[]; h: number; /** Counted as homes when people are shared out. */ home?: boolean }[]; trees: { at: P; h: number; r: number }[];
   roads: { line: P[]; w: number; walk: boolean; drive: boolean }[];
 }
 export interface Sun { az: number; alt: number; weight: number } // radians, clockwise from north
@@ -74,10 +74,10 @@ export function skyView(s: Surface) {
   }
   return out;
 }
-/** Floor area ratio in squares of about `size` metres: storeys over ground, counted cell by cell. */
-export function density(s: Surface, heights: number[], size = 50) {
+/** Floor area ratio in squares of about `size` metres: storeys over ground, counted cell by cell. `floors` has one entry per building. */
+export function density(s: Surface, floors: number[], size = 50) {
   const m = Math.max(4, Math.round((2 * s.R) / size)), sum = new Float64Array(m * m), tot = new Float64Array(m * m), full = (s.n / m) ** 2;
-  for (let r = 0; r < s.n; r++) for (let c = 0; c < s.n; c++) { if (Math.hypot(...at(s.n, s.R, r, c)) > s.R) continue; const k = Math.floor((r * m) / s.n) * m + Math.floor((c * m) / s.n), o = s.owner[r * s.n + c]; tot[k]++; if (o >= 0) sum[k] += floorsOf(heights[o]); }
+  for (let r = 0; r < s.n; r++) for (let c = 0; c < s.n; c++) { if (Math.hypot(...at(s.n, s.R, r, c)) > s.R) continue; const k = Math.floor((r * m) / s.n) * m + Math.floor((c * m) / s.n), o = s.owner[r * s.n + c]; tot[k]++; if (o >= 0) sum[k] += floors[o]; }
   return { m, far: Float32Array.from(sum, (v, k) => (tot[k] > full * 0.5 ? v / tot[k] : NaN)) };
 }
 
@@ -123,8 +123,8 @@ export function slope(z: Float32Array, n: number, cell: number) {
   return o;
 }
 
-export type Job = { job: "shadow" | "sunlight" | "roofs"; suns: Sun[] } | { job: "sky" | "density" | "blocks" | "walk" };
-export interface Results { shadow: Float32Array; sunlight: Float32Array; roofs: Float32Array; sky: Float32Array; density: ReturnType<typeof density>; blocks: ReturnType<typeof blocks>; walk: ReturnType<typeof walk> }
+export type Job = { job: "shadow" | "sunlight" | "roofs"; suns: Sun[] } | { job: "sky" | "density" | "homes" | "blocks" | "walk" };
+export interface Results { shadow: Float32Array; sunlight: Float32Array; roofs: Float32Array; sky: Float32Array; density: ReturnType<typeof density>; homes: ReturnType<typeof density>; blocks: ReturnType<typeof blocks>; walk: ReturnType<typeof walk> }
 /** Owns the site for one worker, so the surface is built once. */
 export function analyst(i: Input) {
   let s: Surface | undefined; const S = () => (s ??= surface(i));
@@ -133,7 +133,8 @@ export function analyst(i: Input) {
       case "shadow": case "sunlight": return sunlight(S(), j.suns);
       case "roofs": return roofs(S(), j.suns, i.buildings.length);
       case "sky": return skyView(S());
-      case "density": return density(S(), i.buildings.map((b) => b.h));
+      case "density": return density(S(), i.buildings.map((b) => floorsOf(b.h)));
+      case "homes": return density(S(), i.buildings.map((b) => (b.home ? floorsOf(b.h) : 0)), 70);
       case "blocks": return blocks(i); case "walk": return walk(i);
     }
   };

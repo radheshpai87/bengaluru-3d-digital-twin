@@ -13,7 +13,7 @@ export const ANALYSIS = {
   business: { label: "Business", group: "Places", from: "Overture Places. Small shops are often missing." },
   facility: { label: "Facilities", group: "Places", from: "Overture Places, BMTC stops and Namma Metro stations." },
   walk: { label: "Walking time", group: "Places", from: "Along mapped streets from the middle of the site, at 4.8 km/h. Streets outside the circle are not used." },
-  people: { label: "People", group: "Places", from: "GHS-POP from the European Commission: the 2011 census projected to 2025 and spread over built-up land at about 90 m. Not a head count." },
+  people: { label: "People", group: "Places", from: "A rough estimate. The region\u2019s 2025 total, from the European Commission\u2019s GHS-POP, shared over the floor area of homes. Crowded neighbourhoods have less space per person, so they are undercounted." },
   contours: { label: "Contours", group: "Ground", from: "Copernicus GLO-30 terrain, a line every 5 m." },
   slope: { label: "Slope", group: "Ground", from: "Copernicus GLO-30 at about 37 m, so walls and cuttings do not show." },
   flood: { label: "Waterlogging", group: "Ground", from: "Naksha's ranking for the rainfall set in the Water panel. It is not a flood forecast." },
