@@ -1,6 +1,5 @@
 "use client";
 import { ArrowUp, X } from "lucide-react";
-import Link from "next/link";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { TOOLS, type Message, type ToolName } from "@/lib/copilot";
@@ -52,11 +51,11 @@ export default function Copilot() {
     <motion.aside initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ duration: 0.18 }} aria-label="Copilot" className="sheet absolute inset-x-3 bottom-20 z-40 flex h-[58dvh] flex-col md:inset-x-auto md:bottom-3 md:right-3 md:top-[5.25rem] md:h-auto md:w-[21rem]">
       <div className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="font-bold">Copilot</h2><button type="button" aria-label="Close copilot" onClick={() => s.set({ copilot: false })} className="text-muted hover:text-ink"><X size={18} /></button></div>
       <div className="thin-scroll flex-1 space-y-3 overflow-y-auto p-4 text-sm leading-relaxed" aria-live="polite">
-        {!log.length && <><p className="text-muted">Ask for a place, a plot, a time of day or a ward. I work the map for you.</p>{s.user && <ul className="space-y-2">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => void send(i)} className="w-full rounded-md border border-line px-3 py-2 text-left hover:border-ink/40">{i}</button></li>)}</ul>}</>}
+        {!log.length && <><p className="text-muted">Ask for a place, a plot, a time of day or a ward. I work the map for you.</p><ul className="space-y-2">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => void send(i)} className="w-full rounded-md border border-line px-3 py-2 text-left hover:border-ink/40">{i}</button></li>)}</ul></>}
         {log.map((m, i) => m.role === "user" ? <p key={i} className="ml-8 w-fit justify-self-end rounded-md bg-ink px-3 py-2 text-bg">{m.content}</p> : m.role === "assistant" && m.content ? <p key={i} className="whitespace-pre-wrap">{m.content.replace(/\*\*/g, "").replace(/[\u202f\u2009\u00a0]/g, " ").replace(/\u2011/g, "-")}</p> : null)}
         {busy && <p className="animate-pulse text-muted">{busy}…</p>}{err && <p role="alert" className="text-bad">{err}</p>}<div ref={end} />
       </div>
-      {s.user ? <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="flex gap-2 border-t border-line p-3"><input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} aria-label="Message" placeholder="Ask about Bengaluru" className="field" /><button aria-label="Send" disabled={!!busy || !text.trim()} className="btn-primary h-11 w-11 shrink-0 !px-0"><ArrowUp size={18} /></button></form> : <div className="border-t border-line p-3"><Link href="/login?next=/studio" className="btn-primary w-full">Sign in to use the copilot</Link></div>}
+      <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="flex gap-2 border-t border-line p-3"><input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} aria-label="Message" placeholder="Ask about Bengaluru" className="field" /><button aria-label="Send" disabled={!!busy || !text.trim()} className="btn-primary h-11 w-11 shrink-0 !px-0"><ArrowUp size={18} /></button></form>
     </motion.aside>
   );
 }

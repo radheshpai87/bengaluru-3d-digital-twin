@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mark, Row, Swatch } from "@/components/ui/bits";
 import { FLAG, HEIGHT_SOURCE } from "@/lib/geo/site";
 import { daylight } from "@/lib/geo/sun";
-import { api, useStudio, type User } from "@/lib/store";
+import { api, signInAgain, useStudio, type User } from "@/lib/store";
 import { ANALYSIS, PLATES, plateLabel, type AnalysisKey, type LayerKey } from "@/lib/three/layers";
 import { USE } from "@/lib/three/palette";
 import CityMap, { cityMap } from "./CityMap";
@@ -66,10 +66,10 @@ function Hint() {
 }
 function Zoom() { const s = useStudio(), z = (d: number) => cityMap.current?.easeTo({ zoom: cityMap.current.getZoom() + d, duration: 250 }); if (s.site) return null; return <div className="sheet absolute bottom-[4.5rem] right-3 z-10 hidden flex-col p-1 md:flex"><button type="button" aria-label="Zoom in" onClick={() => z(1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"><Plus size={17} /></button><button type="button" aria-label="Zoom out" onClick={() => z(-1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"><Minus size={17} /></button><button type="button" onClick={() => { const m = cityMap.current; m?.easeTo(m.getPitch() > 5 ? { pitch: 0, bearing: 0, duration: 600 } : { pitch: 55, bearing: -18, duration: 600 }); }} className="grid h-9 w-9 place-items-center rounded-md text-xs font-bold hover:bg-ink/5" aria-label="Switch between flat and tilted view">3D</button></div>; }
 
-export default function Studio({ user }: { user: User | null }) {
+export default function Studio({ user, notice }: { user: User; notice: string | null }) {
   const s = useStudio(), once = useRef(false);
-  useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); }, [user]);
-  useEffect(() => { const f = () => { if (document.visibilityState === "visible") api<{ user: User | null }>("/api/auth/me").then((r) => useStudio.getState().set({ user: r.user })).catch(() => {}); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
+  useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, error: notice, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); }, [user, notice]);
+  useEffect(() => { const f = () => { if (document.visibilityState === "visible") api<{ user: User | null }>("/api/auth/me").then((r) => { if (r.user) useStudio.getState().set({ user: r.user }); else signInAgain(); }).catch(() => {}); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
   return (
     <main className="fixed inset-0 overflow-hidden bg-bg"><h1 className="sr-only">Naksha studio</h1>
       <CityMap hidden={!!s.site} />{s.site && <SiteView />}

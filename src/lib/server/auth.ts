@@ -2,8 +2,9 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { sql } from "./db";
+import { HttpError } from "./http";
 
-export interface User { id: string; email: string; name: string }
+export interface User { id: string; /** Null when a social login gives no verified address. */ email: string | null; name: string }
 
 const COOKIE = "naksha_session";
 const DAYS = 14;
@@ -32,8 +33,29 @@ export async function currentUser(): Promise<User | null> {
   return u ?? null;
 }
 
+/** The signed-in person, or a 401. Every map, weather and search request goes through this or signedIn(). */
+export async function member(): Promise<User> {
+  const u = await currentUser();
+  if (!u) throw new HttpError(401, "Your session has ended. Please sign in again.");
+  return u;
+}
+
+// One screen of map is dozens of file reads, so a good session is remembered for 30 seconds.
+const good = new Map<string, number>();
+export async function signedIn() {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (!token) return false;
+  const h = hash(token), now = Date.now();
+  if ((good.get(h) ?? 0) > now) return true;
+  if (!(await currentUser())) { good.delete(h); return false; }
+  if (good.size > 5000) good.clear();
+  good.set(h, now + 30_000);
+  return true;
+}
+
 export async function endSession() {
   const token = (await cookies()).get(COOKIE)?.value;
+  if (token) good.delete(hash(token));
   if (token) await sql("DELETE FROM sessions WHERE token_hash = $1", [hash(token)]);
   (await cookies()).delete(COOKIE);
 }

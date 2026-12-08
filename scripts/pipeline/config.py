@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"          # downloads, git-ignored
-OUT = ROOT / "public" / "tiles"      # built artefacts served to the browser
+OUT = ROOT / "data" / "tiles"        # built artefacts, served to signed-in people by src/app/tiles
 RAW.mkdir(parents=True, exist_ok=True)
 OUT.mkdir(parents=True, exist_ok=True)
 

@@ -1,3 +1,4 @@
+import { member } from "@/lib/server/auth";
 import { cached, clientIp, limit, route, upstream } from "@/lib/server/http";
 import { localSearch, type Hit } from "@/lib/server/search";
 import { BOUNDS, inRegion } from "@/lib/region";
@@ -6,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 /** Our own index answers as you type. `deep=1` (Enter key) also asks OSM Nominatim, which does not allow autocomplete. */
 export const GET = route(async (req) => {
+  await member();
   const p = new URL(req.url).searchParams, q = (p.get("q") ?? "").trim().slice(0, 100);
   if (q.length < 2) return { hits: [] };
   const m = q.match(/^(-?\d{1,2}\.\d+)[,\s]+(-?\d{1,3}\.\d+)$/);

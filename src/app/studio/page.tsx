@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import Studio from "@/components/studio/Client";
+import { OAUTH_ERRORS } from "@/lib/oauth";
 import { currentUser } from "@/lib/server/auth";
 
 export const metadata: Metadata = { title: "Studio" };
-export default async function Page() { return <Studio user={await currentUser()} />; }
+/** The map is for signed-in people. Someone with a link to a site comes back to it after signing in. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [user, q] = await Promise.all([currentUser(), searchParams]), p = new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (typeof v === "string" && k !== "error" ? [[k, v]] : []))).toString();
+  if (!user) redirect(`/login?next=${encodeURIComponent(p ? `/studio?${p}` : "/studio")}`);
+  return <Studio user={user} notice={typeof q.error === "string" && Object.hasOwn(OAUTH_ERRORS, q.error) ? OAUTH_ERRORS[q.error] : null} />;
+}

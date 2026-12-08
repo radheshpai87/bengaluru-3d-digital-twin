@@ -15,6 +15,7 @@ class RangeSource implements Source {
     for (let i = 0; ; i++) {
       try {
         const r = await fetch(this.url, { signal, cache: "no-store", headers: { range: `bytes=${offset}-${offset + length - 1}` } });
+        if (r.status === 401) throw new Missing("Your session has ended. Reload the page to sign in again.");
         if (r.status === 404) throw new Missing("The city data has not been built on this server yet.");
         if (r.status !== 206) throw new Error(`Map data request returned ${r.status}`);
         const etag = r.headers.get("etag") ?? undefined, data = await r.arrayBuffer();

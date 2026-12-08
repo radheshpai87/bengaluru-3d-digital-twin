@@ -1,6 +1,7 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { TILES } from "./files";
 
 export interface Hit { name: string; kind: string; lon: number; lat: number }
 interface Row extends Hit { key: string }
@@ -8,7 +9,7 @@ const RANK: Record<string, number> = { station: 0, ward: 1, lake: 2, locality: 1
 const fold = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 let index: Promise<Row[]> | undefined;
-const load = () => (index ??= readFile(path.join(process.cwd(), "public/tiles/search.json"), "utf8")
+const load = () => (index ??= readFile(path.join(TILES, "search.json"), "utf8")
   .then((t) => (JSON.parse(t) as [string, string, number, number][]).map(([name, kind, lon, lat]) => ({ name, kind, lon, lat, key: " " + fold(name) })))
   .catch((e) => { index = undefined; throw e; }));
 

@@ -1,5 +1,6 @@
 // Recreates every picture on the landing page and in the README from the running app.
-// Usage: BASE=http://localhost:3000 CHROME=/usr/bin/chromium node scripts/shots.mjs [names...]
+// Usage: LOGIN=you@example.com:password BASE=http://localhost:3000 CHROME=/usr/bin/chromium node scripts/shots.mjs [names...]
+// LOGIN is an existing account with a password: the map needs a signed-in person.
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import sharp from "sharp";
@@ -8,8 +9,11 @@ const BASE = process.env.BASE ?? "http://localhost:3000", OUT = "public/shots", 
 mkdirSync(`${OUT}/layers`, { recursive: true });
 const LAYERS = ["land", "green", "water", "roads", "transit", "buildings", "trees"], CLEAN = "main > :not(:has(canvas)) , .maplibregl-control-container { display: none !important }";
 const b = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/chromium", args: ["--use-angle=gl", "--enable-gpu", "--ignore-gpu-blocklist"] });
+const [email, ...pw] = (process.env.LOGIN ?? "").split(":"), door = await b.newContext(), hello = await door.request.post(`${BASE}/api/auth/login`, { headers: { Origin: BASE }, data: { email, password: pw.join(":") } });
+if (!hello.ok()) { console.error("Could not sign in. Set LOGIN=email:password."); await b.close(); process.exit(1); }
+const storageState = await door.storageState();
 const save = (buf, name, width = 2000, q = 80) => sharp(buf).resize({ width, withoutEnlargement: true }).webp({ quality: q, alphaQuality: 90 }).toFile(`${OUT}/${name}.webp`).then((i) => console.log(name, `${i.width}x${i.height}`, `${(i.size / 1024).toFixed(0)} KB`));
-async function page(theme, url, { w = 1600, h = 1000, dpr = 1.5 } = {}) { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, colorScheme: theme }), p = await c.newPage(); await p.goto(BASE + url, { timeout: 90000 }); return p; }
+async function page(theme, url, { w = 1600, h = 1000, dpr = 1.5 } = {}) { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, colorScheme: theme, storageState }), p = await c.newPage(); await p.goto(BASE + url, { timeout: 90000 }); return p; }
 const scene = async (p) => { await p.waitForFunction(() => window.__scene, null, { timeout: 60000 }); await p.waitForTimeout(3500); };
 const time = (p, day, m) => p.evaluate(([d, x]) => window.__scene.setTime(d, x), [day, m]);
 

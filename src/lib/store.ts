@@ -13,7 +13,7 @@ import type { ColorMode } from "./three/palette";
 export interface Design { ring: Ring; floors: number; floorHeight: number; roadWidth: number; far: number }
 export type Placing = { kind: "rect"; w: number; d: number; angle: number } | { kind: "draw"; pts: Ring } | null;
 export type Tab = "layers" | "water" | "site" | "build" | "sun" | "export";
-export interface User { id: string; name: string; email: string }
+export interface User { id: string; name: string; email: string | null }
 export interface Picked { kind: "building"; name?: string; h: number; hs: number; e: number; use: string; useMapped: boolean; lon: number; lat: number; id: number; area?: number }
 
 const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
@@ -87,10 +87,14 @@ export const useStudio = create<State>((set, get) => ({
   },
 }));
 
+/** The session ended somewhere else. Come back to the same site after signing in. */
+export function signInAgain() { if (!location.pathname.startsWith("/studio")) return; const s = useStudio.getState().site, q = s ? `?${new URLSearchParams({ lon: s.frame.lon.toFixed(6), lat: s.frame.lat.toFixed(6), r: String(s.radius), name: s.name.slice(0, 80) })}` : ""; location.assign(`/login?next=${encodeURIComponent(`/studio${q}`)}`); }
+
 export async function api<T>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   let r: Response;
   try { r = await fetch(url, init?.json !== undefined ? { ...init, method: init.method ?? "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.json) } : init); }
   catch { throw new Error("No connection. Check your network and try again."); }
+  if (r.status === 401 && !url.startsWith("/api/auth/login")) signInAgain();
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error ?? "Something went wrong. Please try again.");
   return d as T;

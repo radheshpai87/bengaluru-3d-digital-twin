@@ -2,7 +2,9 @@
 # Start Naksha and its database in Docker. Safe to run again after an update.
 set -eu
 cd "$(dirname "$0")/.."
-if [ ! -f public/tiles/bengaluru.pmtiles ]; then
+# Versions before accounts were required kept these where anyone could download them.
+if [ -d public/tiles ] && [ ! -e data/tiles ]; then mkdir -p data && mv public/tiles data/tiles; fi
+if [ ! -f data/tiles/bengaluru.pmtiles ]; then
   echo "City data is missing. Build it first: ./scripts/pipeline/run.sh" >&2; exit 1
 fi
 if [ ! -f .env.docker ]; then

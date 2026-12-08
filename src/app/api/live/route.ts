@@ -1,3 +1,4 @@
+import { member } from "@/lib/server/auth";
 import { cached, clientIp, HttpError, limit, route, upstream } from "@/lib/server/http";
 import { inRegion } from "@/lib/region";
 
@@ -8,6 +9,7 @@ interface Air { current: Record<string, number> }
 
 /** Current weather, 48 h rain outlook and air quality from Open-Meteo, shared per ~5 km cell for 10 minutes. */
 export const GET = route(async (req) => {
+  await member();
   const q = new URL(req.url).searchParams, lat = Number(q.get("lat")), lon = Number(q.get("lon"));
   if (!inRegion(lon, lat)) throw new HttpError(400, "That point is outside Bengaluru Urban and Bengaluru North.");
   await limit(`live:${clientIp(req)}`, 600, 600);
