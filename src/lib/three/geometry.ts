@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cutToCircle, onRim } from "../geo/circle";
 import { ccw, type P, type Ring } from "../geo/geometry";
 import type { Building, Deck, SiteModel } from "../geo/site";
 
@@ -20,15 +21,15 @@ export class Mesher {
   }
 }
 
-/** Walls and flat roof for a footprint with holes. aWall = (metres along the wall, metres above base); -1 marks a roof. */
-export function extrude(m: Mesher, rings: Ring[], base: number, top: number, sink = 1.5) {
+/** Walls and flat roof for a footprint with holes. aWall = (metres along the wall, metres above base); -1 marks a roof, or the plain face where `rim` cuts a building. */
+export function extrude(m: Mesher, rings: Ring[], base: number, top: number, sink = 1.5, rim = 0) {
   const out = ccw(rings[0]), holes = rings.slice(1).map((h) => [...ccw(h)].reverse());
   for (const r of [out, ...holes]) {
     let u = 0;
     for (let i = 0; i < r.length; i++) {
       const a = r[i], b = r[(i + 1) % r.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.02) continue;
-      const nx = (b[1] - a[1]) / L, nz = (b[0] - a[0]) / L;
-      const A = m.vert(a[0], base - sink, -a[1], nx, 0, nz, u, -sink), B = m.vert(b[0], base - sink, -b[1], nx, 0, nz, u + L, -sink), C = m.vert(b[0], top, -b[1], nx, 0, nz, u + L, top - base), D = m.vert(a[0], top, -a[1], nx, 0, nz, u, top - base);
+      const nx = (b[1] - a[1]) / L, nz = (b[0] - a[0]) / L, cut = rim > 0 && onRim(a, b, rim), s = cut ? -1 : u, t = cut ? -1 : u + L;
+      const A = m.vert(a[0], base - sink, -a[1], nx, 0, nz, s, -sink), B = m.vert(b[0], base - sink, -b[1], nx, 0, nz, t, -sink), C = m.vert(b[0], top, -b[1], nx, 0, nz, t, top - base), D = m.vert(a[0], top, -a[1], nx, 0, nz, s, top - base);
       m.quad(A, B, C, D); u += L;
     }
   }
@@ -41,10 +42,11 @@ export function flat(m: Mesher, rings: Ring[], y: (p: P) => number) {
   for (const [a, b, c] of tri) { const A = all[a], B = all[b], C = all[c], up = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0; m.idx.push(s + a, s + (up ? b : c), s + (up ? c : b)); }
 }
 
-export function buildingsMesh(list: Building[], ground: Ground) {
+/** Buildings are cut where the circle ends. Their full footprints stay in the data, for exports and for checking a plot. */
+export function buildingsMesh(list: Building[], ground: Ground, radius: number) {
   const m = new Mesher(), ranges = new Uint32Array(list.length + 1), verts = new Uint32Array(list.length + 1), base = new Float32Array(list.length);
   list.forEach((b, i) => {
-    const g = Math.min(...b.rings[0].map(ground)); base[i] = g; extrude(m, b.rings, g, g + b.h);
+    const R = radius - 0.3, parts = cutToCircle(b.rings, R), g = Math.min(...(parts.length ? parts.flatMap((p) => p[0]) : b.rings[0]).map(ground)); base[i] = g; for (const p of parts) extrude(m, p, g, g + b.h, 1.5, R);
     ranges[i + 1] = m.idx.length / 3; verts[i + 1] = m.count;
   });
   const n = m.count, seed = new Float32Array(n), tall = new Float32Array(n);

@@ -1,3 +1,4 @@
+import { reaches } from "./circle";
 import { VectorTile, type VectorTileFeature } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import { area, bbox, centroid, dist, Frame, insidePoly, type P, type Ring } from "./geometry";
@@ -54,7 +55,7 @@ export async function loadSite(lon: number, lat: number, radius: number, name: s
     const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
     each("buildings", (p, g, id) => {
       for (const rings of polygons(g)) {
-        const at = centroid(rings[0]); if (!near(at)) continue;
+        const at = centroid(rings[0]); if (!reaches(rings, radius - 0.5)) continue;
         m.buildings.push({ id, name: str(p.n), h: Math.max(2.5, Number(p.h) / 10), hs: Number(p.hs) as Building["hs"], e: Number(p.e), use: String(p.u), useMapped: p.um === 1, rings, at });
       }
     });
@@ -68,7 +69,7 @@ export async function loadSite(lon: number, lat: number, radius: number, name: s
     each("decks", (p, g) => { const z = String(p.z).split(",").map((v) => +v / 10), line = g[0]; if (line && z.length === line.length && line.some((q) => near(q))) m.decks.push({ k: p.k as "metro", name: String(p.n ?? ""), color: String(p.c), w: Number(p.w), building: p.b === 1, line, z }); });
     const pts = (layer: string, fn: (p: Props, at: P) => void) => each(layer, (p, g) => { const at = g[0]?.[0]; if (at && near(at)) fn(p, at); });
     pts("piers", (p, at) => m.piers.push({ at, h: Number(p.h) / 10, generated: p.gen === 1, metro: p.m === 1 }));
-    pts("trees", (p, at) => m.trees.push({ at, h: Number(p.h), r: Number(p.r) / 100 }));
+    pts("trees", (p, at) => { if (near(at, -0.35 * Number(p.h))) m.trees.push({ at, h: Number(p.h), r: Number(p.r) / 100 }); }); // a crown must not hang over the edge
     pts("places", (p, at) => m.places.push({ name: String(p.n), c: String(p.c ?? ""), at }));
     pts("bus", (p, at) => m.bus.push({ name: String(p.n), c: "bus_stop", at }));
     pts("stations", (p, at) => m.stations.push({ name: String(p.n), c: "metro", at }));

@@ -87,11 +87,12 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   }
   private build() {
     const { site: s, ground: g } = this, R = s.radius, inR = (p: P) => Math.hypot(p[0], p[1]) <= R;
-    const clip = (line: P[]): P[][] => { // cut lines at the edge of the site so the model has a clean rim
+    const clip = (line: P[], wide = 0): P[][] => { // cut lines at the edge of the site so the model has a clean rim. Ends are round, so a wide one stops earlier.
+      const E = R - wide / 2;
       const out: P[][] = []; let cur: P[] = [];
       for (let i = 0; i + 1 < line.length; i++) {
         const a = line[i], b = line[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], A = dx * dx + dy * dy; if (!A) continue;
-        const B = 2 * (a[0] * dx + a[1] * dy), C = a[0] ** 2 + a[1] ** 2 - R * R, D = B * B - 4 * A * C; if (D <= 0) { if (cur.length > 1) out.push(cur); cur = []; continue; }
+        const B = 2 * (a[0] * dx + a[1] * dy), C = a[0] ** 2 + a[1] ** 2 - E * E, D = B * B - 4 * A * C; if (D <= 0) { if (cur.length > 1) out.push(cur); cur = []; continue; }
         const t0 = Math.max(0, (-B - Math.sqrt(D)) / 2 / A), t1 = Math.min(1, (-B + Math.sqrt(D)) / 2 / A); if (t0 >= t1) { if (cur.length > 1) out.push(cur); cur = []; continue; }
         const at = (t: number): P => [a[0] + dx * t, a[1] + dy * t]; if (!cur.length || t0 > 0) { if (cur.length > 1) out.push(cur); cur = [at(t0)]; } cur.push(at(t1)); if (t1 < 1) { out.push(cur); cur = []; }
       }
@@ -105,13 +106,13 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     const w = new Mesher();
     for (const p of s.ground) if (p.k === "water") { const c = this.clipRing(p.rings[0]); if (c.length < 3) continue; const y = c.reduce((m, q) => Math.min(m, g(q)), Infinity); flat(w, [c], (q) => Math.max(y + 0.2, g(q) + 0.12)); }
     if (w.count) this.add("water", w.build(), this.mat({ roughness: 0.16, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { tag: "water" });
-    const d = new Mesher(); for (const l of s.drains) for (const c of clip(l.line)) ribbon(d, c, l.k === "primary" ? 5 : 2.6, (p) => g(p) + 0.34); if (d.count) this.add("water", d.build(), this.mat({ color: 0x2b7f97, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), { tag: "drains" });
+    const d = new Mesher(); for (const l of s.drains) for (const c of clip(l.line, l.k === "primary" ? 5 : 2.6)) ribbon(d, c, l.k === "primary" ? 5 : 2.6, (p) => g(p) + 0.34); if (d.count) this.add("water", d.build(), this.mat({ color: 0x2b7f97, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), { tag: "drains" });
     // roads, wider classes on top so junctions read cleanly
     const kinds: Record<string, [Mesher, number]> = { path: [new Mesher(), 0.14], road: [new Mesher(), 0.18], major: [new Mesher(), 0.22], rail: [new Mesher(), 0.24] }, marks = new Mesher();
     for (const r of s.roads) {
       if (r.bridge || r.tunnel) continue;
       const k = r.c === "standard_gauge" ? "rail" : ["motorway", "trunk", "primary", "secondary"].includes(r.c) ? "major" : ["footway", "path", "steps", "track", "cycleway", "pedestrian", "bridleway"].includes(r.c) ? "path" : "road";
-      for (const c of clip(r.line)) { ribbon(kinds[k][0], c, r.w, (p) => g(p) + kinds[k][1]); if (k === "major") this.dashes(marks, c, (p) => g(p) + 0.27); }
+      for (const c of clip(r.line, r.w)) { ribbon(kinds[k][0], c, r.w, (p) => g(p) + kinds[k][1]); if (k === "major") this.dashes(marks, c, (p) => g(p) + 0.27); }
     }
     Object.entries(kinds).forEach(([k, [m]], i) => { if (m.count) this.add("roads", m.build(), this.grain(this.mat({ polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i }), 3.2, 0.26), { tag: k, order: 2 + i }); });
     if (marks.count) this.add("roads", marks.build(), this.mat({ polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }), { tag: "mark", order: 7 });
@@ -134,7 +135,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
       for (const x of [pier, cap]) { x.castShadow = x.receiveShadow = true; x.userData.tag = "deck"; this.groups.transit.add(x); }
     }
     // buildings
-    this.b = buildingsMesh(s.buildings, g); const bm = this.mat({ vertexColors: true, roughness: 0.85 }); this.facade(bm); this.bMesh = this.add("buildings", this.b.geometry, bm, { cast: true, tag: "building" }) as typeof this.bMesh;
+    this.b = buildingsMesh(s.buildings, g, R); const bm = this.mat({ vertexColors: true, roughness: 0.85 }); this.facade(bm); this.bMesh = this.add("buildings", this.b.geometry, bm, { cast: true, tag: "building" }) as typeof this.bMesh;
     s.buildings.forEach((x, i) => { const q = bbox(x.rings[0]); for (let a = Math.floor(q[0] / 12); a <= Math.floor(q[2] / 12); a++) for (let c = Math.floor(q[1] / 12); c <= Math.floor(q[3] / 12); c++) { const k = `${a},${c}`, l = this.grid.get(k); if (l) l.push(i); else this.grid.set(k, [i]); } });
     this.buildTrees();
     // exploded-view rims and guide lines

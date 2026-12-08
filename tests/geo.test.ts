@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { area, Frame, inset, inside, rectangle, type P, type Ring } from "../src/lib/geo/geometry";
+import { cutToCircle, reaches } from "../src/lib/geo/circle";
+import { area, bbox, Frame, inset, inside, insidePoly, rectangle, type P, type Ring } from "../src/lib/geo/geometry";
 import { buildParts, SHAPES, type Form, type Part, type Shape } from "../src/lib/geo/shapes";
 import { onRing, sitePlan, type Boundary } from "../src/lib/geo/siteplan";
 import { at, blocks, density, roofs, shade, skyView, slope, sunlight, surface, walk, type Input, type Sun } from "../src/lib/geo/analysis";
@@ -127,4 +128,15 @@ describe("site plan", () => {
   });
   it("follows streets to the nearest main road", () => { const s = site({ roads: [street(-4), { ...street(0), line: [[100, -4], [100, 120]] }, street(120, "secondary", "Big Road")] }), r = go(s).route!; assert.equal(r.road, "Big Road"); assert.ok(Math.abs(r.length - 224) < 18, String(r.length)); });
   it("keeps bays and trees inside the plot and off the building", () => { const big = box(-25, 0, 50, 60), q: Part[] = [{ ring: box(-10, 25, 20, 20), from: 0, to: 4 }], p = sitePlan(big, q, 0, site({ roads: [street(-4)] }), opt); assert.ok(p.bays.length > 3 && p.trees.length > 5); for (const t of [...p.trees, ...p.bays.map((b) => b.at)]) assert.ok(inside(t, big) && !inside(t, q[0].ring)); const under = sitePlan(big, q, 0, site({ roads: [street(-4)] }), { ...opt, stilt: true }); assert.ok(under.bays.every((b) => b.under && inside(b.at, q[0].ring))); });
+});
+describe("cutting a building where the circle ends", () => {
+  const sum = (parts: Ring[][]) => parts.reduce((a, p) => a + area(p[0]) - p.slice(1).reduce((x, h) => x + area(h), 0), 0), all = (parts: Ring[][], R: number) => parts.flat(2).every((p) => Math.hypot(p[0], p[1]) <= R + 1e-6);
+  /** Count small squares that are inside both, as a check that shares no code with the cut. */
+  const raster = (rings: Ring[], R: number, s = 0.25) => { const [a, b, c, d] = bbox(rings[0]); let n = 0; for (let x = a + s / 2; x < c; x += s) for (let y = b + s / 2; y < d; y += s) if (Math.hypot(x, y) < R && insidePoly([x, y], rings)) n++; return n * s * s; };
+  const box = (x0: number, y0: number, x1: number, y1: number): Ring => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  it("leaves a building alone when it is inside", () => { const r = [box(0, 0, 20, 20)]; assert.equal(cutToCircle(r, 100)[0], r); });
+  it("drops one that is outside, and knows which ones reach in", () => { assert.equal(cutToCircle([box(120, 0, 140, 20)], 100).length, 0); assert.ok(!reaches([box(120, 0, 140, 20)], 100)); assert.ok(reaches([box(95, -5, 160, 5)], 100) && reaches([box(80, -300, 90, 300)], 100) && reaches([box(-400, -400, 400, 400)], 100)); });
+  for (const [name, rings, pieces] of [["a block", [box(80, -10, 130, 10)], 1], ["a bar right across", [box(-150, -10, 150, 10)], 1], ["a comb with three teeth inside", [[[130, -40], [130, 40], [80, 40], [80, 30], [120, 30], [120, 5], [80, 5], [80, -5], [120, -5], [120, -30], [80, -30], [80, -40]] as Ring], 3], ["a courtyard that is cut too", [box(60, -30, 130, 30), box(80, -15, 115, 15)], 1], ["a courtyard well inside", [box(40, -30, 130, 30), box(50, -10, 70, 10)], 1], ["clockwise footprint", [[...box(80, -10, 130, 10)].reverse()], 1]] as [string, Ring[], number][])
+    it(`keeps exactly the inside of ${name}`, () => { const c = cutToCircle(rings, 100); assert.equal(c.length, pieces); assert.ok(all(c, 100)); assert.ok(Math.abs(sum(c) - raster(rings, 100)) < raster(rings, 100) * 0.015 + 1, `${sum(c)} against ${raster(rings, 100)}`); });
+  it("holds for hundreds of random shapes", () => { let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 300; k++) { const a0 = rnd() * 6.28, cx = Math.cos(a0) * 95, cy = Math.sin(a0) * 95, n = 4 + Math.floor(rnd() * 9), r: Ring = Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI, d = 8 + rnd() * 30; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d] as P; }), c = cutToCircle([r], 100), want = raster([r], 100, 0.5); assert.ok(all(c, 100)); assert.ok(Math.abs(sum(c) - want) < want * 0.04 + 6, `shape ${k}: ${sum(c).toFixed(1)} against ${want}`); } });
 });
