@@ -79,7 +79,10 @@ async function connect(): Promise<Db> {
 
 // Survives hot reloads in development; a failed connection is retried on the next call.
 const g = globalThis as { __nakshaDb?: Promise<Db> };
+/** Forget what has expired every ten minutes, so sign-in counts, old sessions and cached replies do not pile up. */
+const tidy = globalThis as { __nakshaTidy?: ReturnType<typeof setInterval> };
+function keepTidy() { if (tidy.__nakshaTidy) return; tidy.__nakshaTidy = setInterval(() => { for (const q of ["DELETE FROM rate_limits WHERE resets_at < now()", "DELETE FROM sessions WHERE expires_at < now()", "DELETE FROM api_cache WHERE expires_at < now()"]) sql(q).catch((e) => console.error("tidy:", e.message)); }, 600_000); tidy.__nakshaTidy.unref?.(); }
 export async function sql<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]> {
   g.__nakshaDb ??= connect().catch((e) => { g.__nakshaDb = undefined; throw e; });
-  return (await g.__nakshaDb).query<T>(text, params);
+  const db = await g.__nakshaDb; keepTidy(); return db.query<T>(text, params);
 }

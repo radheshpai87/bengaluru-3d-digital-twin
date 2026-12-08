@@ -44,12 +44,13 @@ function Projects({ close }: { close: () => void }) {
 }
 
 function Account({ out }: { out: () => void }) {
-  const u = useStudio((s) => s.user)!, [p, set] = useState<{ enabled: ProviderId[]; connected: ProviderId[] } | null>(null);
+  const u = useStudio((s) => s.user)!, [p, set] = useState<{ enabled: ProviderId[]; connected: ProviderId[] } | null>(null), [ask, setAsk] = useState(false), [err, setErr] = useState("");
   useEffect(() => { let on = true; api<{ enabled: ProviderId[]; connected: ProviderId[] }>("/api/auth/providers").then((v) => on && set(v)).catch(() => {}); return () => { on = false; }; }, []);
   return (
     <div className="p-4"><p className="font-semibold">{u.name}</p>{u.email && <p className="truncate text-sm text-muted">{u.email}</p>}
       {!!p?.enabled.length && <><h3 className="mt-4 text-sm font-bold">Ways to sign in</h3><ul className="mt-1">{p.enabled.map((id) => <li key={id} className="flex h-10 items-center gap-2.5 text-sm"><Brand id={id} size={16} /><span className="flex-1">{PROVIDERS[id].label}</span>{p.connected.includes(id) ? <span className="flex items-center gap-1 text-muted"><Check size={14} />Connected</span> : <a href={`/api/auth/oauth/${id}?link=1&next=/studio`} className="link font-semibold">Connect</a>}</li>)}</ul></>}
-      <button type="button" onClick={out} className="btn-line mt-4 w-full"><LogOut size={16} />Sign out</button></div>
+      <button type="button" onClick={out} className="btn-line mt-4 w-full"><LogOut size={16} />Sign out</button>
+      {ask ? <div className="mt-3 rounded-md bg-bad/10 p-3 text-sm" role="alertdialog" aria-label="Delete account"><p>This removes your account and every saved project. It cannot be undone.</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => api("/api/auth/me", { method: "DELETE" }).then(() => location.assign("/")).catch((e) => setErr((e as Error).message))} className="h-9 flex-1 rounded-md bg-bad px-3 font-semibold text-panel">Delete it</button><button type="button" onClick={() => setAsk(false)} className="btn-line h-9 flex-1">Keep it</button></div>{err && <p className="mt-2 text-bad">{err}</p>}</div> : <div className="mt-3 flex justify-between text-[13px] text-muted"><button type="button" onClick={() => setAsk(true)} className="hover:text-bad">Delete account</button><Link href="/privacy" className="hover:text-ink">Privacy</Link></div>}</div>
   );
 }
 
