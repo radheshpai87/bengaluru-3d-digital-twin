@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { KINDS, type KindId } from "./geo/kinds";
 import { SHAPES, type Shape } from "./geo/shapes";
 import { BOUNDS, MAX_SITE_RADIUS, MIN_SITE_RADIUS } from "./region";
 
@@ -20,6 +21,12 @@ export const Design = z.object({
   wing: z.number().min(0.15).max(0.48).default(0.32),
   turn: z.number().int().min(0).max(3).default(0),
   stilt: z.boolean().default(false),
+  kind: z.enum(Object.keys(KINDS) as [KindId, ...KindId[]]).default("house"),
+  across: z.number().int().min(1).max(8).default(1),
+  deep: z.number().int().min(1).max(10).default(1),
+  gap: z.number().min(2).max(60).default(6),
+  basements: z.number().int().min(0).max(3).default(0),
+  home: z.number().min(25).max(500).default(100),
   finish: z.enum(FINISHES).default("plaster"),
   wallHeight: z.number().min(0).max(3).default(1.5),
   gateEdge: z.number().int().min(-1).max(23).default(-1),

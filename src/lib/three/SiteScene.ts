@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { area, bbox, centroid, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
+import { area, bbox, ccw, centroid, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
 import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { beam, buildingsMesh, crown, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
@@ -74,6 +74,7 @@ export class SiteScene {
   }
   private warm = false; private told = false;
   /** Always there, and far away unless someone is walking: adding or removing fog would mean compiling every material again. */
+  private pit = { uPit: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, 0, 1e9)) }, uPitOn: { value: 0 } };
   private fog = new THREE.Fog(0xffffff, 1e6, 2e6);
   private compile(o: THREE.Object3D) { return this.renderer.compileAsync(o, this.camera, this.scene).then(() => {}, () => {}); }
 
@@ -82,11 +83,12 @@ export class SiteScene {
   /** Fine grain so ground and tarmac hold up at eye level. Fades out with distance. */
   private grain(m: THREE.MeshStandardMaterial, scale: number, amount: number) {
     m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, this.pit);
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-varying vec3 vW; float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+varying vec3 vW; uniform vec3 uPit[12]; uniform float uPitOn; float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+1.),f.x),f.y);}`)
-        .replace("#include <color_fragment>", `#include <color_fragment>\n{vec2 q=vW.xz*${scale.toFixed(2)}; float fd=1.-smoothstep(.3,1.2,fwidth(q.x)+fwidth(q.y)); float n=gn(q)*.5+gn(q*2.7)*.3+gh(floor(q*9.))*.2*(1.-smoothstep(.02,.1,fwidth(q.x))); diffuseColor.rgb*=1.+(n-.5)*${amount.toFixed(2)}*fd+(gn(vW.xz*.045)-.5)*.1;}`);
+        .replace("#include <color_fragment>", `#include <color_fragment>\nif(uPitOn>.5){ bool hole=true; for(int i=0;i<12;i++) if(dot(uPit[i].xy,vec2(vW.x,-vW.z))>uPit[i].z) hole=false; if(hole) discard; }\n{vec2 q=vW.xz*${scale.toFixed(2)}; float fd=1.-smoothstep(.3,1.2,fwidth(q.x)+fwidth(q.y)); float n=gn(q)*.5+gn(q*2.7)*.3+gh(floor(q*9.))*.2*(1.-smoothstep(.02,.1,fwidth(q.x))); diffuseColor.rgb*=1.+(n-.5)*${amount.toFixed(2)}*fd+(gn(vW.xz*.045)-.5)*.1;}`);
     }; return m;
   }
   private add(k: LayerKey, g: THREE.BufferGeometry, m: THREE.Material, o: { cast?: boolean; receive?: boolean; tag?: string; order?: number } = {}) {
@@ -274,9 +276,21 @@ if(vWall.x>=0.){
   // ---------------------------------------------------------------- design
   setDesign(x: Proposal | null) {
     this.clear(this.design); this.hits = null; this.notes = []; this.middle = x ? centroid(x.ring) : null; if (x) {
-      const d = drawProposal(x, { ground: this.ground, night: this.uniforms.uNight, mat: (o, name = "") => { const k = name + JSON.stringify(o); let m = this.paints.get(k); if (!m) { m = this.mat(o); m.userData.keep = true; this.paints.set(k, m); } return m; }, trees: (t) => this.planted(t) }), line = this.outline(x.ring, x.mass.problems.length ? 0xe2574c : 0xe0457b, 0.35, true); this.hits = d.blocked; this.design.add(...d.objects); this.notes = [line, ...d.guides]; this.design.add(...this.notes); for (const n of this.notes) n.visible = !this.walk;
-    } this.reshadow();
+      const d = drawProposal(x, { ground: this.ground, night: this.uniforms.uNight, mat: (o, name = "") => { const k = name + JSON.stringify(o); let m = this.paints.get(k); if (!m) { m = this.mat(o); m.userData.keep = true; this.paints.set(k, m); } return m; }, trees: (t) => this.planted(t) }), line = this.outline(x.ring, x.mass.problems.length ? 0xe2574c : 0xe0457b, 0.35, true); this.hits = d.blocked; this.above = d.objects; this.floors = d.under.map((o) => { const g = new THREE.Group(); g.add(...o); g.visible = false; return g; }); this.design.add(...d.objects, ...this.floors); this.hole = x.plan.under?.ring ?? null; this.notes = [line, ...d.guides]; this.design.add(...this.notes); for (const n of this.notes) n.visible = !this.walk;
+    } else { this.above = []; this.floors = []; this.hole = null; } this.fell(x ? x.mass.parts.filter((q) => !q.from || q.from === 0).map((q) => q.ring) : []); this.open(); this.reshadow();
   }
+  private felled = new Set<number>();
+  /** Trees a new building stands on are not drawn. They come back when it moves. */
+  private fell(rings: Ring[]) {
+    const now = new Set<number>(), b = rings.length ? bbox(rings.flat()) : null; if (b) this.site.trees.forEach((t, i) => { if (t.at[0] > b[0] && t.at[0] < b[2] && t.at[1] > b[1] && t.at[1] < b[3] && rings.some((r) => insidePoly(t.at, [r]))) now.add(i); });
+    if (now.size === this.felled.size && [...now].every((i) => this.felled.has(i))) return;
+    for (const o of this.groups.trees.children) { const m = o as THREE.InstancedMesh; if (!m.isInstancedMesh) continue; const ids = m.userData.ids as number[] | undefined, a = m.instanceMatrix.array as Float32Array, keep = (m.userData.grown ??= a.slice()) as Float32Array; for (let k = 0; k < m.count; k++) { const i = ids ? ids[k] : k; if (now.has(i)) a.fill(0, k * 16, k * 16 + 15); else if (this.felled.has(i)) a.set(keep.subarray(k * 16, k * 16 + 16), k * 16); } m.instanceMatrix.needsUpdate = true; }
+    this.felled = now;
+  }
+  private above: THREE.Object3D[] = []; private floors: THREE.Group[] = []; private hole: Ring | null = null; private level: number | null = null;
+  /** Open the ground over a basement and look at one floor of it, or close it again with null. */
+  lookUnder(level: number | null) { if (this.level === level) return; const first = this.level === null && level !== null; this.level = level; this.open(); this.reshadow(); if (first && this.hole && !this.walk) { const c = centroid(this.hole), y = this.ground(c), r = Math.sqrt(area(this.hole)), t = new THREE.Vector3(c[0], y - 2, -c[1]), v = this.camera.position.clone().sub(this.controls.target).setY(0).normalize(); this.go(t.clone().add(v.multiplyScalar(r * 0.95 + 8)).add(new THREE.Vector3(0, r * 1.5 + 14, 0)), t, 900); } }
+  private open() { const on = this.level !== null && this.hole && this.hole.length <= 12 && !this.apart && this.floors.length > 0; this.pit.uPitOn.value = on ? 1 : 0; for (const o of this.above) o.visible = !on; if (this.level !== null || this.groups.trees.userData.cut) { this.groups.trees.userData.cut = on; for (const o of this.groups.trees.children) if (!o.userData.rim && !o.userData.plate) o.visible = !on; } this.floors.forEach((g, i) => { g.visible = !!on && i >= this.level! - 1; }); if (on) { const r = ccw(this.hole!); this.pit.uPit.value.forEach((v, i) => { const a = r[i], b = r[(i + 1) % r.length]; if (!a) return v.set(0, 0, 1e9); const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n: P = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; return v.set(n[0], n[1], n[0] * a[0] + n[1] * a[1]); }); } this.touch(); }
   private paints = new Map<string, THREE.MeshStandardMaterial>(); private middle: P | null = null; private hits: ((p: P) => boolean) | null = null; private notes: THREE.Object3D[] = [];
   private planted(t: { at: P; h: number; r: number }[]) { const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.InstancedMesh((this.young ??= crown(2)), (this.leaf ??= this.leaves()), t.length), k = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.8, 1, 5, 1, true), (this.bark ??= Object.assign(this.mat({ color: 0x6b5844 }), { userData: { keep: true } })), t.length), col = new THREE.Color(0x7fa558); t.forEach((x, i) => { const y = this.ground(x.at) + 0.3, w = x.h * 0.7; c.setMatrixAt(i, m.compose(new THREE.Vector3(x.at[0], y + x.h * 0.04, -x.at[1]), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), x.r * 40), new THREE.Vector3(w, x.h, w))); c.setColorAt(i, col); k.setMatrixAt(i, m.compose(new THREE.Vector3(x.at[0], y + x.h * 0.2, -x.at[1]), q.identity(), new THREE.Vector3(0.03 * x.h, x.h * 0.46, 0.03 * x.h))); }); c.castShadow = k.castShadow = true; c.userData.keep = true; return [c, k]; }
   private bark: THREE.MeshStandardMaterial | null = null; private young: THREE.BufferGeometry | null = null; private leaf: THREE.MeshStandardMaterial | null = null;

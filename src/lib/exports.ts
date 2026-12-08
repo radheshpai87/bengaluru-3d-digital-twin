@@ -15,7 +15,7 @@ const bay = (b: SitePlan["bays"][number]): Ring => ([[-1, -1], [1, -1], [1, 1], 
 /** AutoCAD R12 DXF in metres. Buildings are closed polylines with their height as thickness, so they open as 3D. */
 export function dxf(s: SiteModel, x: Extra) {
   const o: (string | number)[] = [], w = (...a: (string | number)[]) => o.push(...a), z0 = s.elevation([0, 0]);
-  const LAYERS: [string, number][] = [["BUILDINGS", 8], ["ROADS", 30], ["RAIL", 252], ["WATER", 150], ["GREEN", 94], ["DRAINS", 140], ["METRO", 200], ["FLYOVERS", 9], ["CONTOURS", 32], ["TREES", 80], ["PLOT", 1], ["PROPOSED", 6], ["PROPOSED_WALL", 7], ["PROPOSED_PAVING", 253], ["PROPOSED_ACCESS", 40], ["PROPOSED_PARKING", 5], ["PROPOSED_TREES", 82]];
+  const LAYERS: [string, number][] = [["BUILDINGS", 8], ["ROADS", 30], ["RAIL", 252], ["WATER", 150], ["GREEN", 94], ["DRAINS", 140], ["METRO", 200], ["FLYOVERS", 9], ["CONTOURS", 32], ["TREES", 80], ["PLOT", 1], ["PROPOSED", 6], ["BASEMENT", 5], ["PROPOSED_WALL", 7], ["PROPOSED_PAVING", 253], ["PROPOSED_ACCESS", 40], ["PROPOSED_PARKING", 5], ["PROPOSED_TREES", 82]];
   w(0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 9, "$INSUNITS", 70, 6, 9, "$EXTMIN", 10, -s.radius, 20, -s.radius, 30, 0, 9, "$EXTMAX", 10, s.radius, 20, s.radius, 30, 100, 0, "ENDSEC", 0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 70, LAYERS.length);
   for (const [n, c] of LAYERS) w(0, "LAYER", 2, n, 70, 0, 62, c, 6, "CONTINUOUS");
   w(0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES");
@@ -25,6 +25,7 @@ export function dxf(s: SiteModel, x: Extra) {
   for (const g of s.ground) for (const r of g.rings) poly(g.k === "water" ? "WATER" : "GREEN", r, true, 0);
   for (const d of s.drains) poly("DRAINS", d.line, false, 0); for (const d of s.decks) poly(d.k === "metro" ? "METRO" : "FLYOVERS", d.line, false, Math.max(...d.z)); for (const c of s.contours) poly("CONTOURS", c.line, false, c.e - z0);
   for (const t of s.trees) w(0, "CIRCLE", 8, "TREES", 10, f(t.at[0]), 20, f(t.at[1]), 30, f(s.elevation(t.at) - z0), 40, f(t.h * 0.32));
+  if (x.plan?.under) { const u = x.plan.under; for (let i = 1; i <= u.levels; i++) poly("BASEMENT", u.ring, true, -i * u.height, u.height); }
   if (x.design) { poly("PLOT", x.design.ring, true, 0); for (const p of x.mass?.parts ?? []) for (let i = p.from; i < p.to; i++) poly("PROPOSED", p.ring, true, (x.mass?.stilt ?? 0) + i * x.design.floorHeight, x.design.floorHeight);
     const q = x.plan; if (q) { if (x.design.wallHeight) for (const [a, b] of q.wall) poly("PROPOSED_WALL", [a, b], false, 0, x.design.wallHeight); for (const r of [q.drive, q.path]) if (r) poly("PROPOSED_PAVING", r, true, 0); if (q.access) poly("PROPOSED_ACCESS", q.access.line, false, 0); for (const b of q.bays) poly("PROPOSED_PARKING", bay(b), true, 0); for (const t of q.trees) w(0, "CIRCLE", 8, "PROPOSED_TREES", 10, f(t[0]), 20, f(t[1]), 30, f(0), 40, f(2)); } }
   w(0, "ENDSEC", 0, "EOF"); return o.join("\r\n") + "\r\n";

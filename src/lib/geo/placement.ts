@@ -96,8 +96,9 @@ export function massing(ring: Ring, road: Road | null, o: { floors: number; floo
   const dir = (i: number): P => { const a = ring[i], b = ring[(i + 1) % n], L = dist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; }, d0 = dir(F);
   const ds = ring.map((_, i) => { if (i === F) return sb.front; const d = dir(i), c = d[0] * d0[0] + d[1] * d0[1]; return c < -0.7 ? sb.rear : (i - F + n) % n <= n / 2 ? sb.right : sb.left; });
   if (!isConvex(ring)) problems.push("Setbacks are only worked out for plots without inward corners.");
-  const envelope = isConvex(ring) ? inset(ring, ds) : [], stilt = o.stilt ? STILT : 0, form = (floors: number): Part[] => buildParts(envelope, ring[F], ring[(F + 1) % n], { shape: o.shape ?? "block", size: o.size ?? 1, wing: o.wing ?? 0.32, turn: o.turn ?? 0, floors }), floorArea = (q: Part[]) => q.reduce((a, p) => a + area(p.ring) * (p.to - p.from), 0), parts = form(o.floors), fp = parts.filter((p) => !p.from).reduce((a, p) => a + area(p.ring), 0);
+  const envelope = isConvex(ring) ? inset(ring, ds) : [], stilt = o.stilt ? STILT : 0, form = (floors: number): Part[] => buildParts(envelope, ring[F], ring[(F + 1) % n], { shape: o.shape ?? "block", size: o.size ?? 1, wing: o.wing ?? 0.32, turn: o.turn ?? 0, across: o.across, deep: o.deep, gap: o.gap, floors }), floorArea = (q: Part[]) => q.reduce((a, p) => a + area(p.ring) * (p.to - p.from), 0), parts = form(o.floors), fp = parts.filter((p) => !p.from).reduce((a, p) => a + area(p.ring), 0);
   if (!envelope.length && isConvex(ring)) problems.push("The setbacks leave no room to build.");
+  if (envelope.length && !parts.length) problems.push("The blocks do not fit between these gaps. Use fewer of them, a smaller gap or a bigger plot.");
   const height = o.floors * o.floorHeight + stilt, builtUp = floorArea(parts), far = builtUp / A, limit = heightLimit(A, o.roadWidth, stilt), counted = height - (limit && !limit.counts ? stilt : 0);
   if (fp && SHAPES[o.shape ?? "block"].wings) { const thin = Math.min(...parts.map((p) => { const b = p.ring.map((a, i) => dist(a, p.ring[(i + 1) % p.ring.length])); return Math.min(...b.filter((x) => x > 0.3)); })); if (thin < 3) problems.push(`The narrowest wing is ${thin.toFixed(1)} m, too thin for a room. Make the wings thicker or choose another shape.`); }
   if ((o.gateWidth ?? DRIVE_MIN) < DRIVE_MIN) problems.push(`The driveway is ${o.gateWidth!.toFixed(1)} m wide. The rule is at least ${DRIVE_MIN} m.`);
@@ -108,19 +109,28 @@ export function massing(ring: Ring, road: Road | null, o: { floors: number; floo
 
 /** Looks for a rectangle of this size on open ground, squared up to the nearest road. Closest to `near` wins. */
 export function findPlot(s: SiteModel, w: number, d: number, near: P = [0, 0]): Ring | null {
+  const mapped = search(s, w, d, near, openSpots(s, w, d)); if (mapped) return mapped;
+  // Open ground is only mapped inside the city corporation, so look along every street as well.
+  const g: P[] = [], step = Math.max(8, Math.min(w, d) / 2); for (let x = -s.radius; x < s.radius; x += step) for (let y = -s.radius; y < s.radius; y += step) if (Math.hypot(x, y) < s.radius - Math.min(w, d) / 2) g.push([x, y]); return search(s, w, d, near, g);
+}
+function openSpots(s: SiteModel, w: number, d: number) {
   const spots: P[] = [];
   for (const o of s.open) {
     if (o.area < w * d * 0.9) continue;
     const b = bbox(o.rings[0]), step = Math.max(4, Math.min(w, d) / 2);
     for (let x = b[0] + step / 2; x < b[2]; x += step) for (let y = b[1] + step / 2; y < b[3]; y += step) { const p: P = [x, y]; if (Math.hypot(x, y) < s.radius && inside(p, o.rings[0])) spots.push(p); }
   }
-  spots.sort((a, b) => dist(a, near) - dist(b, near));
-  for (const p of spots.slice(0, 1500)) {
-    let m = Infinity, ang = 0;
-    for (const r of s.roads) { if (!DRIVABLE.has(r.c)) continue; for (let i = 0; i + 1 < r.line.length; i++) { const a = r.line[i], b = r.line[i + 1], g = ringLineDistance(p, [a, b]); if (g < m) { m = g; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); } } }
-    if (m > 45) continue;
-    const ring = rectangle(p, w, d, ang);
-    if (checkPlot(ring, s).allowed) return ring;
+  return spots;
+}
+function search(s: SiteModel, w: number, d: number, near: P, spots: P[]): Ring | null {
+  spots.sort((a, b) => dist(a, near) - dist(b, near)); const streets = s.roads.filter((r) => DRIVABLE.has(r.c)).map((r) => ({ r, b: bbox(r.line) })), tried = new Set<string>(), reach = 45 + d / 2; let checks = 0;
+  for (const p of spots.slice(0, 2500)) {
+    let m = Infinity, ang = 0, at: P = p, wide = 0;
+    for (const { r, b: x } of streets) { if (x[0] > p[0] + reach || x[2] < p[0] - reach || x[1] > p[1] + reach || x[3] < p[1] - reach) continue; for (let i = 0; i + 1 < r.line.length; i++) { const a = r.line[i], b = r.line[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), q: P = [a[0] + dx * t, a[1] + dy * t], g = dist(p, q); if (g < m) { m = g; at = q; wide = r.w; ang = Math.atan2(dy, dx); } } }
+    if (m > reach) continue;
+    // a big plot is moved so its front edge meets the road; a small one may also stand where the open ground is
+    const k = (wide / 2 + 1.5 + d / 2) / (m || 1), front: P = [at[0] + (p[0] - at[0]) * k, at[1] + (p[1] - at[1]) * k];
+    for (const c of m < 45 ? [p, front] : [front]) { const key = `${Math.round(c[0] / 3)},${Math.round(c[1] / 3)}`; if (tried.has(key) || Math.hypot(...c) + Math.min(w, d) / 2 > s.radius) continue; tried.add(key); if (++checks > 2500) return null; const ring = rectangle(c, w, d, ang); if (checkPlot(ring, s).allowed) return ring; }
   }
   return null;
 }

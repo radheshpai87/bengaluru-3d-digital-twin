@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/components/ui/theme";
 import { rectangle, type P, type Ring } from "@/lib/geo/geometry";
 import { clock } from "@/lib/geo/hours";
+import { kindOf } from "@/lib/geo/kinds";
 import { checkPlot } from "@/lib/geo/placement";
 import { DRAWING, useStudio } from "@/lib/store";
 import { useParts } from "@/lib/use-parts";
@@ -39,7 +40,8 @@ export default function SiteView() {
   useEffect(() => { scene?.setLayout(s.layout, s.spacing); }, [scene, s.layout, s.spacing]);
   useEffect(() => { scene?.setPlates(s.plates); }, [scene, s.plates]);
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);
-  useEffect(() => { scene?.setDesign(s.design && s.mass && s.plan ? { ...s.design, mass: s.mass, plan: s.plan } : null); }, [scene, s.design, s.mass, s.plan]);
+  useEffect(() => { scene?.setDesign(s.design && s.mass && s.plan ? { ...s.design, look: kindOf(s.design.kind).look, mass: s.mass, plan: s.plan } : null); }, [scene, s.design, s.mass, s.plan]);
+  useEffect(() => { scene?.lookUnder(s.exploded || s.walking ? null : s.look); }, [scene, s.look, s.exploded, s.walking]);
   useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
   useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : s.plate ? 250 : s.exploded ? -140 : -90, innerWidth >= 1100 && s.copilot ? 348 : innerWidth >= 1100 && s.plate ? 300 : innerWidth < 768 && s.exploded && !s.plate && s.layout === "tower" ? 100 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot, s.plate, s.exploded, s.layout]);
   const exploded = s.exploded, was = useRef(false);
