@@ -112,6 +112,7 @@ Open **http://localhost:3000** and create an account: the map opens only for sig
 | Turn on the copilot | Put a free [Groq key](https://console.groq.com/keys) in `.env.local` as `GROQ_API_KEY=...`, then run `docker-up.sh` again |
 | Add social sign-in | `./scripts/social-login.sh google`, then `docker-up.sh` again. Also `microsoft`, `github`, `linkedin`, `facebook` and `discord` |
 | Add the sewers | Download the three "Detailed Map" KML files from [OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru) into `data/manual`, then run `./scripts/pipeline/run.sh sewers` |
+| Open the admin panel | Sign up on the site, run `./scripts/admin.sh you@example.com` where it runs, then open `/admin`. It has accounts, usage, speed, errors and a few switches |
 | Put it on the internet | Point a tunnel or TLS proxy (Cloudflare Tunnel, Caddy) at the local address, then run `./scripts/domain.sh naksha.example.com` there |
 | Send it to your server | `./scripts/deploy.sh my-server 3012` copies the code and map files over SSH and starts it on that port |
 | Stop it | `docker compose --env-file .env.docker down`. Accounts and projects stay in the `naksha_db` volume |

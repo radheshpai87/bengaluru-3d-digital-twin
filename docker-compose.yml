@@ -25,6 +25,7 @@ services:
       DATABASE_URL: postgresql://naksha:${DB_PASSWORD}@db:5432/naksha
       APP_URL: ${APP_URL:-http://localhost:3000}
       TRUST_PROXY: ${TRUST_PROXY:-0}
+      NAKSHA_VERSION: ${VERSION:-} # shown in the admin panel
     volumes: ["./data/tiles:/app/data/tiles:ro"] # city data stays out of the image
     networks: [private, web]
     read_only: true
