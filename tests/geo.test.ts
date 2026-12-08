@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { area, Frame, inset, rectangle, type P, type Ring } from "../src/lib/geo/geometry";
+import { at, blocks, density, roofs, shade, skyView, slope, sunlight, surface, walk, type Input, type Sun } from "../src/lib/geo/analysis";
+import { placeGroup } from "../src/lib/geo/places";
 import { checkPlot, findPlot, massing } from "../src/lib/geo/placement";
 import { lakeBuffer2025, setbacks } from "../src/lib/geo/rules";
 import type { SiteModel } from "../src/lib/geo/site";
@@ -66,4 +68,26 @@ describe("massing", () => {
   const road = site().roads[0];
   it("puts the front setback on the road side", () => { const m = massing(box(0, 0, 12, 18), road, { floors: 2, floorHeight: 3.2, roadWidth: 9, far: 1.75 }); assert.equal(m.frontEdge, 0); assert.ok(Math.min(...m.envelope.map((p: P) => p[1])) > 0.99); });
   it("reports a floor area ratio over the limit instead of calling it compliant", () => { const m = massing(box(0, 0, 12, 18), road, { floors: 4, floorHeight: 3.2, roadWidth: 9, far: 1.75 }); assert.ok(m.far > 1.75 && m.problems.some((p) => p.includes("Floor area ratio"))); assert.ok(m.problems.some((p) => p.includes("12 m"))); });
+});
+
+describe("site analyses", () => {
+  const N = 200, R = 100, flat = (o: Partial<Input> = {}): Input => ({ radius: R, n: N, ground: new Float32Array(N * N), buildings: [], trees: [], roads: [], ...o });
+  const cell = (x: number, y: number) => Math.floor(((R - y) / (2 * R)) * N) * N + Math.floor(((x + R) / (2 * R)) * N);
+  const tower = { rings: [box(-5, -5, 10, 10)], h: 20 }, sun = (azDeg: number, altDeg: number): Sun => ({ az: azDeg / deg, alt: altDeg / deg, weight: 1 });
+  it("throws a shadow away from the sun, as long as the height says", () => {
+    const s = surface(flat({ buildings: [tower] }));
+    for (const [az, dx, dy] of [[0, 0, -1], [90, -1, 0], [180, 0, 1], [270, 1, 0], [135, -0.7071, 0.7071], [200, 0.342, 0.9397]] as const) {
+      const S = shade(s, sun(az, 45)), dark = (d: number) => S[cell(dx * d, dy * d)] > 0.5;
+      assert.ok(dark(15), `azimuth ${az}: shaded 15 m out`); assert.ok(!dark(34), `azimuth ${az}: clear 34 m out`); assert.ok(!dark(-12), `azimuth ${az}: clear on the sunny side`);
+    }
+  });
+  it("counts sun only where it lands", () => { const t = sunlight(surface(flat({ buildings: [tower] })), [sun(90, 45), sun(270, 45)]); assert.equal(t[cell(-15, 0)], 1); assert.equal(t[cell(0, 60)], 2); assert.ok(Number.isNaN(t[cell(0, 0)])); });
+  it("shades a low roof behind a tower and not the tower", () => { const low = { rings: [box(-17, -4, 8, 8)], h: 4 }, r = roofs(surface(flat({ buildings: [tower, low] })), [sun(90, 35), sun(270, 35)], 2); assert.equal(r[0], 1); assert.ok(Math.abs(r[1] - 0.5) < 0.05, String(r[1])); });
+  it("sees the whole sky in a field and less beside a wall", () => { const v = skyView(surface(flat({ buildings: [{ rings: [box(0, -90, 20, 180)], h: 30 }] }))); assert.ok(v[cell(-80, 0)] > 0.9); assert.ok(v[cell(-3, 0)] > 0.45 && v[cell(-3, 0)] < 0.62, String(v[cell(-3, 0)])); });
+  it("measures floor area against ground", () => { const { m, far } = density(surface(flat({ buildings: [{ rings: [box(0, 0, 50, 50)], h: 9.6 }] })), [9.6]), k = Math.floor(m / 4) * m + Math.floor(m / 2); assert.ok(Math.abs(far[k] - 3) < 0.1, String(far[k])); });
+  const road = (line: P[]) => ({ line, w: 6, walk: true, drive: true });
+  it("finds the block inside a ring of streets", () => { const b = blocks({ radius: R, roads: [road([[-40, -40], [40, -40], [40, 40], [-40, 40], [-40, -40]])] }).list.filter((x) => x.whole); assert.equal(b.length, 1); assert.ok(Math.abs(b[0].area - 74 * 74) < 150, String(b[0].area)); });
+  it("walks along streets, not through blocks", () => { const w = walk({ radius: R, roads: [road([[0, 0], [60, 0], [60, 50], [0, 50]]), road([[-80, -30], [-80, 30]])] }), end = w.find((p) => p.b[0] === 0 && p.b[1] === 50)!; assert.ok(end.d > 145 && end.d < 175, String(end.d)); assert.equal(w.find((p) => p.a[0] === -80)!.d, Infinity); });
+  it("reads a one in ten slope as 10%", () => { const z = new Float32Array(N * N).map((_, i) => at(N, R, Math.floor(i / N), i % N)[0] * 0.1), s = slope(z, N, 1); assert.ok(Math.abs(s[cell(10, 10)] - 10) < 0.01 && Math.abs(s[0] - 10) < 0.01); });
+  it("groups places", () => assert.deepEqual(["dental_clinic", "specialty_school", "food_and_beverage_store", "electronics_store", "bank_or_credit_union", "lake", "bus_stop"].map((c) => placeGroup(c)?.id), ["health", "education", "food", "shop", "office", undefined, "transport"]));
 });
