@@ -7,6 +7,8 @@ const STORE = "naksha-tiles", MOST = 500;
 const store = async () => { try { return typeof caches === "undefined" ? null : await caches.open(STORE); } catch { return null; } }; // not there in private windows or over plain http
 /** Map pieces kept in this browser are for the person who was signed in, so they go when that person does. */
 export const forgetTiles = async () => { try { await caches.delete(STORE); } catch { /* nothing was kept */ } };
+/** A whole file that rarely changes: the kept copy is used at once, and a newer one, if there is any, is fetched behind it for the next time. */
+export async function keptFile(url: string, signal?: AbortSignal): Promise<Response> { const c = await store(), old = await c?.match(url).catch(() => undefined), get = async () => { const r = await fetch(url, { signal }); if (r.status === 401) void forgetTiles(); else if (r.ok && c) await c.put(url, r.clone()).catch(() => {}); return r; }; if (!old) return get(); setTimeout(() => void get().catch(() => {}), 4000); return old; }
 /** Pieces of an older map, and the oldest ones once there are many. */
 async function tidy(url: string, etag: string) {
   const c = await store(); if (!c) return; const now = `v=${encodeURIComponent(etag)}&`, keys = await c.keys(), old = keys.filter((k) => k.url.startsWith(`${url}?`) && !k.url.includes(now)), rest = keys.filter((k) => !old.includes(k));

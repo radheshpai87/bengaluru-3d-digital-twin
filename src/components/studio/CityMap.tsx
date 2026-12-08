@@ -17,7 +17,7 @@ import { CityDecks } from "@/lib/three/CityDecks";
 import { CityTrees } from "@/lib/three/CityTrees";
 
 let ready = false;
-function setup() { if (ready) return; ready = true; maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs"); const p = new Protocol(); p.add(archive(TILES)); p.add(archive(TERRAIN)); maplibregl.addProtocol("pmtiles", p.tile); }
+function setup() { if (ready) return; ready = true; maplibregl.setWorkerUrl(`/maplibre-gl-worker.mjs?v=${process.env.MAPLIBRE}`); const p = new Protocol(); p.add(archive(TILES)); p.add(archive(TERRAIN)); maplibregl.addProtocol("pmtiles", p.tile); }
 const circle = (lon: number, lat: number, r: number): GeoJSON.Feature => { const f = new Frame(lon, lat); return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [Array.from({ length: 73 }, (_, i) => f.to([Math.cos(i / 11.459) * r, Math.sin(i / 11.459) * r]))] } }; };
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 

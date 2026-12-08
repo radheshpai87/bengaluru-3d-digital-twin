@@ -1,8 +1,10 @@
 /* eslint-disable @next/next/no-img-element -- the pictures are already sized; a plain img lets a phone take the small file */
 interface Props { alt: string; className?: string; sizes?: string }
-const V = `?v=${process.env.SHOTS}`, IMG = "absolute inset-0 h-full w-full";
-const files = (src: string, large: number) => `/shots/${src}-sm.webp${V} 900w, /shots/${src}.webp${V} ${large}w`;
+const MADE = JSON.parse(process.env.SHOTS ?? "{}") as Record<string, string>, v = (src: string) => `?v=${MADE[src] ?? "0"}`, IMG = "absolute inset-0 h-full w-full";
+const files = (src: string, large: number) => `/shots/${src}-sm.webp${v(src)} 900w, /shots/${src}.webp${v(src)} ${large}w`;
 export const HERO = { name: "layers/all", sizes: "(max-width: 768px) 70vw, 66vw" };
+/** Fetches a picture and unpacks it away from the page, so showing it later costs nothing. */
+export const unpack = (src: string, sizes: string, large = 2000) => { const i = new Image(); i.sizes = sizes; i.srcset = files(src, large); i.src = `/shots/${src}.webp${v(src)}`; return i.decode().catch(() => {}); };
 /**
  * Runs in the page's head, before any picture exists. It asks for the home page's main picture in the theme in use, ahead of everything else,
  * and marks each picture once it has arrived whole, so it fades in and is never seen half drawn.
@@ -11,7 +13,7 @@ export const SHOT_SCRIPT = `(function(){var f=function(e){var t=e.target;if(t&&t
 
 /** One picture, in a small and a large file made by scripts/shots.mjs. Hidden pictures are never downloaded. */
 export function Picture({ src, alt, className = "", sizes = "100vw", large = 2000 }: Props & { src: string; large?: number }) {
-  return <>{className.includes("object-cover") && <span aria-hidden className={`${IMG} bg-ink/[.07] ${className}`} />}<img suppressHydrationWarning src={`/shots/${src}.webp${V}`} srcSet={files(src, large)} sizes={sizes} alt={alt} loading="lazy" decoding="async" className={`shot ${IMG} ${className}`} /></>;
+  return <>{className.includes("object-cover") && <span aria-hidden className={`${IMG} bg-ink/[.07] ${className}`} />}<img suppressHydrationWarning src={`/shots/${src}.webp${v(src)}`} srcSet={files(src, large)} sizes={sizes} alt={alt} loading="lazy" decoding="async" className={`shot ${IMG} ${className}`} /></>;
 }
 /** A light and a dark version of every picture, so the page matches the theme you chose. */
 export function Shot({ name, alt, className = "", sizes }: Props & { name: string }) {
