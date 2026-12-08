@@ -1,10 +1,12 @@
 "use client";
-import { ArrowLeft, Bot, FolderOpen, LogOut, Save, Search, Trash2, UserRound, X } from "lucide-react";
+import { ArrowLeft, Bot, Check, FolderOpen, LogOut, Save, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo, Mark } from "@/components/ui/bits";
+import { Brand } from "@/components/ui/brands";
 import { ThemeToggle } from "@/components/ui/theme";
+import { PROVIDERS, type ProviderId } from "@/lib/oauth";
 import type { ProjectState } from "@/lib/project";
 import { api, useStudio } from "@/lib/store";
 import { cityMap } from "./CityMap";
@@ -41,12 +43,22 @@ function Projects({ close }: { close: () => void }) {
   );
 }
 
+function Account({ out }: { out: () => void }) {
+  const u = useStudio((s) => s.user)!, [p, set] = useState<{ enabled: ProviderId[]; connected: ProviderId[] } | null>(null);
+  useEffect(() => { let on = true; api<{ enabled: ProviderId[]; connected: ProviderId[] }>("/api/auth/providers").then((v) => on && set(v)).catch(() => {}); return () => { on = false; }; }, []);
+  return (
+    <div className="p-4"><p className="font-semibold">{u.name}</p>{u.email && <p className="truncate text-sm text-muted">{u.email}</p>}
+      {!!p?.enabled.length && <><h3 className="mt-4 text-sm font-bold">Ways to sign in</h3><ul className="mt-1">{p.enabled.map((id) => <li key={id} className="flex h-10 items-center gap-2.5 text-sm"><Brand id={id} size={16} /><span className="flex-1">{PROVIDERS[id].label}</span>{p.connected.includes(id) ? <span className="flex items-center gap-1 text-muted"><Check size={14} />Connected</span> : <a href={`/api/auth/oauth/${id}?link=1&next=/studio`} className="link font-semibold">Connect</a>}</li>)}</ul></>}
+      <button type="button" onClick={out} className="btn-line mt-4 w-full"><LogOut size={16} />Sign out</button></div>
+  );
+}
+
 export default function TopBar() {
   const s = useStudio(), [menu, setMenu] = useState<"projects" | "account" | "save" | null>(null), [name, setName] = useState(""), [note, setNote] = useState(""), box = useRef<HTMLDivElement>(null);
   useEffect(() => { const f = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setMenu(null); }; addEventListener("pointerdown", f); return () => removeEventListener("pointerdown", f); }, []);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 3500); return () => clearTimeout(t); }, [note]);
   const save = async (n: string, id?: string) => { const state = s.snapshot(); if (!state) return; try { const { project } = await api<{ project: { id: string; name: string } }>(id ? `/api/projects/${id}` : "/api/projects", { method: id ? "PUT" : "POST", json: { name: n, state } }); s.set({ project }); setMenu(null); setNote("Saved"); } catch (e) { setNote((e as Error).message); } };
-  const out = async () => { try { await api("/api/auth/logout", { json: {} }); s.set({ user: null, project: null }); setMenu(null); } catch (e) { setNote((e as Error).message); } };
+  const out = async () => { try { await api("/api/auth/logout", { json: {} }); location.assign("/"); } catch (e) { setNote((e as Error).message); } };
   return (
     <header className="absolute inset-x-3 top-3 z-30" ref={box}>
       <div className="sheet flex h-14 items-center gap-1.5 px-2 md:gap-2 md:px-3">
@@ -56,16 +68,16 @@ export default function TopBar() {
         <div className="ml-auto flex shrink-0 items-center">
           {note && <span role="status" className="mr-2 hidden max-w-[16rem] truncate text-sm text-muted md:block">{note}</span>}
           <button type="button" onClick={() => s.set({ copilot: !s.copilot })} aria-pressed={s.copilot} className={`btn-quiet !px-2.5 ${s.copilot ? "bg-ink/5 !text-ink" : ""}`}><Bot size={18} /><span className="hidden lg:inline">Copilot</span></button>
-          {s.site && <button type="button" onClick={() => { if (!s.user) return setMenu("account"); if (s.project) void save(s.project.name, s.project.id); else { setName(s.site!.name); setMenu("save"); } }} className="btn-quiet !px-2.5"><Save size={18} /><span className="hidden lg:inline">Save</span></button>}
+          {s.site && <button type="button" onClick={() => { if (s.project) void save(s.project.name, s.project.id); else { setName(s.site!.name); setMenu("save"); } }} className="btn-quiet !px-2.5"><Save size={18} /><span className="hidden lg:inline">Save</span></button>}
           {s.user && <button type="button" onClick={() => setMenu(menu === "projects" ? null : "projects")} aria-label="Open your projects" className="btn-quiet !px-2.5"><FolderOpen size={18} /></button>}
           <ThemeToggle />
-          {s.user ? <button type="button" onClick={() => setMenu(menu === "account" ? null : "account")} aria-label="Your account" className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-leaf font-display text-sm font-bold text-panel">{s.user.name[0]?.toUpperCase()}</button> : s.user === null && <Link href="/login?next=/studio" className="btn-line ml-1 !px-3"><UserRound size={16} /><span className="hidden sm:inline">Sign in</span></Link>}
+          {s.user ? <button type="button" onClick={() => setMenu(menu === "account" ? null : "account")} aria-label="Your account" className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-leaf font-display text-sm font-bold text-panel">{s.user.name[0]?.toUpperCase()}</button> : null}
         </div>
       </div>
       <AnimatePresence>{menu && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.14 }} className="sheet absolute right-0 top-16 w-80 max-w-full">
         {menu === "projects" && <Projects close={() => setMenu(null)} />}
         {menu === "save" && <form className="p-4" onSubmit={(e) => { e.preventDefault(); void save(name); }}><label className="text-sm font-semibold" htmlFor="pn">Project name</label><div className="mt-2 flex gap-2"><input id="pn" autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="field" /><button className="btn-primary h-11">Save</button></div></form>}
-        {menu === "account" && (s.user ? <div className="p-4"><p className="font-semibold">{s.user.name}</p><p className="truncate text-sm text-muted">{s.user.email}</p><button type="button" onClick={() => void out()} className="btn-line mt-4 w-full"><LogOut size={16} />Sign out</button></div> : <div className="relative p-4"><button type="button" aria-label="Close" onClick={() => setMenu(null)} className="absolute right-3 top-3 text-muted"><X size={16} /></button><p className="font-display font-bold">Sign in to save</p><p className="mt-1 text-sm text-muted">Projects are kept in your account. Exports work without one.</p><Link href="/login?next=/studio" className="btn-primary mt-4 w-full">Sign in</Link></div>)}
+        {menu === "account" && s.user && <Account out={() => void out()} />}
       </motion.div>}</AnimatePresence>
     </header>
   );
