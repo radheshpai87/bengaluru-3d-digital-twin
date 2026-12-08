@@ -23,17 +23,18 @@ Walk a street, watch its shadows, see where water collects, and test a plot befo
 ## 🥞 Pull any place apart
 
 Pick a circle anywhere in Bengaluru Urban or Bengaluru North (formerly Bangalore Rural). One button lifts it into a tower
-of 27 plates: the model's own 7 layers, and 20 more that read the site. See them as a tower, side by side or one by one.
+of 28 plates: what lies underground, the model's own 7 layers, and 20 more that read the site. See them as a tower, side by side or one by one.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/explode-dark.webp"><img src="public/shots/explode-light.webp" alt="Halasuru lifted into a tower of 27 plates" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/explode-dark.webp"><img src="public/shots/explode-light.webp" alt="Halasuru lifted into a tower of 28 plates" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/plates-dark.webp"><img src="public/shots/plates-light.webp" alt="The same 27 plates side by side" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/plates-dark.webp"><img src="public/shots/plates-light.webp" alt="The same 28 plates side by side" width="100%"></picture>
 
 <details>
-<summary><b>All 27 plates</b></summary>
+<summary><b>All 28 plates</b></summary>
 
 | Group | Plates |
 | --- | --- |
+| **Underground** | Stormwater drains, metro tunnels, and BWSSB sewers once you add their files |
 | **Model** | Ground, parks and land use, lakes and drains, roads, metro and flyovers, buildings, trees |
 | **Buildings** | City blocks, building use, building height, floors, floor area |
 | **Places** | Business, facilities, walking time, people |
@@ -51,11 +52,14 @@ Each one has its colour key, what it found at this site, and where the figures c
 <table>
 <tr>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/walk-dark.webp"><img src="public/shots/walk-light.webp" alt="A Jayanagar street at eye level"></picture><br><b>Street level</b><br>Drop to eye height and walk. Walls stop you, and after sunset the windows light up.</td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/build-dark.webp"><img src="public/shots/build-light.webp" alt="A plot placed on open ground in Yelahanka"></picture><br><b>Place a building</b><br>A plot cannot land on a building, road, lake, drain buffer, park or flyover.</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/gate-dark.webp"><img src="public/shots/gate-light.webp" alt="A proposed building seen from its gate"></picture><br><b>Stand at your gate</b><br>See the proposal from the street, with its wall, gate, driveway and trees, then walk in.</td>
 </tr>
 <tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/build-dark.webp"><img src="public/shots/build-light.webp" alt="An L-shaped building placed on open ground in Yelahanka"></picture><br><b>Shape a building</b><br>Nine shapes, four finishes and parking underneath. It finds the best spot for the gate and the way to the main road.</td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/water-dark.webp"><img src="public/shots/water-light.webp" alt="The waterlogging map"></picture><br><b>Where water collects</b><br>A waterlogging map that answers to a rainfall slider or the live forecast.</td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/city-dark.webp"><img src="public/shots/city-light.webp" alt="The city map around Halasuru Lake"></picture><br><b>The whole city</b><br>Every mapped building at its height, with the metro and flyovers raised on piers.</td>
+</tr>
+<tr>
+<td colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/city-dark.webp"><img src="public/shots/city-light.webp" alt="The city map around Halasuru Lake"></picture><br><b>The whole city</b><br>Every mapped building at its height, with the metro and flyovers raised on piers.</td>
 </tr>
 </table>
 
@@ -65,7 +69,7 @@ Each one has its colour key, what it found at this site, and where the figures c
 
 | | |
 | --- | --- |
-| ☀️ **Sun and shadows**<br>Any date and hour, with the sun's true path over Bengaluru. Play a whole day. | 🏗️ **Building rules**<br>Setbacks, height and floor area for your plot, with the source of each limit. |
+| ☀️ **Sun and shadows**<br>Any date and hour, with the sun's true path over Bengaluru. Play a whole day. | 🏗️ **Building rules**<br>Setbacks, height and floor area for your plot, with the source of each limit. A plot cannot land on a building, road, lake, drain buffer, park or flyover. |
 | 🌊 **Lakes and drains**<br>A heatmap of buildings on lakes and drain buffers, 111 lost lakes, and all 369 wards ranked. | 🌦️ **Climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. |
 | 🤖 **Copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through ten checked actions. | 📦 **Exports**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
 | 🔐 **Accounts**<br>Email, or Google, Microsoft, GitHub, LinkedIn, Facebook and Discord once you add their keys. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
@@ -87,6 +91,7 @@ Open **http://localhost:3000** and create an account: the map opens only for sig
 | --- | --- |
 | Turn on the copilot | Put a free [Groq key](https://console.groq.com/keys) in `.env.local` as `GROQ_API_KEY=...`, then run `docker-up.sh` again |
 | Add social sign-in | `./scripts/social-login.sh google`, then `docker-up.sh` again. Also `microsoft`, `github`, `linkedin`, `facebook` and `discord` |
+| Add the sewers | Download the three "Detailed Map" KML files from [OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru) into `data/manual`, then run `./scripts/pipeline/run.sh sewers` |
 | Put it on the internet | Set `APP_URL=https://your.domain` and `TRUST_PROXY=1` in `.env.docker`, with a TLS proxy such as Caddy in front of port 3000 |
 | Stop it | `docker compose --env-file .env.docker down`. Accounts and projects stay in the `naksha_db` volume |
 
@@ -129,6 +134,7 @@ LOGIN=you@example.com:password BASE=http://localhost:3000 node scripts/shots.mjs
 | Trees | [Meta and WRI canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) | Positions are detected. Species are not known |
 | Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Deck heights are modelled from how the bridges connect |
 | Drains, lakes, lost lakes, wards | MOD Foundation, via [bengaluru-water-map](https://github.com/soniadas123/bengaluru-water-map) | **No licence is stated.** Ask them before any commercial use |
+| Sewers (optional) | [BWSSB, via OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru), listed as public domain | Routes and pipe size. Depth is not published, so it is drawn at a typical one |
 | Ground | Copernicus GLO-30 | 30 m terrain with buildings smoothed out |
 | Ground heat | Landsat 8 and 9 (USGS), clear mornings, March to May 2026 | Surface temperature, not air. True detail is about 100 m |
 | Greenery | Sentinel-2 (Copernicus), January to April 2026 | Dry-season greenness at about 20 m |
@@ -145,6 +151,7 @@ Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to
 
 - **It does not check ownership or zoning.** We found no published open API for Bhoomi, Kaveri or e-Aasthi, so the app links to them instead of reading them.
 - **It does not approve a building.** The placement check compares mapped shapes. Floor area ratio is a number you enter from your zoning certificate.
+- **Walls, gates and parking are a layout, not a sanction.** The driveway rule is checked. We could not find the current rules for wall height, gate width or the number of parking spaces, so those are yours to set.
 - **It does not forecast floods.** The waterlogging map ranks places. It scored 12 places widely reported as flooding above a random spot 78% of the time.
 - **"On water land" is not a legal finding.** It means a footprint overlaps a mapped lake, lost lake or drain buffer.
 - **Shade, sky and roof sun come from the model.** They are as good as its heights, and buildings outside the circle are not counted. Wind is regional: it does not flow around these buildings.
