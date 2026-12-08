@@ -3,6 +3,7 @@ import { ArrowUp, Bookmark, Check, ChevronDown, Plus, Square, Trash2, X } from "
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Mark } from "@/components/ui/bits";
+import { Select } from "@/components/ui/Select";
 import { useChat } from "@/lib/chat";
 import { api } from "@/lib/store";
 import { useParts } from "@/lib/use-parts";
@@ -37,7 +38,7 @@ export default function Copilot() {
         {c.doing && <div role="status">{c.steps.length > 0 && <p className="mb-1 text-xs text-muted">{c.steps.join(" · ")}</p>}<p className="animate-pulse text-muted">{c.doing}…</p></div>}{c.error && <p role="alert" className="text-bad">{c.error}</p>}{c.note && <p className="text-xs text-muted">{c.note}</p>}<div ref={end} />
       </div>
       <form onSubmit={(e) => { e.preventDefault(); go(text); }} className="border-t border-line p-3"><div className="flex items-end gap-2"><textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px`; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!c.doing) go(text); } }} maxLength={2000} aria-label="Message" placeholder="Ask, or tell me what to build" className="field h-11 min-h-11 resize-none py-2.5" />{c.doing ? <button type="button" onClick={c.stop} aria-label="Stop" className="btn-line h-11 w-11 shrink-0 !px-0"><Square size={15} fill="currentColor" /></button> : <button aria-label="Send" disabled={!text.trim()} className="btn-primary h-11 w-11 shrink-0 !px-0"><ArrowUp size={18} /></button>}</div>
-        {c.models.length > 0 && <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted"><label className="flex min-w-0 items-center gap-1.5"><span className="sr-only">AI model</span><select value={c.models.some((m) => m.id === c.model) ? c.model : ""} onChange={(e) => c.choose(e.target.value)} className="max-w-[12rem] truncate bg-transparent py-1 hover:text-ink"><option value="">Best model available</option>{c.models.map((m) => <option key={m.id} value={m.id}>{m.label}, {m.by}</option>)}</select></label>{name && <span className="truncate">Answered by {name}</span>}</div>}</form>
+        {c.models.length > 0 && <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted"><Select label="AI model" className="min-w-0" value={c.models.some((m) => m.id === c.model) ? c.model : ""} onChange={c.choose} options={[{ value: "", label: "Best model available", note: "Moves to the next one when a model is busy" }, ...c.models.map((m) => ({ value: m.id, label: m.label, by: m.by, note: m.note }))]} />{name && <span className="truncate">Answered by {name}</span>}</div>}</form>
     </motion.aside>
   );
 }
