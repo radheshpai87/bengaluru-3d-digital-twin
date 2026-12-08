@@ -8,6 +8,7 @@ import { findPlot } from "@/lib/geo/placement";
 import { loadRisk, riskAt } from "@/lib/geo/risk";
 import { inRegion } from "@/lib/region";
 import { api, useStudio } from "@/lib/store";
+import { useParts } from "@/lib/use-parts";
 import { ANALYSIS, pick, SETS, type AnalysisKey, type SetKey } from "@/lib/three/layers";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), st = () => useStudio.getState();
@@ -37,7 +38,7 @@ const DOING: Record<ToolName, string> = { search_place: "Looking it up", open_si
 const IDEAS = ["Open Vidhana Soudha and show its shadows at 5 pm", "Which wards collect the most water?", "Find room for a 30 by 40 plot near Yelahanka"];
 
 export default function Copilot() {
-  const s = useStudio(), [log, setLog] = useState<Message[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), end = useRef<HTMLDivElement>(null);
+  const s = useParts(), [log, setLog] = useState<Message[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [log, busy]);
   const send = async (q: string) => {
     q = q.trim(); if (!q || busy) return; setText(""); setErr(""); setBusy("Thinking"); let m: Message[] = [...log, { role: "user", content: q }]; setLog(m);

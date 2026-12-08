@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/ui/theme";
 import { PROVIDERS, type ProviderId } from "@/lib/oauth";
 import type { ProjectState } from "@/lib/project";
 import { api, useStudio } from "@/lib/store";
+import { useParts } from "@/lib/use-parts";
 import { used } from "@/lib/track";
 import { cityMap } from "./CityMap";
 
@@ -32,7 +33,7 @@ function SearchBox() {
 }
 
 function Projects({ close }: { close: () => void }) {
-  const [list, setList] = useState<{ id: string; name: string; updated_at: string }[] | null>(null), [err, setErr] = useState(""), s = useStudio();
+  const [list, setList] = useState<{ id: string; name: string; updated_at: string }[] | null>(null), [err, setErr] = useState(""), s = useParts();
   useEffect(() => { api<{ projects: typeof list }>("/api/projects").then((r) => setList(r.projects)).catch((e) => setErr(e.message)); }, []);
   const open = async (id: string) => { try { const { project: p } = await api<{ project: { id: string; name: string; state: ProjectState } }>(`/api/projects/${id}`); close(); await s.restore(p.state); s.set({ project: { id: p.id, name: p.name } }); } catch (e) { setErr((e as Error).message); } };
   const remove = async (id: string, name: string) => { if (!confirm(`Delete “${name}”? This cannot be undone.`)) return; try { await api(`/api/projects/${id}`, { method: "DELETE" }); setList((l) => l?.filter((x) => x.id !== id) ?? null); if (s.project?.id === id) s.set({ project: null }); } catch (e) { setErr((e as Error).message); } };
@@ -57,7 +58,7 @@ function Account({ out }: { out: () => void }) {
 }
 
 export default function TopBar() {
-  const s = useStudio(), [menu, setMenu] = useState<"projects" | "account" | "save" | null>(null), [name, setName] = useState(""), [note, setNote] = useState(""), box = useRef<HTMLDivElement>(null);
+  const s = useParts(), [menu, setMenu] = useState<"projects" | "account" | "save" | null>(null), [name, setName] = useState(""), [note, setNote] = useState(""), box = useRef<HTMLDivElement>(null);
   useEffect(() => { const f = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setMenu(null); }; addEventListener("pointerdown", f); return () => removeEventListener("pointerdown", f); }, []);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 3500); return () => clearTimeout(t); }, [note]);
   const save = async (n: string, id?: string) => { const state = s.snapshot(); if (!state) return; try { const { project } = await api<{ project: { id: string; name: string } }>(id ? `/api/projects/${id}` : "/api/projects", { method: id ? "PUT" : "POST", json: { name: n, state } }); s.set({ project }); used("save"); setMenu(null); setNote("Saved"); } catch (e) { setNote((e as Error).message); } };

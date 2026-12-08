@@ -11,6 +11,7 @@ import { cityTiles, TERRAIN, TILES } from "@/lib/geo/tiles";
 import { buildingColor, CITY_LAYERS, cityStyle, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
 import { BOUNDS, CENTER, inRegion } from "@/lib/region";
 import { useStudio } from "@/lib/store";
+import { useParts } from "@/lib/use-parts";
 import { CityTrees } from "@/lib/three/CityTrees";
 
 let ready = false;
@@ -21,7 +22,7 @@ const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: 
 export const cityMap: { current: MapGL | null } = { current: null };
 
 export default function CityMap({ hidden }: { hidden: boolean }) {
-  const el = useRef<HTMLDivElement>(null), theme = useTheme(), { layers, color, rain, choosing, radius, picked } = useStudio(), [styleAt, setStyleAt] = useState(0), [problem, setProblem] = useState<string | null>(null);
+  const el = useRef<HTMLDivElement>(null), theme = useTheme(), { layers, color, rain, choosing, radius, picked } = useParts(), [styleAt, setStyleAt] = useState(0), [problem, setProblem] = useState<string | null>(null);
   const first = useRef(true);
 
   useEffect(() => {
@@ -37,7 +38,8 @@ export default function CityMap({ hidden }: { hidden: boolean }) {
     });
     const show = (p: maplibregl.LngLat) => (map.getSource("pick") as GeoJSONSource | undefined)?.setData(circle(p.lng, p.lat, useStudio.getState().radius));
     map.on("mousemove", (e) => { const s = useStudio.getState(); if (s.choosing) show(e.lngLat); });
-    map.on("mousemove", "buildings", () => { if (!useStudio.getState().choosing) map.getCanvas().style.cursor = "pointer"; }); map.on("mouseleave", "buildings", () => { if (!useStudio.getState().choosing) map.getCanvas().style.cursor = ""; });
+    // Finding what is under the pointer is slow on a dense street, so it waits until both the pointer and the map rest.
+    let rest: ReturnType<typeof setTimeout> | undefined; map.on("mousemove", (e) => { clearTimeout(rest); if (useStudio.getState().choosing) return; rest = setTimeout(() => { if (cityMap.current === map && !map.isMoving() && !useStudio.getState().site) map.getCanvas().style.cursor = map.getLayer("buildings") && map.queryRenderedFeatures(e.point, { layers: ["buildings"] }).length ? "pointer" : ""; }, 70); });
     map.on("click", (e) => {
       const s = useStudio.getState();
       if (s.choosing) { if (!inRegion(e.lngLat.lng, e.lngLat.lat)) return; show(e.lngLat); const w = map.queryRenderedFeatures(e.point, { layers: ["road", "green"].filter((l) => map.getLayer(l)) }).find((f) => f.properties.n); void s.openSite(e.lngLat.lng, e.lngLat.lat, s.radius, w?.properties.n ? `Near ${w.properties.n}` : "Selected site"); return; }

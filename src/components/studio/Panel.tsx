@@ -16,6 +16,7 @@ import { daylight } from "@/lib/geo/sun";
 import { CITY_LAYERS, type CityLayer } from "@/lib/map-style";
 import { FINISHES } from "@/lib/project";
 import { api, nowMinutes, today, useStudio, type Tab } from "@/lib/store";
+import { useParts } from "@/lib/use-parts";
 import { fault, track } from "@/lib/track";
 import { ANALYSES, ANALYSIS, GROUPS, LAYER_LABEL, LAYERS, pick, SETS, type SetKey } from "@/lib/three/layers";
 import { FLOW } from "@/lib/three/cars-key";
@@ -33,7 +34,7 @@ interface Live { weather: Record<string, number>; air: Record<string, number> | 
 function useGet<T>(url: string | null) { const [d, set] = useState<{ v?: T; e?: string }>({}); useEffect(() => { if (!url) return; let on = true; set({}); api<T>(url).then((v) => on && set({ v })).catch((e) => on && set({ e: e.message })); return () => { on = false; }; }, [url]); return d; }
 
 function Legend() {
-  const { color, set } = useStudio();
+  const { color, set } = useParts();
   return (
     <Section title="Colour buildings by">
       <Choice label="Colour buildings by" value={color} onChange={(v) => set({ color: v })} options={[{ v: "plain", label: "Plain" }, { v: "height", label: "Height" }, { v: "use", label: "Use" }, { v: "source", label: "Height source" }, { v: "flags", label: "On water land" }]} />
@@ -48,7 +49,7 @@ function Legend() {
 }
 /** Choose what is in the stack. A set is a starting point; every plate can still be switched by itself. */
 function PlatesList() {
-  const s = useStudio(), n = ANALYSES.filter((k) => s.plates[k]).length, set = (Object.keys(SETS) as SetKey[]).find((k) => SETS[k].keys.length === n && SETS[k].keys.every((x) => s.plates[x])), put = (p: typeof s.plates) => s.set({ plates: p, plate: null });
+  const s = useParts(), n = ANALYSES.filter((k) => s.plates[k]).length, set = (Object.keys(SETS) as SetKey[]).find((k) => SETS[k].keys.length === n && SETS[k].keys.every((x) => s.plates[x])), put = (p: typeof s.plates) => s.set({ plates: p, plate: null });
   return (<>
     <Section title="Plates" aside={<span className="num text-xs text-muted">{n + LAYERS.filter((k) => s.siteLayers[k]).length} shown</span>}><Choice label="Set of plates" value={set ?? ("" as SetKey)} onChange={(k) => put(pick(SETS[k].keys))} options={(Object.keys(SETS) as SetKey[]).map((v) => ({ v, label: SETS[v].label }))} /><p className="mt-2.5 text-[13px] text-muted">Click a plate or its name to see it on its own.</p>{s.layout === "tower" && <div className="mt-3"><Slider label="Space between plates" min={0.6} max={3} step={0.1} value={s.spacing} onChange={(v) => s.set({ spacing: v, plate: null })} show={`${s.spacing.toFixed(1)}×`} /></div>}</Section>
     <Section title="Model">{LAYERS.map((k) => <Switch key={k} label={LAYER_LABEL[k]} on={s.siteLayers[k]} onChange={(v) => s.set({ plate: null, siteLayers: { ...s.siteLayers, [k]: v } })} />)}</Section>
@@ -56,7 +57,7 @@ function PlatesList() {
   </>);
 }
 function LayersTab() {
-  const s = useStudio(), G: [string, CityLayer[]][] = [["City", ["buildings", "roads", "transit", "trees", "green", "satellite"]], ["Water and ground", ["water", "drains", "lost", "contours", "relief"]], ["Places", ["wards", "bus", "places"]], ["Planning", ["open"]]];
+  const s = useParts(), G: [string, CityLayer[]][] = [["City", ["buildings", "roads", "transit", "trees", "green", "satellite"]], ["Water and ground", ["water", "drains", "lost", "contours", "relief"]], ["Places", ["wards", "bus", "places"]], ["Planning", ["open"]]];
   if (s.site && s.exploded) return <PlatesList />;
   if (s.site) return (<>
     <Section title="Show">{LAYERS.map((k) => <Switch key={k} label={LAYER_LABEL[k]} on={s.siteLayers[k]} onChange={(v) => s.set({ siteLayers: { ...s.siteLayers, [k]: v } })} />)}</Section>
@@ -69,7 +70,7 @@ function LayersTab() {
 }
 
 function WaterTab() {
-  const s = useStudio(), risk = useRisk(), [by, setBy] = useState<"waterlogging" | "on_drain_buffer" | "on_lost_lake">("waterlogging"), c = s.site ? [s.site.frame.lon, s.site.frame.lat] : [77.59, 12.97], live = useGet<Live>(`/api/live?lat=${c[1].toFixed(2)}&lon=${c[0].toFixed(2)}`);
+  const s = useParts(), risk = useRisk(), [by, setBy] = useState<"waterlogging" | "on_drain_buffer" | "on_lost_lake">("waterlogging"), c = s.site ? [s.site.frame.lon, s.site.frame.lat] : [77.59, 12.97], live = useGet<Live>(`/api/live?lat=${c[1].toFixed(2)}&lon=${c[0].toFixed(2)}`);
   useEffect(() => { const q = useStudio.getState(); if (!q.site && !q.layers.risk && !q.layers.encroach) q.set({ layers: { ...q.layers, risk: true, drains: true } }); }, []);
   const top = useMemo(() => risk ? [...risk.meta.wards].sort((a, b) => (b[by] ?? 0) - (a[by] ?? 0)).slice(0, 12) : [], [risk, by]), here = risk && s.site ? riskAt(risk, s.site.frame.lon, s.site.frame.lat) : null, next24 = live.v ? live.v.hourly.filter((h) => Date.parse(h.t + "+05:30") > Date.now() - 3600000).slice(0, 24).reduce((a, h) => a + h.mm, 0) : 0;
   const level = (q: number) => CONCERN.findLast((k) => q >= k.at)?.label ?? "Very low";
@@ -90,7 +91,7 @@ function WaterTab() {
 }
 
 function SiteTab() {
-  const s = useStudio(), m = s.site, at = m ? `lat=${m.frame.lat.toFixed(2)}&lon=${m.frame.lon.toFixed(2)}` : null, live = useGet<Live>(at && `/api/live?${at}`), cl = useGet<Climate & { years: number[] }>(at && `/api/climate?${at}`);
+  const s = useParts(), m = s.site, at = m ? `lat=${m.frame.lat.toFixed(2)}&lon=${m.frame.lon.toFixed(2)}` : null, live = useGet<Live>(at && `/api/live?${at}`), cl = useGet<Climate & { years: number[] }>(at && `/api/climate?${at}`);
   const sum = useMemo(() => { if (!m) return null; const A = Math.PI * m.radius ** 2, hs = m.buildings.map((b) => b.h).sort((a, b) => a - b); return { cover: m.buildings.reduce((a, b) => a + area(b.rings[0]) - b.rings.slice(1).reduce((x, r) => x + area(r), 0), 0) / A, med: hs[hs.length >> 1] ?? 0, max: hs[hs.length - 1] ?? 0, known: m.buildings.filter((b) => b.hs < 2).length, flagged: m.buildings.filter((b) => b.e).length, z: [0, 1, 2, 3, 4, 5, 6, 7].flatMap((i) => [0.5, 0.95].map((r) => m.elevation([Math.cos(i * 0.785) * r * m.radius, Math.sin(i * 0.785) * r * m.radius]))), open: m.open.length }; }, [m]);
   if (!m || !sum) return (
     <Section title="Open a site in 3D"><Note>Pick a circle anywhere in Bengaluru. You get its buildings, streets, trees and terrain as one model you can walk through, take apart and build on.</Note>
@@ -114,7 +115,7 @@ const SIZES = [[30, 40], [30, 50], [40, 60], [50, 80]] as const, FT = 0.3048;
 
 const ShapeIcon = ({ k }: { k: Shape }) => <svg width="34" height="34" viewBox="-0.06 -0.06 1.12 1.12" aria-hidden>{thumb(k).map((b, i) => b ? <rect key={i} x={b[0]} y={1 - b[3]} width={b[2] - b[0]} height={b[3] - b[1]} fill="currentColor" opacity={k === "podium" || k === "steps" ? 0.3 + i * 0.2 : 0.75} /> : <circle key={i} cx=".5" cy=".5" r=".5" fill="currentColor" opacity=".75" />)}</svg>;
 function BuildTab() {
-  const s = useStudio(), [size, setSize] = useState(0), [msg, setMsg] = useState(""), d = s.design, m = s.mass;
+  const s = useParts(), [size, setSize] = useState(0), [msg, setMsg] = useState(""), d = s.design, m = s.mass;
   const start = (i: number) => { setSize(i); setMsg(""); s.set({ placing: { kind: "rect", w: SIZES[i][0] * FT, d: SIZES[i][1] * FT, angle: 0 }, exploded: false }); if (innerWidth < 768) s.set({ tab: null }); };
   const suggest = () => { const r = findPlot(s.site!, SIZES[size][0] * FT, SIZES[size][1] * FT); if (!r) return setMsg(`No open ground here fits a ${SIZES[size].join(" × ")} ft plot beside a road. Try a smaller plot or another site.`); setMsg(""); s.place(r); s.scene?.focus(r[0], 110); };
   return (<>
@@ -148,7 +149,7 @@ function BuildTab() {
 }
 const HOURS = [["Morning rush", 630], ["Afternoon", 840], ["Evening rush", 1110], ["11 pm", 1380], ["3 am", 180]] as const;
 function TrafficTab() {
-  const s = useStudio(), t = s.traffic, now = roadsAt(s.day, s.minutes), date = new Date(`${s.day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", timeZone: "UTC" }), i = s.trafficInfo, flown = useRef(!!i), put = (p: Partial<typeof t>) => s.set({ traffic: { ...t, ...p } });
+  const s = useParts(), t = s.traffic, now = roadsAt(s.day, s.minutes), date = new Date(`${s.day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", timeZone: "UTC" }), i = s.trafficInfo, flown = useRef(!!i), put = (p: Partial<typeof t>) => s.set({ traffic: { ...t, ...p } });
   useEffect(() => { if (!t.on) flown.current = false; else if (i?.spot && !flown.current) { flown.current = true; const q = useStudio.getState(); if (!q.exploded && !q.walking) q.scene?.focus(i.spot.at, 130); } }, [t.on, i]);
   return (<>
     <Section title="Traffic in this circle"><Note>The streets fill up and empty with the clock. Choose a time, or drag the slider below the model.</Note>
@@ -163,7 +164,7 @@ function TrafficTab() {
   </>);
 }
 function SunTab() {
-  const s = useStudio(), f = s.site!.frame, dl = useMemo(() => daylight(s.day, f.lat, f.lon), [s.day, f]), y = s.day.slice(0, 4);
+  const s = useParts(), f = s.site!.frame, dl = useMemo(() => daylight(s.day, f.lat, f.lon), [s.day, f]), y = s.day.slice(0, 4);
   return (<><Section title="Date"><input type="date" value={s.day} onChange={(e) => e.target.value && s.set({ day: e.target.value })} className="field" aria-label="Date" />
     <div className="mt-2 flex flex-wrap gap-1.5">{[["Today", new Date(Date.now() + 19800000).toISOString().slice(0, 10)], ["Longest day", `${y}-06-21`], ["Equinox", `${y}-03-20`], ["Shortest day", `${y}-12-21`]].map(([l, d]) => <button key={l} type="button" onClick={() => s.set({ day: d, ...(l === "Today" ? { minutes: nowMinutes() } : {}) })} className={`h-8 rounded-md border px-3 text-[13px] font-medium ${s.day === d ? "border-ink bg-ink text-bg" : "border-line text-muted hover:text-ink"}`}>{l}</button>)}</div></Section>
     <Section title="Daylight"><dl><Row k="Sunrise" v={clock(dl.rise)} /><Row k="Sunset" v={clock(dl.set)} /><Row k="Day length" v={`${Math.floor((dl.set - dl.rise) / 60)} h ${(dl.set - dl.rise) % 60} min`} /></dl></Section>
@@ -171,7 +172,7 @@ function SunTab() {
     <Note>Shadows come from the building and tree heights in this site, so they are as accurate as those heights. Buildings outside the circle do not cast any.</Note></>);
 }
 function ExportTab() {
-  const s = useStudio(), [busy, setBusy] = useState(""), [err, setErr] = useState(""), n = `naksha-${slug(s.project?.name ?? s.site!.name)}`, x = { design: s.design, mass: s.mass, plan: s.plan };
+  const s = useParts(), [busy, setBusy] = useState(""), [err, setErr] = useState(""), n = `naksha-${slug(s.project?.name ?? s.site!.name)}`, x = { design: s.design, mass: s.mass, plan: s.plan };
   const go = async (id: string, f: () => void | Promise<void>) => { setBusy(id); setErr(""); try { await new Promise((r) => setTimeout(r, 30)); await f(); track("export", id); } catch (e) { setErr((e as Error).message); fault(e, "Export"); } setBusy(""); };
   const F: [string, string, string, () => void | Promise<void>][] = [
     ["png", "Picture", "The view on screen, PNG", async () => save(await s.scene!.png(), `${n}.png`)], ["svg", "Plan drawing", "To scale, SVG for Illustrator or Inkscape", () => save(svg(s.site!, x), `${n}.svg`, "image/svg+xml")], ["dxf", "CAD", "Layered 3D DXF in metres, for AutoCAD, Rhino, Revit", () => save(dxf(s.site!, x), `${n}.dxf`, "application/dxf")],
@@ -184,7 +185,7 @@ const withSite = (C: () => React.ReactNode) => function SiteOnly() { return useS
 const BODY = { layers: LayersTab, water: WaterTab, site: SiteTab, build: withSite(BuildTab), traffic: withSite(TrafficTab), sun: withSite(SunTab), export: withSite(ExportTab) };
 
 export default function Panel() {
-  const s = useStudio(), tab = s.tab && (s.site || !TABS.find((t) => t.id === s.tab)?.site) ? s.tab : null; if (s.walking) return null;
+  const s = useParts(), tab = s.tab && (s.site || !TABS.find((t) => t.id === s.tab)?.site) ? s.tab : null; if (s.walking) return null;
   const B = tab ? BODY[tab] : null;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-3 top-[5.25rem] z-20 flex flex-col-reverse gap-2 md:right-auto md:flex-row">

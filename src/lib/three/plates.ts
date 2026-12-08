@@ -21,7 +21,7 @@ export const DEPENDS: Partial<Record<AnalysisKey, (keyof Settings)[]>> = { shado
 
 type Bin = [from: number, color: string, label: string];
 const bin = (b: Bin[], v: number) => (Number.isNaN(v) ? null : (b.findLast((x) => v >= x[0]) ?? b[0])[1]), key = (b: Bin[]) => b.map(([, c, l]) => [c, l] as [string, string]);
-const N = 1024, rad = Math.PI / 180, nf = (v: number, d = 0) => v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }), median = (a: number[]) => { const s = a.filter((v) => !Number.isNaN(v)).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+const N = 1024, rad = Math.PI / 180, nf = (v: number, d = 0) => v.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d }), /** Known values of the cells inside the circle. */ within = (v: Float32Array, n: number, R: number) => { const out = new Float32Array(v.length), k = (2 * R) / n; let m = 0; for (let r = 0; r < n; r++) for (let c = 0, y = R - (r + 0.5) * k; c < n; c++) { const x = (c + 0.5) * k - R, w = v[r * n + c]; if (w === w && x * x + y * y < R * R) out[m++] = w; } return out.subarray(0, m); }, /** Typed arrays sort numbers without calling back into this code, which is many times faster on a grid. */ median = (a: ArrayLike<number>) => { const f = Float32Array.from(a).filter((v) => !Number.isNaN(v)).sort(); return f.length ? f[f.length >> 1] : NaN; };
 const INK = { light: { base: "#f3f6f2", road: "#d5dcd6", solid: "#b4bfb8", text: "#16241e", line: "rgba(22,36,30,.35)" }, dark: { base: "#1b2823", road: "#32433c", solid: "#50635b", text: "#dfe9e2", line: "rgba(223,233,226,.35)" } };
 
 const HEAT: Bin[] = [[-99, "#3f7fb0", "Below 34 °C"], [34, "#86b7cb", "34 to 36 °C"], [36, "#cfe0d2", "36 to 38 °C"], [38, "#f5e3a8", "38 to 40 °C"], [40, "#f2b667", "40 to 42 °C"], [42, "#e07a42", "42 to 44 °C"], [44, "#a82a3a", "44 °C and above"]];
@@ -70,7 +70,17 @@ export class Plates {
     for (const r of this.site.roads) if (!r.tunnel) { x.lineWidth = Math.max(1, r.w * k); x.beginPath(); r.line.forEach((p, i) => (i ? x.lineTo(...this.px(p)) : x.moveTo(...this.px(p)))); x.stroke(); }
     return (this.maps[t] = c);
   }
-  private solids(x: CanvasRenderingContext2D, color: string) { x.fillStyle = color; x.beginPath(); for (const b of this.site.buildings) for (const r of b.rings) { r.forEach((p, i) => (i ? x.lineTo(...this.px(p)) : x.moveTo(...this.px(p)))); x.closePath(); } x.fill("evenodd"); }
+  /** Building outlines, drawn once per colour and then copied. One path per building: a single path for the whole site takes longer with every outline added to it. */
+  private solids(x: CanvasRenderingContext2D, color: string) {
+    let c = this.prints.get(color);
+    if (!c) { // the outlines are cut out of one master print, so another colour or strength is a single fill
+      const [k, y] = this.canvas(); if (!this.master) { this.master = this.canvas(); this.ink(0, this.site.buildings.length); } y.drawImage(this.master[0], 0, 0); y.globalCompositeOperation = "source-in"; y.fillStyle = color; y.fillRect(0, 0, N, N); this.prints.set(color, (c = k)); }
+    x.drawImage(c, 0, 0);
+  }
+  private prints = new Map<string, HTMLCanvasElement>(); private master?: readonly [HTMLCanvasElement, CanvasRenderingContext2D];
+  private ink(from: number, to: number) { const y = this.master![1]; y.fillStyle = "#000"; for (const b of this.site.buildings.slice(from, to)) { y.beginPath(); for (const r of b.rings) { r.forEach((p, i) => (i ? y.lineTo(...this.px(p)) : y.moveTo(...this.px(p)))); y.closePath(); } y.fill("evenodd"); } }
+  /** What all plates share, made a little at a time. `rest` waits for a free moment between the pieces. */
+  async prepare(t: Theme, rest: () => Promise<void>) { if (!this.maps[t]) { await rest(); this.base(t); } if (!this.master) { this.master = this.canvas(); for (let i = 0; i < this.site.buildings.length; i += 500) { await rest(); this.ink(i, i + 500); } } }
   private sheet(t: Theme, draw: (x: CanvasRenderingContext2D) => void = () => {}) {
     const [c, x] = this.canvas(); x.drawImage(this.base(t), 0, 0); draw(x); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 8;
     return new THREE.Mesh(this.relief, new THREE.MeshBasicMaterial({ map: m, toneMapped: false, side: THREE.DoubleSide }));
@@ -155,11 +165,11 @@ export class Plates {
       case "vegetation": { const m = await this.getMeasured(), v = this.sample(160, m.ndvi), d = [...v].filter((x) => !Number.isNaN(x)); return d.length ? one(this.sheet(t, (x) => { this.field(x, 160, (i) => bin(GREENNESS, v[i])); this.solids(x, "rgba(20,32,27,.12)"); }), key(GREENNESS), `${nf((d.filter((x) => x >= 0.4).length / d.length) * 100)}% of the circle is clearly green in the dry season.`) : none("There was no clear satellite view of this spot."); }
       case "shadow": {
         const p = sunPosition(istInstant(o.day, o.minutes), s.frame.lat, s.frame.lon); if (p.altitude < 2 * rad) return none("The sun is down, or almost down, at the time set in the Sun panel.");
-        const v = await this.ask({ job: "shadow", suns: [{ az: p.azimuth, alt: p.altitude, weight: 1 }] }), n = Math.sqrt(v.length), open = [...v].filter((x, i) => !Number.isNaN(x) && Math.hypot(...at(n, R, Math.floor(i / n), i % n)) < R);
+        const v = await this.ask({ job: "shadow", suns: [{ az: p.azimuth, alt: p.altitude, weight: 1 }] }), n = Math.sqrt(v.length), open = within(v, n, R);
         return one(this.sheet(t, (x) => { this.field(x, n, (i) => (v[i] === 0 ? "#34425f" : v[i] === 1 ? "#f6dc94" : null), { alpha: 0.85 }); this.solids(x, ink.solid); }), [["#34425f", "In shade"], ["#f6dc94", "In the sun"], [ink.solid, "Buildings"]], `${nf((open.filter((x) => x === 0).length / Math.max(1, open.length)) * 100)}% of the open ground is in shade.`);
       }
-      case "sunlight": { const v = await this.ask({ job: "sunlight", suns: suns(o.day, 20, () => 1 / 3) }), n = Math.sqrt(v.length), open = [...v].filter((x, i) => !Number.isNaN(x) && Math.hypot(...at(n, R, Math.floor(i / n), i % n)) < R); return one(this.sheet(t, (x) => { this.field(x, n, (i) => bin(HOURS, v[i]), { alpha: 0.9 }); this.solids(x, ink.solid); }), key(HOURS), `Open ground typically gets ${nf(median(open), 1)} hours if the sky is clear.`); }
-      case "sky": { const v = await this.ask({ job: "sky" }), n = Math.sqrt(v.length), open = [...v].filter((x, i) => !Number.isNaN(x) && Math.hypot(...at(n, R, Math.floor(i / n), i % n)) < R); return one(this.sheet(t, (x) => { this.field(x, n, (i) => bin(SKY, v[i]), { alpha: 0.92 }); this.solids(x, ink.solid); }), key(SKY), `From a typical spot on the ground, ${nf(median(open) * 100)}% of the sky is open.`); }
+      case "sunlight": { const v = await this.ask({ job: "sunlight", suns: suns(o.day, 20, () => 1 / 3) }), n = Math.sqrt(v.length), open = within(v, n, R); return one(this.sheet(t, (x) => { this.field(x, n, (i) => bin(HOURS, v[i]), { alpha: 0.9 }); this.solids(x, ink.solid); }), key(HOURS), `Open ground typically gets ${nf(median(open), 1)} hours if the sky is clear.`); }
+      case "sky": { const v = await this.ask({ job: "sky" }), n = Math.sqrt(v.length), open = within(v, n, R); return one(this.sheet(t, (x) => { this.field(x, n, (i) => bin(SKY, v[i]), { alpha: 0.92 }); this.solids(x, ink.solid); }), key(SKY), `From a typical spot on the ground, ${nf(median(open) * 100)}% of the sky is open.`); }
       case "roofs": {
         const c = await this.getClimate(); if (!c.sun) return none("The sunshine record did not load."); const y = new Date().getFullYear() - 1, months = Array.from({ length: 12 }, (_, i) => suns(`${y}-${String(i + 1).padStart(2, "0")}-15`, 60, Math.sin)).flat(), v = await this.ask({ job: "roofs", suns: months }), kwh = [...v].map((x) => x * c.sun!.direct + c.sun!.diffuse);
         return { objects: [this.sheet(t), this.tinted((i) => bin(ROOF, kwh[i] / (c.sun!.direct + c.sun!.diffuse)) ?? "#9aa5a0")], info: { legend: [...key(ROOF), ...(kwh.some(Number.isNaN) ? [["#9aa5a0", "Too small to measure"] as [string, string]] : [])], fact: `A typical roof here receives ${nf(Math.round(median(kwh) / 10) * 10)} kWh on each m² in a year, before panel losses.` } };

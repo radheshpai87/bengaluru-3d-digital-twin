@@ -19,6 +19,8 @@ export type Tab = "traffic" | "layers" | "water" | "site" | "build" | "sun" | "e
 export interface User { id: string; name: string; email: string | null; admin?: boolean }
 export interface Picked { kind: "building"; name?: string; h: number; hs: number; e: number; use: string; useMapped: boolean; lon: number; lat: number; id: number; area?: number }
 
+/** Shown from the moment the data is in until the first picture is ready. */
+export const DRAWING = "Drawing the model";
 export const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 export const nowMinutes = () => { const d = new Date(Date.now() + 330 * 60000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 
@@ -67,7 +69,7 @@ export const useStudio = create<State>((set, get) => ({
       const site = await loadSite(lon, lat, radius, name, c.signal);
       if (c.signal.aborted) return null;
       if (!site.buildings.length && !site.roads.length) throw new Error("Nothing is mapped here. Choose a spot inside Bengaluru Urban or Bengaluru North.");
-      set({ site, loading: null, exploded: false, info: {}, traffic: { ...get().traffic, on: false }, trafficInfo: null, plate: null, walking: false, design: null, placement: null, mass: null, plan: null, project: null, tab: "site" });
+      set({ site, loading: DRAWING, exploded: false, info: {}, traffic: { ...get().traffic, on: false }, trafficInfo: null, plate: null, walking: false, design: null, placement: null, mass: null, plan: null, project: null, tab: "site" });
       return site;
     } catch (e) {
       if (!c.signal.aborted) set({ loading: null, error: e instanceof Error ? e.message : "This site could not be loaded" });

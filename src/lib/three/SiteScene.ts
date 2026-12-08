@@ -14,7 +14,7 @@ import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 export type { LayerKey, PlateInfo, PlateKey };
 export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "windows";
 export interface Label { key: string; text: string; sub?: string; kind: "layer" | "under" | "station" | "place"; x: number; y: number; visible: boolean }
-export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void; traffic?: (i: TrafficInfo | null, error?: string) => void }
+export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void; traffic?: (i: TrafficInfo | null, error?: string) => void; /** The first finished picture is on screen. */ shown?: () => void }
 
 /** The stretches of a deck that lie inside the site. */
 const runs = (d: Deck, ok: (p: P) => boolean): Deck[] => { const out: Deck[] = []; let a = -1; for (let i = 0; i <= d.line.length; i++) { const on = i < d.line.length && ok(d.line[i]); if (on && a < 0) a = i; if (!on && a >= 0) { if (i - a > 1) out.push({ ...d, line: d.line.slice(a, i), z: d.z.slice(a, i) }); a = -1; } } return out; };
@@ -56,6 +56,7 @@ export class SiteScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.ratio = Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(this.ratio); this.renderer.outputColorSpace = THREE.SRGBColorSpace; this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1;
+    this.renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // asking for the compile log makes the browser stop and wait for the graphics card
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.shadowMap.autoUpdate = false;
     el.appendChild(this.renderer.domElement); Object.assign(this.renderer.domElement.style, { display: "block", touchAction: "none" });
     const R = site.radius; this.camera = new THREE.PerspectiveCamera(38, 1, 1, R * 14);
@@ -67,8 +68,14 @@ export class SiteScene {
     const c = s.camera; c.left = c.bottom = -R * 1.05; c.right = c.top = R * 1.05; c.near = 10; c.far = R * 5;
     this.dome.scale.setScalar(site.radius * 8); this.dome.renderOrder = -10; this.dome.visible = false; this.dome.frustumCulled = false; this.scene.add(this.dome, this.sun, this.sun.target, this.sky, this.design, this.hover, ...PLATES.map((k) => this.groups[k]));
     this.build(); this.setTheme(theme); this.bind();
-    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.camera.position.copy(this.fit(this.home, 0)[0]); this.raf = requestAnimationFrame(this.tick);
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.camera.position.copy(this.fit(this.home, 0)[0]);
+    // Every material, used now or later, is compiled by the graphics driver in the background. Nothing is drawn until it is done, so nothing ever waits for it.
+    this.scene.fog = this.fog; void this.compile(this.scene).then(() => { if (this.alive) { this.warm = true; this.touch(); } }); this.raf = requestAnimationFrame(this.tick);
   }
+  private warm = false; private told = false;
+  /** Always there, and far away unless someone is walking: adding or removing fog would mean compiling every material again. */
+  private fog = new THREE.Fog(0xffffff, 1e6, 2e6);
+  private compile(o: THREE.Object3D) { return this.renderer.compileAsync(o, this.camera, this.scene).then(() => {}, () => {}); }
 
   // ---------------------------------------------------------------- build
   private mat(o: THREE.MeshStandardMaterialParameters) { return new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o }); }
@@ -260,7 +267,7 @@ if(vWall.x>=0.){
     const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
     this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.6 : 3.4) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
     this.sky.intensity = (this.walk ? 1.25 : dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
-    const walk = !!this.walk; this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; this.jam?.showFlow(!walk && !this.explode.to && this.drive.flow); const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
+    const walk = !!this.walk; this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; this.jam?.showFlow(!walk && !this.explode.to && this.drive.flow); const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.fog.color.copy(bg); this.fog.near = walk ? R * 0.3 : 1e6; this.fog.far = walk ? R * 2.2 : 2e6; this.touch();
   }
   private reshadow() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
 
@@ -297,7 +304,8 @@ if(vWall.x>=0.){
   /** Which analysis plates belong in the stack. */
   setPlates(on: Record<AnalysisKey, boolean>) { if (ANALYSES.every((k) => this.on[k] === on[k])) return; this.on = { ...on }; if (this.focused && this.focused in ANALYSIS && !on[this.focused as AnalysisKey]) this.focused = null; if (this.explode.to) { this.arrange(1000); this.fill(); } }
   setLayout(l: Layout, spacing: number) { if (this.layout === l && this.spacing === spacing) return; const slide = this.layout === l; this.layout = l; this.spacing = spacing; if (this.explode.to && !this.focused) this.arrange(slide ? 260 : 1200); }
-  setSettings(o: Settings) { this.opt = o; this.fill(); }
+  setSettings(o: Settings) { this.opt = o; clearTimeout(this.later); if (this.explode.to) this.fill(); else this.later = setTimeout(() => this.fill(), 1500); } // nobody can see the plates now, so wait until the slider rests
+  private later: ReturnType<typeof setTimeout> | undefined;
   /** Study one plate on its own, or null to see them all again. */
   study(k: PlateKey | null) { if (!this.explode.to || this.focused === k) return; if (this.tracks) { this.explode.t0 = -1e9; this.stepExplode(performance.now()); } this.focused = k; this.reveal(); if (k) this.go(...this.fit(k === "under" ? new THREE.Vector3(0.45, 0.48, 0.8) : new THREE.Vector3(0.35, 0.95, 0.62), 0, this.site.radius, this.groups[k].position.clone()), 900); else this.arrange(900); this.touch(); }
   private shown() { return PLATES.filter((k) => (k in ANALYSIS ? this.on[k as AnalysisKey] : this.visible[k as LayerKey])); }
@@ -331,11 +339,11 @@ if(vWall.x>=0.){
     if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); this.park(); } return t < 1;
   }
   // ---------------------------------------------------------------- traffic
-  private jam: TrafficView | null = null; private drive = { on: false, rate: 1, flow: true }; private hour = roadsAt("2026-01-05", 1110); private flowAt = 0;
-  private cars() { if (!this.jam) { this.jam = new TrafficView(this.site, this.ground, (i) => { this.ev.traffic?.(i); const n = performance.now(); if (this.explode.to && this.on.traffic && this.drive.on && n - this.flowAt > 6000) { this.flowAt = n; this.built.delete("traffic"); this.fill(); } this.touch(); }, (e) => this.ev.traffic?.(null, e), this.hour, this.uniforms.uNight); this.jam.group.userData.stay = true; this.jam.setRate(this.drive.on ? this.drive.rate : 0); this.jam.showFlow(this.drive.flow); this.park(); } return this.jam; }
+  private jam: TrafficView | null = null; private carsWarm = false; private carsReady = false; private drive = { on: false, rate: 1, flow: true }; private hour = roadsAt("2026-01-05", 1110); private flowAt = 0;
+  private cars() { if (!this.jam) { this.jam = new TrafficView(this.site, this.ground, (i) => { this.ev.traffic?.(i); if (!this.carsWarm) { this.carsWarm = true; void this.compile(this.jam!.group).then(() => { if (this.alive) { this.carsReady = true; this.park(); this.touch(); } }); } const n = performance.now(); if (this.explode.to && this.on.traffic && this.drive.on && n - this.flowAt > 6000) { this.flowAt = n; this.built.delete("traffic"); this.fill(); } this.touch(); }, (e) => this.ev.traffic?.(null, e), this.hour, this.uniforms.uNight); this.jam.group.userData.stay = true; this.jam.setRate(this.drive.on ? this.drive.rate : 0); this.jam.showFlow(this.drive.flow); this.park(); } return this.jam; }
   setTraffic(d: { on: boolean; rate: number; flow: boolean }) { const was = this.drive; this.drive = d; if (!this.jam) { if (d.on) this.cars(); return; } if (d.on !== was.on || d.rate !== was.rate) this.jam.setRate(d.on ? d.rate : 0); this.park(); this.touch(); }
   /** On the streets of the model, or on its own plate once the model is apart. */
-  private park() { const v = this.jam; if (!v) return; const up = this.explode.to === 1; (up ? this.groups.traffic : this.scene).add(v.group); v.group.visible = up ? this.on.traffic : this.drive.on && !this.apart; v.size = up ? 1.5 : 1; v.showFlow(!up && this.drive.flow && !this.walk); v.redraw(); }
+  private park() { const v = this.jam; if (!v) return; const up = this.explode.to === 1; (up ? this.groups.traffic : this.scene).add(v.group); v.group.visible = this.carsReady && (up ? this.on.traffic : this.drive.on && !this.apart); v.size = up ? 1.5 : 1; v.showFlow(!up && this.drive.flow && !this.walk); v.redraw(); }
   // ---------------------------------------------------------------- analysis plates
   private sig(k: AnalysisKey) { return [this.theme, ...(DEPENDS[k] ?? []).map((d) => this.opt[d])].join("|"); }
   /** Draw whatever is missing or out of date, one picture at a time, the slowest (open sky) last. Slow downloads get their own lane so they hold nothing up. */
@@ -343,16 +351,17 @@ if(vWall.x>=0.){
   private async run(lane: AnalysisKey[] | null) {
     const id = lane?.[0] ?? "local", net = ["people", "flood", "heat", "vegetation", "roofs", "wind", "traffic"], keys = lane ?? [...ANALYSES.filter((k) => !net.includes(k) && k !== "sky"), "sky" as const]; if (this.busy.has(id)) return; this.busy.add(id);
     for (;;) {
-      await this.calm(); const k = keys.find((x) => this.on[x] && this.built.get(x) !== "failed" && this.built.get(x) !== this.sig(x)); if (!k || !this.alive) break; const sig = this.sig(k);
-      try { const { objects, info } = await this.plates.build(k, this.theme, this.opt); if (!this.alive) { objects.forEach((o) => this.clear(o)); return; } await this.calm(); if (!this.alive) return; this.swap(k, objects); this.built.set(k, sig); this.ev.info?.(k, info); }
+      await this.calm(); const k = keys.find((x) => this.on[x] && this.built.get(x) !== "failed" && this.built.get(x) !== this.sig(x)); if (!k || !this.alive) break; const sig = this.sig(k); await (this.shared ??= this.plates.prepare(this.theme, () => this.calm())); if (!this.alive) break;
+      try { const { objects, info } = await this.plates.build(k, this.theme, this.opt); if (!this.alive) { objects.forEach((o) => this.clear(o)); return; } await this.calm(); if (!this.alive) return; const g = new THREE.Group(); g.add(...objects); await this.compile(g); await this.calm(); if (!this.alive) return; this.swap(k, objects); this.built.set(k, sig); this.ev.info?.(k, info); }
       catch (e) { if (!this.alive) return; this.built.set(k, "failed"); this.ev.info?.(k, { legend: [], fact: "", note: e instanceof Error ? e.message : "This plate could not be drawn." }); }
       this.touch();
     }
     this.busy.delete(id);
   }
   /** Resolves when nothing is moving, so drawing a plate never costs a frame of an animation. Plates are drawn ahead of time while the site sits still. */
-  private async calm() { do await new Promise((r) => setTimeout(() => requestAnimationFrame(r), this.explode.to ? 8 : 60)); while (this.alive && (this.tracks || this.fly || this.walk || this.down || (!this.explode.to && (this.quiet < 0.25 || (this.drive.on && this.drive.rate > 0))))); }
-  private swap(k: AnalysisKey, add: THREE.Object3D[]) { const g = this.groups[k]; for (const o of g.children.filter((c) => !c.userData.rim && !c.userData.stay)) { g.remove(o); this.clear(o); } g.add(...add); for (const o of add) o.traverse((x) => { const t = ((x as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (t) this.renderer.initTexture(t); }); const v = g.visible; g.visible = true; this.renderer.compile(g, this.camera, this.scene); g.visible = v; }
+  private calm(): Promise<void> { return (this.turn = this.turn.then(() => this.still())); } private turn = Promise.resolve(); private shared?: Promise<void>; // one at a time: two lanes must not both use the same frame
+  private async still() { do await new Promise((r) => setTimeout(() => requestAnimationFrame(r), this.explode.to ? 8 : 60)); while (this.alive && (this.tracks || this.fly || this.walk || this.down || (!this.explode.to && (this.quiet < 0.25 || (this.drive.on && this.drive.rate > 0))))); }
+  private swap(k: AnalysisKey, add: THREE.Object3D[]) { const g = this.groups[k]; for (const o of g.children.filter((c) => !c.userData.rim && !c.userData.stay)) { g.remove(o); this.clear(o); } g.add(...add); for (const o of add) o.traverse((x) => { const t = ((x as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (t) this.renderer.initTexture(t); }); }
   private plateAt(cx: number, cy: number): PlateKey | null { const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, 1 - ((cy - r.top) / r.height) * 2), this.camera); const { origin: o, direction: d } = ray.ray; let best: PlateKey | null = null, m = Infinity; for (const k of this.shown()) { const p = this.groups[k].position, t = (p.y - o.y) / d.y; if (t > 0 && t < m && Math.hypot(o.x + d.x * t - p.x, o.z + d.z * t - p.z) < this.site.radius) { m = t; best = k; } } return best; }
 
   // ---------------------------------------------------------------- walking
@@ -396,7 +405,7 @@ if(vWall.x>=0.){
   private shift: [number, number] = [0, 0]; private quiet = 0; private ready = false;
   private offset() { const { clientWidth: w, clientHeight: h } = this.el, k = this.walk ? 0 : 1; this.camera.setViewOffset(w, h, -this.shift[0] * k, -this.shift[1] * k, w, h); this.camera.updateProjectionMatrix(); }
   private tick = (now: number) => {
-    if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
+    if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); if (!this.warm) { this.last = now; return; } const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
     if (this.tracks) { this.stepExplode(now); busy = true; }
     if (this.fly) { const f = this.fly, t = Math.min(1, (now - f.t0) / f.ms), e = ease(t); this.controls.target.lerpVectors(f.q0, f.q1, e);
       if (f.f0 === f.f1) this.camera.position.lerpVectors(f.p0, f.p1, e);
@@ -409,7 +418,7 @@ if(vWall.x>=0.){
     const cars = this.jam?.update(now) ?? false; // traffic redraws the picture without counting as the person moving it
     if (!this.dirty && !busy) this.quiet += dt; else this.quiet = 0;
     if (!this.dirty && !busy && !cars) { this.slow = 0; if (this.quiet > 1.2 && !this.ready) { this.ready = true; this.fill(); } return; } // nothing changed: draw nothing
-    this.dirty = false; this.renderer.render(this.scene, this.camera); const i = this.renderer.info.render; this.stats = { fps: gap ? 1000 / gap : 0, calls: i.calls, triangles: i.triangles };
+    this.dirty = false; this.renderer.render(this.scene, this.camera); if (!this.told) { this.told = true; requestAnimationFrame(() => this.ev.shown?.()); } const i = this.renderer.info.render; this.stats = { fps: gap ? 1000 / gap : 0, calls: i.calls, triangles: i.triangles };
     if (this.busy.size) this.slow = 0; else if (gap < 200) this.slow = this.slow * 0.9 + gap * 0.1; if (this.slow > 24 && this.ratio > 0.85) { this.ratio = Math.max(0.85, this.ratio * 0.85); this.renderer.setPixelRatio(this.ratio); this.resize(); this.slow = 12; } // trade pixels for frame rate
     this.emit();
   };
@@ -423,5 +432,5 @@ if(vWall.x>=0.){
   /** Average frame time while orbiting: used by the performance check, not by the app. */
   async measure(frames = 120) { const a = this.camera.position.clone(), t: number[] = []; for (let i = 0; i < frames; i++) { const q = a.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (i / frames) * Math.PI * 2); this.camera.position.copy(q); this.camera.lookAt(0, 0, 0); this.touch(); await new Promise<void>((r) => requestAnimationFrame((n) => { t.push(n); r(); })); } this.camera.position.copy(a); this.touch(); const d = t.slice(1).map((x, i) => x - t[i]).sort((x, y) => x - y); return { avg: d.reduce((x, y) => x + y, 0) / d.length, p95: d[Math.floor(d.length * 0.95)], ratio: this.ratio, ...this.stats }; }
   png() { this.renderer.render(this.scene, this.camera); return new Promise<Blob>((ok, no) => this.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error("Could not create the image"))), "image/png")); }
-  dispose() { this.alive = false; this.jam?.dispose(); this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
+  dispose() { this.alive = false; clearTimeout(this.later); this.jam?.dispose(); this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
 }

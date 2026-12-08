@@ -4,13 +4,14 @@ import { useTheme } from "@/components/ui/theme";
 import { rectangle, type P, type Ring } from "@/lib/geo/geometry";
 import { clock } from "@/lib/geo/hours";
 import { checkPlot } from "@/lib/geo/placement";
-import { useStudio } from "@/lib/store";
+import { DRAWING, useStudio } from "@/lib/store";
+import { useParts } from "@/lib/use-parts";
 import { SiteScene, type Extra, type Label, type LayerKey, type PlateKey } from "@/lib/three/SiteScene";
 
 /** The 3D site. React owns the settings; SiteScene owns the pixels. */
 export default function SiteView() {
   const el = useRef<HTMLDivElement>(null), tags = useRef<HTMLDivElement>(null), nodes = useRef(new Map<string, HTMLDivElement>()), cursor = useRef<P | null>(null);
-  const theme = useTheme(), s = useStudio(), { site, scene } = s, [shown, setShown] = useState(false);
+  const theme = useTheme(), s = useParts(), { site, scene } = s, [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (!site) return; const st = useStudio.getState();
@@ -22,10 +23,10 @@ export default function SiteView() {
       const pts: Ring = [...(useStudio.getState().placing as { pts: Ring }).pts, ...(click ? [] : [p])], c = pts.length > 2 ? checkPlot(pts, q.site) : null; sc.preview(pts, c?.allowed ?? true); q.set({ preview: c });
     };
     let sc: SiteScene;
-    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer, plate: (k) => useStudio.getState().set({ plate: k, picked: null }), info: (k, i) => { const q = useStudio.getState(); q.set({ info: { ...q.info, [k]: i } }); }, traffic: (i, e) => { const q = useStudio.getState(); if (e) q.set({ trafficInfo: null, ...(q.traffic.on ? { error: e, traffic: { ...q.traffic, on: false } } : {}) }); else q.set({ trafficInfo: i }); } }); }
+    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer, plate: (k) => useStudio.getState().set({ plate: k, picked: null }), info: (k, i) => { const q = useStudio.getState(); q.set({ info: { ...q.info, [k]: i } }); }, shown: () => { setShown(true); if (useStudio.getState().loading === DRAWING) useStudio.getState().set({ loading: null }); }, traffic: (i, e) => { const q = useStudio.getState(); if (e) q.set({ trafficInfo: null, ...(q.traffic.on ? { error: e, traffic: { ...q.traffic, on: false } } : {}) }); else q.set({ trafficInfo: i }); } }); }
     catch { st.set({ error: "The 3D view could not start. Your browser may have graphics acceleration turned off." }); st.closeSite(); return; }
-    st.set({ scene: sc }); (window as unknown as { __scene?: SiteScene }).__scene = sc; const t = requestAnimationFrame(() => setShown(true)), map = nodes.current;
-    return () => { cancelAnimationFrame(t); setShown(false); sc.dispose(); map.forEach((n) => n.remove()); map.clear(); };
+    st.set({ scene: sc }); (window as unknown as { __scene?: SiteScene }).__scene = sc; const map = nodes.current;
+    return () => { setShown(false); sc.dispose(); map.forEach((n) => n.remove()); map.clear(); };
   }, [site]);
 
   useEffect(() => { scene?.setTheme(theme); }, [scene, theme]);
