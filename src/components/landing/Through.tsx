@@ -1,14 +1,14 @@
 "use client";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { useInView, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { useCalm, useSeen } from "@/components/landing/seen";
 import { Shot } from "@/components/site/Shot";
 
 const YEARS: [year: number, name: string, text: string][] = [[1791, "1791", "A walled town and a fort"], [1843, "1843", "A cantonment rises in the east"], [1924, "1924", "Railways and planned suburbs"], [1955, "1955", "Town and cantonment become one"], [1985, "1985", "Factories and new layouts"], [2023, "Today", "Twelve lakh buildings in one circle"]];
 /** The city growing, one model after another. It runs by itself until someone picks a year. */
 export default function Through() {
-  const ref = useRef<HTMLElement>(null), near = useInView(ref, { margin: "60% 0px", once: true }), here = useInView(ref, { margin: "-30% 0px" }), calm = useReducedMotion(), [at, set] = useState(0), [mine, setMine] = useState(false), seen = useRef(new Set<number>()); for (let i = 0; i <= at + 1; i++) seen.current.add(i); // one picture ahead, not all at once
+  const ref = useRef<HTMLElement>(null), near = useSeen(ref, "60% 0px", true), here = useSeen(ref, "-30% 0px"), calm = useCalm(), [at, set] = useState(0), [mine, setMine] = useState(false), seen = useRef(new Set<number>()); for (let i = 0; i <= at + 1; i++) seen.current.add(i); // one picture ahead, not all at once
   useEffect(() => { if (!here || mine || calm) return; const t = setTimeout(() => set((i) => (i + 1) % YEARS.length), at === YEARS.length - 1 ? 4200 : 2600); return () => clearTimeout(t); }, [here, mine, calm, at]);
   return (
     <section ref={ref} id="history" className="border-y border-line bg-panel"><div className="mx-auto grid max-w-[96rem] items-center gap-8 px-5 py-20 md:grid-cols-[minmax(0,1fr)_minmax(0,1.75fr)] md:gap-6 md:px-10 md:py-28">

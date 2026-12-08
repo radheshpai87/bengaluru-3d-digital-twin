@@ -42,10 +42,7 @@
 .waiting { animation: waiting 1.8s ease-in-out infinite; }
 @keyframes waiting { 50% { opacity: .45; } }
 
-/* Lenis */
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+html:has(#model) { scroll-behavior: smooth; } /* the home page's menu */
 
 input[type="range"] { -webkit-appearance: none; appearance: none; height: 20px; width: 100%; background: transparent; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, rgb(var(--accent)) var(--v, 0%), rgb(var(--line)) var(--v, 0%)); }

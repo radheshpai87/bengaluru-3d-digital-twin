@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
 /** A short fingerprint for each picture on the home page. A changed picture gets a new address; all the others stay in people's browsers. */
-const shots = {}; for (const f of readdirSync("public/shots", { recursive: true }).sort()) if (f.endsWith(".webp")) { const k = f.replace(/(-sm)?\.webp$/, ""); (shots[k] ??= createHash("sha256")).update(readFileSync(`public/shots/${f}`)); }
+const shots = {}; for (const f of readdirSync("public/shots", { recursive: true }).sort()) if (f.endsWith(".webp")) { const k = f.replace(/(-sm|-md)?\.webp$/, ""); (shots[k] ??= createHash("sha256")).update(readFileSync(`public/shots/${f}`)); }
 const SHOTS = JSON.stringify(Object.fromEntries(Object.entries(shots).map(([k, h]) => [k, h.digest("hex").slice(0, 6)]))), MAPLIBRE = JSON.parse(readFileSync("node_modules/maplibre-gl/package.json", "utf8")).version;
 
 /** @type {import('next').NextConfig} */
