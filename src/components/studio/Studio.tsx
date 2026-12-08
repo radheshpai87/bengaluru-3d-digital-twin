@@ -3,7 +3,9 @@ import { Boxes, Box, ChevronLeft, ChevronRight, Disc, Footprints, LayoutGrid, La
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { Mark, Row, Swatch } from "@/components/ui/bits";
+import { Row, Swatch } from "@/components/ui/bits";
+import { Sheets } from "@/components/ui/Loader";
+import { boot } from "@/lib/boot";
 import { clock } from "@/lib/geo/hours";
 import { FLAG, HEIGHT_SOURCE } from "@/lib/geo/site";
 import { daylight } from "@/lib/geo/sun";
@@ -17,7 +19,7 @@ import Panel from "./Panel";
 import TopBar from "./TopBar";
 import { watch } from "./watch";
 
-const SiteView = dynamic(() => import("./SiteView"), { ssr: false });
+const site3d = () => import("./SiteView"), SiteView = dynamic(site3d, { ssr: false });
 
 function Inspector() {
   const s = useParts(), p = s.picked; if (!p || s.walking) return null;
@@ -78,7 +80,10 @@ function Zoom() { const s = useParts(), z = (d: number) => cityMap.current?.ease
 export default function Studio({ user, notice, sewers, banner }: { user: User; notice: string | null; /** Written by an admin, for everyone. */ banner: string; /** The server has BWSSB sewer lines. */ sewers: boolean }) {
   const s = useParts(), once = useRef(false), [told, setTold] = useState(false), [city, setCity] = useState(false);
   useEffect(() => watch(), []);
-  useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, sewers, error: notice, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); }, [user, notice, sewers]);
+  // The loading screen goes when the first picture is whole: the map says so itself, a linked site does once it is drawn. After 20 seconds what is there is shown as it is.
+  useEffect(() => { const t = setTimeout(boot.done, 20000), u = setTimeout(() => void site3d(), 4000); return () => { clearTimeout(t); clearTimeout(u); }; }, []);
+  useEffect(() => { if (s.site && !s.loading) boot.done(); else if (s.loading && boot.get().up) boot.say(s.loading); }, [s.site, s.loading]);
+  useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, sewers, error: notice, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) { void site3d(); void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); } }, [user, notice, sewers]);
   useEffect(() => { if (once.current && !useStudio.getState().site && !useStudio.getState().loading) setCity(true); }, [s.site, s.loading]); // a link straight to a site does not need the city map behind it
   useEffect(() => { const f = () => { if (document.visibilityState === "visible") api<{ user: User | null }>("/api/auth/me").then((r) => { if (r.user) useStudio.getState().set({ user: r.user }); else signInAgain(); }).catch(() => {}); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
   return (
@@ -86,7 +91,7 @@ export default function Studio({ user, notice, sewers, banner }: { user: User; n
       {city && <CityMap hidden={!!s.site} />}{s.site && <SiteView />}
       {!s.walking && <TopBar />}<Panel />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
       <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{!s.copilot && !s.picked && s.plate && s.exploded && <PlateCard />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>
-      <AnimatePresence>{s.loading && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm" role="status"><div className="flex flex-col items-center gap-4"><motion.div animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1.1, ease: "easeInOut" }}><Mark size={52} /></motion.div><p className="font-display font-bold">{s.loading}</p></div></motion.div>}</AnimatePresence>
+      <AnimatePresence>{s.loading && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm" role="status"><div className="flex flex-col items-center gap-4"><Sheets /><p className="font-display font-bold">{s.loading}</p></div></motion.div>}</AnimatePresence>
       {banner && !told && !s.walking && <div role="status" className="sheet absolute bottom-24 left-3 right-3 z-20 flex items-start gap-3 p-3.5 text-sm md:bottom-3 md:left-auto md:w-80"><p className="flex-1 leading-relaxed">{banner}</p><button type="button" aria-label="Dismiss the notice" onClick={() => setTold(true)} className="text-muted hover:text-ink"><X size={16} /></button></div>}
       {s.error && <div role="alert" className="sheet absolute bottom-24 left-1/2 z-50 flex w-[min(30rem,calc(100%-1.5rem))] -translate-x-1/2 items-start gap-3 !border-bad p-4 text-sm md:bottom-5"><p className="flex-1">{s.error}</p><button type="button" aria-label="Dismiss" onClick={() => s.set({ error: null })}><X size={16} /></button></div>}
     </main>

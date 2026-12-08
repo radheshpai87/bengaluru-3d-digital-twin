@@ -11,6 +11,7 @@ import { cityTiles, TERRAIN, TILES } from "@/lib/geo/tiles";
 import { buildingColor, CITY_LAYERS, cityStyle, RISK_LAYERS, type CityLayer } from "@/lib/map-style";
 import { BOUNDS, CENTER, inRegion } from "@/lib/region";
 import { useStudio } from "@/lib/store";
+import { boot } from "@/lib/boot";
 import { useParts } from "@/lib/use-parts";
 import { CityTrees } from "@/lib/three/CityTrees";
 
@@ -23,7 +24,7 @@ export const cityMap: { current: MapGL | null } = { current: null };
 
 export default function CityMap({ hidden }: { hidden: boolean }) {
   const el = useRef<HTMLDivElement>(null), theme = useTheme(), { layers, color, rain, choosing, radius, picked } = useParts(), [styleAt, setStyleAt] = useState(0), [problem, setProblem] = useState<string | null>(null);
-  const first = useRef(true);
+  const first = useRef(true); useEffect(() => { if (problem) boot.done(); }, [problem]);
 
   useEffect(() => {
     setup(); let map: MapGL; const h = new URLSearchParams(location.search), lon = Number(h.get("lon")), lat = Number(h.get("lat")), here = inRegion(lon, lat);
@@ -32,9 +33,15 @@ export default function CityMap({ hidden }: { hidden: boolean }) {
         maxBounds: [[BOUNDS.west - 0.12, BOUNDS.south - 0.12], [BOUNDS.east + 0.12, BOUNDS.north + 0.12]], attributionControl: { compact: true }, fadeDuration: 120, maxTileCacheSize: 120 });
     } catch { setProblem("This browser cannot show 3D maps. Turn on hardware acceleration, or try a current version of Chrome, Edge or Firefox."); return; }
     cityMap.current = map; map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right"); map.keyboard.enable();
+    // The library gives up on a tile after one failure. Ask again, a little later each time, so a dropped connection leaves no hole.
+    const lost = new Map<string, { source: string; at: { z: number; x: number; y: number } }>(); let again: ReturnType<typeof setTimeout> | undefined, tries = 0;
+    const retry = () => { again = undefined; const l = [...lost.values()]; lost.clear(); if (cityMap.current === map) for (const id of new Set(l.map((t) => t.source))) if (map.getSource(id)) map.refreshTiles(id, l.filter((t) => t.source === id).map((t) => t.at)); };
+    map.on("error", (e) => { const { tile, sourceId } = e as unknown as { tile?: { tileID?: { canonical: { z: number; x: number; y: number } } }; sourceId?: string }, at = tile?.tileID?.canonical; if (at && sourceId) { lost.set(`${sourceId}/${at.z}/${at.x}/${at.y}`, { source: sourceId, at: { z: at.z, x: at.x, y: at.y } }); again ??= setTimeout(retry, Math.min(20000, 2000 * 1.6 ** tries++)); } });
+    map.on("idle", () => { if (!again) tries = 0; });
     map.on("error", (e) => { if (/bengaluru\.pmtiles|wrong magic|404/i.test(String(e.error?.message))) setProblem("The city data has not been built on this server yet. See “Build the city data” in the README."); });
+    let trees: CityTrees | null = null; const whole = () => { if (!trees?.ready()) return; map.off("idle", whole); boot.done(); }; map.on("idle", whole); // streets, buildings and trees are all there
     map.on("style.load", () => {
-      map.addLayer(new CityTrees(document.documentElement.dataset.theme === "dark" ? "dark" : "light"), "bus"); map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
+      trees = new CityTrees(document.documentElement.dataset.theme === "dark" ? "dark" : "light", () => boot.get().up); map.addLayer(trees, "bus"); map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
     });
     const show = (p: maplibregl.LngLat) => (map.getSource("pick") as GeoJSONSource | undefined)?.setData(circle(p.lng, p.lat, useStudio.getState().radius));
     map.on("mousemove", (e) => { const s = useStudio.getState(); if (s.choosing) show(e.lngLat); });
@@ -47,7 +54,7 @@ export default function CityMap({ hidden }: { hidden: boolean }) {
       s.set({ picked: f ? { kind: "building", id: Number(f.id), name: f.properties.n, h: f.properties.h / 10, hs: f.properties.hs, e: f.properties.e, use: f.properties.u, useMapped: f.properties.um === 1, lon: e.lngLat.lng, lat: e.lngLat.lat } : null });
     });
     cityTiles().getHeader().catch(() => setProblem("The city data has not been built on this server yet. See “Build the city data” in the README."));
-    return () => { cityMap.current = null; map.remove(); };
+    return () => { clearTimeout(again); cityMap.current = null; map.remove(); };
   }, []);
 
   useEffect(() => { if (first.current) { first.current = false; return; } cityMap.current?.setStyle(cityStyle(theme, location.origin, useStudio.getState().color), { diff: false }); }, [theme]);

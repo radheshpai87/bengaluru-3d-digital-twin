@@ -2,16 +2,18 @@
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/store";
 import { PROVIDERS, type ProviderId } from "@/lib/oauth";
 import { Shot } from "./site/Shot";
+import { fetchStudio, whenIdle } from "./studio/ahead";
 import { Brand } from "./ui/brands";
 import { Logo } from "./ui/bits";
 import { ThemeToggle } from "./ui/theme";
 
 export default function AuthForm({ next, create, open, contact, social, error }: { next: string; create: boolean; /** New accounts can be made. */ open: boolean; contact: string; social: ProviderId[]; error: string }) {
   const [isNew, setNew] = useState(create), [v, set] = useState({ name: "", email: "", password: "" }), [show, setShow] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState(error);
+  useEffect(() => whenIdle(fetchStudio, 2000), []); // the map comes next
   const submit = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); setErr(""); try { const r = await api<{ welcome?: boolean }>(isNew ? "/api/auth/signup" : "/api/auth/login", { json: isNew ? v : { email: v.email, password: v.password } }); location.assign(r.welcome ? "/welcome" : next); } catch (x) { setErr((x as Error).message); setBusy(false); } };
   const F = (k: "name" | "email", label: string, type: string, ac: string) => <div><label htmlFor={k} className="mb-1.5 block text-sm font-semibold">{label}</label><input id={k} type={type} autoComplete={ac} required value={v[k]} onChange={(e) => set({ ...v, [k]: e.target.value })} className="field" /></div>;
   return (
