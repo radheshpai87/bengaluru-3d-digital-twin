@@ -6,7 +6,7 @@ import { timed } from "@/lib/server/http";
 
 export const dynamic = "force-dynamic";
 const FILES: Record<string, string> = { "bengaluru.pmtiles": "application/octet-stream", "terrain.pmtiles": "application/octet-stream", "ground.pmtiles": "application/octet-stream", "analysis.pmtiles": "application/octet-stream", "pipes.pmtiles": "application/octet-stream", "traffic.pmtiles": "application/octet-stream", "water_risk.png": "image/png", "water_risk.json": "application/json",
-  ...Object.fromEntries([1791, 1843, 1924, 1955].flatMap((y) => [[`history-${y}.json`, "application/json"], [`history-${y}.webp`, "image/webp"]])), "history-growth.json": "application/json", "history-growth.bin": "application/octet-stream" };
+  ...Object.fromEntries([1791, 1843, 1924, 1955].flatMap((y) => [[`history-${y}.json`, "application/json"], [`history-${y}.webp`, "image/webp"]])), "history-growth.json": "application/json", "history-far.bin": "application/octet-stream", "history-near.bin": "application/octet-stream", "history-land.webp": "image/webp", "history-city.webp": "image/webp", "history-since.png": "image/png" };
 const MAX = 16 * 1024 * 1024; // far above any one tile or directory; stops one request from pulling the whole city into memory
 
 /** Map files, in byte ranges, for signed-in people only. */

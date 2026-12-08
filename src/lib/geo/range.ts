@@ -3,7 +3,7 @@ import { boot } from "../boot";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const STORE = "naksha-tiles", MOST = 500;
+const STORE = "naksha-tiles", MOST = 900;
 const store = async () => { try { return typeof caches === "undefined" ? null : await caches.open(STORE); } catch { return null; } }; // not there in private windows or over plain http
 /** Map pieces kept in this browser are for the person who was signed in, so they go when that person does. */
 export const forgetTiles = async () => { try { await caches.delete(STORE); } catch { /* nothing was kept */ } };
@@ -69,6 +69,8 @@ export class Archive extends PMTiles {
   }
 }
 
+/** Reads pieces of one large file, and keeps them in this browser. */
+export const ranges = (path: string): Source => new RangeSource(new URL(path, location.origin).href);
 const open = new Map<string, Archive>();
 /** One archive object per file, shared by the map and the 3D scene, so directories are read once. */
 export function archive(path: string) { const url = new URL(path, location.origin).href; let a = open.get(url); if (!a) open.set(url, (a = new Archive(new RangeSource(url)))); return a; }
