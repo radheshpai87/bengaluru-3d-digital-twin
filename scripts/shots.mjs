@@ -12,7 +12,7 @@ const b = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bi
 const [email, ...pw] = (process.env.LOGIN ?? "").split(":"), door = await b.newContext(), hello = await door.request.post(`${BASE}/api/auth/login`, { headers: { Origin: BASE }, data: { email, password: pw.join(":") } });
 if (!hello.ok()) { console.error("Could not sign in. Set LOGIN=email:password."); await b.close(); process.exit(1); }
 const storageState = await door.storageState();
-const save = (buf, name, width = 2000, q = 80) => sharp(buf).resize({ width, withoutEnlargement: true }).webp({ quality: q, alphaQuality: 90 }).toFile(`${OUT}/${name}.webp`).then((i) => console.log(name, `${i.width}x${i.height}`, `${(i.size / 1024).toFixed(0)} KB`));
+const save = (buf, name, width = 2000, q = 80) => sharp(buf).resize({ width, withoutEnlargement: true }).webp({ quality: q, alphaQuality: 90 }).toFile(`${OUT}/${name}.webp`).then(async (i) => { await sharp(buf).resize({ width: 900 }).webp({ quality: 72, alphaQuality: 85 }).toFile(`${OUT}/${name}-sm.webp`); return i; }).then((i) => console.log(name, `${i.width}x${i.height}`, `${(i.size / 1024).toFixed(0)} KB`));
 async function page(theme, url, { w = 1600, h = 1000, dpr = 1.5 } = {}) { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, colorScheme: theme, storageState }), p = await c.newPage(); await p.goto(BASE + url, { timeout: 90000 }); return p; }
 const scene = async (p) => { await p.waitForFunction(() => window.__scene, null, { timeout: 60000 }); await p.waitForTimeout(3500); };
 const time = (p, day, m) => p.evaluate(([d, x]) => window.__scene.setTime(d, x), [day, m]);
