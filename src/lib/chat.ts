@@ -20,6 +20,11 @@ const tidy = (t: string) => t.replace(/\*\*|__|^#+\s*/gm, "").replace(/^\s*[-*â€
 /** Keep the last turns. Data read in earlier turns is dropped: it would be sent again every time, and the answer already has what mattered. */
 function shorten(m: Message[]): Message[] { const users = m.flatMap((x, i) => (x.role === "user" ? [i] : [])), start = users[users.length - 1] ?? 0, old = m.slice(users[Math.max(0, users.length - 5)] ?? 0, start).filter((x) => x.role === "user" || (x.role === "assistant" && !x.tool_calls?.length && x.content)); const now = m.slice(start); let room = 11000; for (let i = now.length - 1; i >= 0; i--) { const x = now[i]; if (x.role !== "tool") continue; if (room < 400) now[i] = { ...x, content: `${x.content.slice(0, 300)}â€¦` }; room -= x.content.length; } return [...old, ...now]; }
 
+/** Free models allow so many words a minute. When all of them are resting for a moment, wait and go on from the same step: the person should not have to ask twice. */
+async function patient<T>(ask: () => Promise<T>, live: () => boolean, say: (t: string) => void): Promise<T | null> {
+  for (let left = 120; ; ) { try { return await ask(); } catch (e) { const s = Number((e as Error).message.match(/Try again in (\d+) seconds/)?.[1] ?? 0) + 1; if (s < 2 || s > left) throw e; left -= s; for (let k = s; k > 0; k--) { if (!live()) return null; say(`The free AI models need ${k === 1 ? "a second" : `${k} seconds`}`); await new Promise((r) => setTimeout(r, 1000)); } say("Thinking"); } }
+}
+
 export const useChat = create<Chat>((set, get) => ({
   hello: "", lines: [], memory: [], doing: "", steps: [], error: "", by: null, model: "", models: [], saved: null, note: "",
   greet: () => {
@@ -34,7 +39,7 @@ export const useChat = create<Chat>((set, get) => ({
     ctl = new AbortController(); const signal = ctl.signal; let m: Message[] = [...get().memory, { role: "user", content: q }]; const did: string[] = []; set({ doing: "Thinking" });
     try {
       for (let i = 0; i < 10; i++) {
-        const r = await api<{ message: Extract<Message, { role: "assistant" }>; by: string | null }>("/api/ai", { json: { messages: shorten(m).slice(-38), view: view(), model: get().model || null }, signal }); if (!live()) return; m = [...m, r.message]; set({ memory: m, by: r.by });
+        const r = await patient(() => api<{ message: Extract<Message, { role: "assistant" }>; by: string | null }>("/api/ai", { json: { messages: shorten(m).slice(-38), view: view(), model: get().model || null }, signal }), live, (t) => set({ doing: t })); if (!r || !live()) return; m = [...m, r.message]; set({ memory: m, by: r.by });
         if (!r.message.tool_calls?.length) { finish(tidy(r.message.content ?? "") || "Done.", did); return; }
         for (const c of r.message.tool_calls) { const d = DOING[c.function.name as ToolName] ?? ["Working", "Worked on it"]; set({ doing: d[0] }); const out = await run(c.function.name, c.function.arguments); if (!live()) return; if (did[did.length - 1] !== d[1]) did.push(d[1]); m = [...m, { role: "tool", tool_call_id: c.id, content: out }]; set({ steps: [...did] }); } set({ memory: m, doing: "Thinking" });
       }
