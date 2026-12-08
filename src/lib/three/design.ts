@@ -7,7 +7,7 @@ import type { Finish } from "../project";
 import { extrude, flat, Mesher, ribbon, type Ground } from "./geometry";
 
 export interface Proposal { ring: Ring; floorHeight: number; floors: number; finish: Finish; wallHeight: number; mass: Massing; plan: SitePlan }
-interface Kit { ground: Ground; night: { value: number }; mat: (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial; trees: (at: { at: P; h: number; r: number }[]) => THREE.Object3D[] }
+interface Kit { ground: Ground; night: { value: number }; /** Same settings, same material: making new ones on every slider step is what would cost frames. */ mat: (o: THREE.MeshStandardMaterialParameters, name?: string) => THREE.MeshStandardMaterial; trees: (at: { at: P; h: number; r: number }[]) => THREE.Object3D[] }
 const FACE: Record<Finish, number> = { plaster: 0xf0e9dc, brick: 0xb26a4d, glass: 0xc9d5d6, stone: 0xcdbd9f }, STYLE: Record<Finish, number> = { plaster: 0, brick: 1, glass: 2, stone: 3 }, WALL = 0.2;
 const add = (p: P, d: P, k: number): P => [p[0] + d[0] * k, p[1] + d[1] * k], dir = (a: P, b: P): P => { const L = dist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; };
 
@@ -23,9 +23,10 @@ function outside(p: Part, all: Part[]): [P, P][] {
 
 /** Windows and surface by finish. The pattern is illustration; size, height and floors are the design. */
 function facade(m: THREE.MeshStandardMaterial, finish: Finish, floor: number, night: { value: number }) {
+  if (m.userData.floor) { m.userData.floor.value = floor; return m; } const uFloor = (m.userData.floor = { value: floor });
   m.customProgramCacheKey = () => "proposal";
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uStyle: { value: STYLE[finish] }, uFloor: { value: floor }, uNight: night });
+    Object.assign(s.uniforms, { uStyle: { value: STYLE[finish] }, uFloor, uNight: night });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aWall; varying vec2 vWall;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWall=aWall;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vWall; uniform float uStyle; uniform float uFloor; uniform float uNight; float gWin; float gLit; float hh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);} float band(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}")
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -45,7 +46,7 @@ if(vWall.x>=0.){
 
 /** Draws the proposal as it would stand: building, plot wall, gate, driveway, parking and planting. `walkable` is false where a person would bump into it. */
 export function drawProposal(x: Proposal, kit: Kit): { objects: THREE.Object3D[]; guides: THREE.Object3D[]; blocked: (p: P) => boolean } {
-  const { mass: M, plan } = x, g = kit.ground, out: THREE.Object3D[] = [], guides: THREE.Object3D[] = [], parts = M.parts, put = (m: Mesher, color: number, o: THREE.MeshStandardMaterialParameters = {}, cast = true, to = out) => { if (!m.count) return; const k = new THREE.Mesh(m.build(), kit.mat({ color, ...o })); k.castShadow = cast; k.receiveShadow = true; k.userData.tag = "design"; to.push(k); return k; }, off = (n: number) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
+  const { mass: M, plan } = x, g = kit.ground, out: THREE.Object3D[] = [], guides: THREE.Object3D[] = [], parts = M.parts, put = (m: Mesher, color: number, o: THREE.MeshStandardMaterialParameters = {}, cast = true, name = "") => { if (!m.count) return; const k = new THREE.Mesh(m.build(), kit.mat({ color, ...o }, name)); k.castShadow = cast; k.receiveShadow = true; k.userData.tag = "design"; out.push(k); return k; }, off = (n: number) => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
   const base = Math.max(...(parts.length ? parts.flatMap((p) => p.ring) : x.ring).map(g)) + 0.15, low = Math.min(...x.ring.map(g)), first = base + M.stilt, H = x.floorHeight;
 
   // ground of the plot: planted, because setbacks must stay unpaved
@@ -63,7 +64,7 @@ export function drawProposal(x: Proposal, kit: Kit): { objects: THREE.Object3D[]
   if (M.stilt && parts.length) { const p = parts.filter((q) => !q.from).sort((a, b) => area(b.ring) - area(a.ring))[0], c = centroid(p.ring), d = dir(p.ring[0], p.ring[1]); post(trim, c, d, 3.2, 3.2, low - 0.3, first); const floor = new Mesher(); for (const q of parts) if (!q.from) extrude(floor, [q.ring], low, base, 0.4); put(floor, 0xa09c94); }
   const top = parts.filter((p) => p.to === x.floors).sort((a, b) => area(b.ring) - area(a.ring))[0]; if (top && area(top.ring) > 45) { const c = centroid(top.ring), d = dir(top.ring[0], top.ring[1]), y = first + x.floors * H; post(trim, c, d, 3, 4, y, y + 2.5); post(dark, c, d, 1.7, 1.7, y + 2.5, y + 3.9); }
   if (plan.entrance && !M.stilt) { const { at, out: n } = plan.entrance, d: P = [-n[1], n[0]]; post(trim, add(at, n, 0.45), d, 2.6, 1.7, base + 2.45, base + 2.62); post(dark, add(at, n, -0.2), d, 1.5, 0.5, base, base + 2.2); post(trim, add(at, n, 0.4), d, 1.9, 1.2, low - 0.2, base); }
-  if (body.count) { const k = put(body, FACE[x.finish], { roughness: 0.85 })!; facade(k.material as THREE.MeshStandardMaterial, x.finish, H, kit.night); } put(trim, 0xe9e7e0); put(dark, 0x35403c, { roughness: 0.5 });
+  if (body.count) { const k = put(body, FACE[x.finish], { roughness: 0.85 }, true, "face")!; facade(k.material as THREE.MeshStandardMaterial, x.finish, H, kit.night); } put(trim, 0xe9e7e0); put(dark, 0x35403c, { roughness: 0.5 });
 
   // wall and gate
   const wall = new Mesher(), cap = new Mesher(), iron = new Mesher(), h = x.wallHeight;
