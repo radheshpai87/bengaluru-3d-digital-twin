@@ -26,7 +26,7 @@ export default function SiteView() {
     let sc: SiteScene;
     try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer, plate: (k) => useStudio.getState().set({ plate: k, picked: null }), info: (k, i) => { const q = useStudio.getState(); q.set({ info: { ...q.info, [k]: i } }); }, shown: () => { setShown(true); if (useStudio.getState().loading === DRAWING) useStudio.getState().set({ loading: null }); }, traffic: (i, e) => { const q = useStudio.getState(); if (e) q.set({ trafficInfo: null, ...(q.traffic.on ? { error: e, traffic: { ...q.traffic, on: false } } : {}) }); else q.set({ trafficInfo: i }); } }); }
     catch { st.set({ error: "The 3D view could not start. Your browser may have graphics acceleration turned off." }); st.closeSite(); return; }
-    st.set({ scene: sc }); (window as unknown as { __scene?: SiteScene }).__scene = sc; const map = nodes.current;
+    st.set({ scene: sc }); Object.assign(window, { __scene: sc, __ring: () => useStudio.getState().design?.ring }); /* both read by scripts/shots.mjs */ const map = nodes.current;
     return () => { setShown(false); sc.dispose(); map.forEach((n) => n.remove()); map.clear(); };
   }, [site]);
 

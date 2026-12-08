@@ -4,6 +4,7 @@ import { ArrowRight, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Kinds from "@/components/landing/Kinds";
 import { Typed } from "@/components/landing/Typed";
 import { Footer } from "@/components/site/Frame";
 import { Picture, Shot } from "@/components/site/Shot";
@@ -91,13 +92,6 @@ function Water({ meta }: { meta: Meta | null }) {
       <Reveal className="md:col-span-7 md:-mr-40"><div className="relative aspect-[16/10]"><Shot name="water" alt="Waterlogging map of central Bengaluru with drains and wards" sizes="(max-width: 768px) 100vw, 65vw" className="rounded-sheet object-cover" /></div></Reveal></div></section>
   );
 }
-function Build() {
-  return (
-    <section id="build" className="mx-auto max-w-7xl px-5 py-24 md:px-10 md:py-36"><div className="grid gap-10 md:grid-cols-12"><Reveal className="order-2 md:order-1 md:col-span-7 md:-ml-24"><div className="relative aspect-[16/10]"><Shot name="build" alt="A new building placed on open ground in the model, with its check results" sizes="(max-width: 768px) 100vw, 65vw" className="rounded-sheet object-cover shadow-sheet" /></div></Reveal>
-      <Reveal className="order-1 self-center md:order-2 md:col-span-5 md:pl-6"><h2 className="text-4xl font-bold leading-[1.02] md:text-5xl">Only build where there is room</h2><p className="mt-4 text-lg leading-relaxed text-muted">Drag a plot over the ground. It turns red on anything that already stands: buildings, roads, lakes, drain buffers, parks, flyovers. It will not drop there.</p><p className="mt-4 text-lg leading-relaxed text-muted">On open ground you get setbacks from the January 2026 rules, height, floor area and the source of each limit.</p><p className="mt-5"><Link href="/setback-calculator" className="link font-semibold text-ink">Try the setback calculator</Link></p></Reveal></div>
-      <div className="mt-20 grid items-center gap-10 md:grid-cols-12"><Reveal className="md:col-span-5"><h3 className="text-3xl font-bold leading-tight md:text-4xl">From a house to a tech park</h3><p className="mt-4 text-lg leading-relaxed text-muted">Start from fifteen kinds: houses, flats, villa colonies, offices, malls, schools, hospitals and more. Naksha 3D draws the blocks, the wall, the gate and the way to the main road, counts the parking the bye-laws ask for, and lets you look into the basement.</p><p className="mt-4 text-lg leading-relaxed text-muted">Take it with you as a CAD drawing, a to-scale plan or a 3D model.</p></Reveal><Reveal className="md:col-span-7 md:-mr-24"><div className="relative aspect-[16/10]"><Shot name="gate" alt="An L-shaped building seen from the street, with its boundary wall, open gate and driveway" sizes="(max-width: 768px) 90vw, 60vw" className="rounded-sheet object-cover shadow-sheet" /></div></Reveal></div></section>
-  );
-}
 function Rush() {
   return (
     <section id="traffic" className="border-t border-line"><div className="mx-auto grid max-w-7xl items-center gap-10 px-5 py-24 md:grid-cols-12 md:px-10 md:py-32"><Reveal className="order-2 md:order-1 md:col-span-7 md:-ml-24"><div className="relative aspect-[16/10]"><Shot name="traffic" alt="Rush hour simulated around MG Road, with streets coloured by speed" sizes="(max-width: 768px) 90vw, 60vw" className="rounded-sheet object-cover shadow-sheet" /></div></Reveal>
@@ -119,7 +113,7 @@ export default function Landing({ meta, signedIn }: { meta: Meta | null; signedI
   useEffect(() => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const l = new Lenis({ autoRaf: true, lerp: 0.11, anchors: { offset: 0 } }); return () => l.destroy(); }, []);
   return (
     <><a href="#model" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-panel focus:p-3">Skip to content</a><Nav signedIn={signedIn} />
-      <main className="overflow-x-clip"><Hero meta={meta} signedIn={signedIn} /><Walk /><SunDemo /><Water meta={meta} /><Build /><Rush /><More /><Data meta={meta} />
+      <main className="overflow-x-clip"><Hero meta={meta} signedIn={signedIn} /><Walk /><SunDemo /><Water meta={meta} /><Kinds /><Rush /><More /><Data meta={meta} />
         <section className="relative overflow-hidden"><div className="absolute inset-0"><Shot name="city" alt="" className="object-cover" /><div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/80 to-bg/10" /></div><Reveal className="relative mx-auto max-w-7xl px-5 py-32 md:px-10 md:py-48"><h2 className="max-w-2xl text-5xl font-extrabold leading-[0.95] md:text-7xl">Find your street.</h2><p className="mt-5 max-w-sm text-lg text-muted">It runs in your browser. All you need is a free account.</p><Link href="/studio" className="btn-primary mt-8 h-12 px-6 text-base">Open the map<ArrowRight size={18} /></Link></Reveal></section></main>
       <Footer built={meta?.built} /></>
   );

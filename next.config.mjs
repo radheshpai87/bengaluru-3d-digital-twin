@@ -1,6 +1,13 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+
+/** Changes whenever a picture on the home page changes, so browsers that kept the old one ask for the new one. */
+const shots = createHash("sha256"); for (const f of readdirSync("public/shots", { recursive: true }).sort()) if (f.endsWith(".webp")) shots.update(f).update(readFileSync(`public/shots/${f}`));
+
 /** @type {import('next').NextConfig} */
 export default {
   output: "standalone",
+  env: { SHOTS: shots.digest("hex").slice(0, 8) },
   distDir: process.env.NAKSHA_PREVIEW_BUILD === "1" ? ".next-preview" : ".next",
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
