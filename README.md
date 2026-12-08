@@ -56,9 +56,9 @@ flowchart LR
 | | |
 | --- | --- |
 | 🏙️ **See the whole city**<br>Buildings at their heights, real tree positions, raised metro and flyovers with piers, lakes, drains, wards, contours and satellite imagery. Every layer switches on and off. | 🚶 **Walk a street**<br>Drop to eye level and move with W A S D or on-screen arrows. Walls stop you. After sunset the windows light up. |
-| 🥞 **Take it apart**<br>One button lifts the same model into ground, land use, water, roads, transit, buildings and trees. Nothing is redrawn, so the layers always match the map. | ☀️ **Follow the sun**<br>Any date and hour, with the sun's true path over Bengaluru and shadows from buildings and trees. Play a whole day. |
+| 🥞 **Take it apart**<br>One button lifts the model into its 7 layers and deals out 20 more that read the site: use, height, floors, density, walking time, people, heat, greenery, waterlogging, shade, hours of sun, wind and others. Click one for its key, its finding and its source. | ☀️ **Follow the sun**<br>Any date and hour, with the sun's true path over Bengaluru and shadows from buildings and trees. Play a whole day. |
 | 💧 **Read the water**<br>A waterlogging map that answers to a rainfall slider or the live forecast, a heatmap of buildings on lakes and drain buffers, 111 lost lakes, and a ranking of all 369 wards. | 🏗️ **Place a building**<br>Plots cannot be dropped on buildings, roads, lakes, drain buffers, parks or flyovers. Open ground gets setbacks, height, floor area and the source of each limit. |
-| 🤖 **Ask the copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through nine checked actions and only quotes figures they return. | 📦 **Take it with you**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
+| 🤖 **Ask the copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through ten checked actions and only quotes figures they return. | 📦 **Take it with you**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
 | 🌦️ **Know the climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
 
 <br>
@@ -105,6 +105,9 @@ BASE=http://localhost:3000 node scripts/shots.mjs   # recreate the pictures on t
 | Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Deck heights are modelled from how the bridges connect |
 | Drains, lakes, lost lakes, wards | MOD Foundation, via [bengaluru-water-map](https://github.com/soniadas123/bengaluru-water-map) | **No licence is stated.** Ask them before any commercial use |
 | Ground | Copernicus GLO-30 | 30 m terrain with buildings smoothed out |
+| Ground heat | Landsat 8 and 9 (USGS), clear mornings, March to May 2026 | Surface temperature, not air. True detail is about 100 m |
+| Greenery | Sentinel-2 (Copernicus), January to April 2026 | Dry-season greenness at about 20 m |
+| People | [WorldPop](https://www.worldpop.org) 2025, CC BY 4.0 | Modelled at about 100 m, not a head count |
 | Bus stops | [BMTC GTFS](https://github.com/Vonter/bmtc-gtfs) (unofficial, ODbL) | |
 | Weather, air, climate | [Open-Meteo](https://open-meteo.com) | Free for non-commercial use |
 | Satellite picture | Esri World Imagery | Check Esri's terms before commercial use |
@@ -119,6 +122,8 @@ Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to
 - **It does not approve a building.** The placement check compares mapped shapes. Floor area ratio is a number you enter from your zoning certificate.
 - **It does not forecast floods.** The waterlogging map ranks places. It scored 12 places widely reported as flooding above a random spot 78% of the time.
 - **"On water land" is not a legal finding.** It means a footprint overlaps a mapped lake, lost lake or drain buffer.
+- **Shade, sky and roof sun come from the model.** They are as good as its heights, and buildings outside the circle are not counted. Wind is regional: it does not flow around these buildings.
+- **There is no live traffic, traffic noise or outdoor comfort layer.** We found no open data for Bengaluru good enough to draw them honestly.
 - **Facades are drawn, not photographed.** Shape and height are data. Windows are for scale and can be turned off.
 - **Drains, wards and the water maps cover the Greater Bengaluru area**, not the rural taluks.
 
@@ -133,7 +138,8 @@ flowchart TB
   end
   subgraph browser [Browser]
     M[MapLibre city map] --> S[Site model] --> V[Three.js scene]
-    S --> K[Placement check] & X[Exports]
+    S --> K[Placement check] & X[Exports] & A[Analysis worker]
+    A --> V
   end
   subgraph server [Docker]
     N[Next.js] --> D[(PostgreSQL<br>private network)]
@@ -142,7 +148,7 @@ flowchart TB
   T -- byte ranges --> M & S
   browser <--> N
   classDef a fill:#e8efe8,stroke:#187048,color:#12201a
-  class P,T,M,S,V,K,X,N,D,W,O a
+  class P,T,M,S,V,K,X,A,N,D,W,O a
 ```
 
 **Fast by design.** The browser only loads the tiles on screen and the map cannot leave the region. The 3D scene merges
@@ -162,7 +168,7 @@ container runs without root on a read-only disk, and the database has no public 
 | Path | What is in it |
 | --- | --- |
 | `scripts/pipeline` | Downloads open data and builds `public/tiles` |
-| `src/lib/geo` | Site loading, geometry, sun, planning rules, placement check |
+| `src/lib/geo` | Site loading, geometry, sun, shade and density analyses, planning rules, placement check |
 | `src/lib/three` | The 3D scene |
 | `src/components/studio` | The map application |
 | `src/components/landing` | The home page |
@@ -174,5 +180,5 @@ container runs without root on a read-only disk, and the database has no public 
 <br>
 
 <div align="center">
-<sub>© OpenStreetMap contributors · Overture Maps Foundation · Google · Microsoft · Meta and WRI · MOD Foundation · Copernicus · Open-Meteo · Esri</sub>
+<sub>© OpenStreetMap contributors · Overture Maps Foundation · Google · Microsoft · Meta and WRI · MOD Foundation · Contains modified Copernicus data 2026 · USGS · WorldPop · Open-Meteo · Esri</sub>
 </div>

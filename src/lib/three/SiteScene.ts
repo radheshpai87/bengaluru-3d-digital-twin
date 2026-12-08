@@ -300,7 +300,7 @@ if(vWall.x>=0.){
     const n = this.shown().length, { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, W = w - this.free.left - this.free.right - 60, H = h - Math.abs(this.free.top) - 130, tilt = Math.asin(SiteScene.GRID.y / SiteScene.GRID.length());
     const cols = columns(n, W, H, 1.6, tilt), rows = Math.ceil(n / cols), dir = cols > 1 ? SiteScene.GRID : SiteScene.STACK, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize(); return { n, cols, rows, dir, right, gap: R * (cols > 1 ? 1.6 : 0.36), step: R * 2.3 };
   }
-  private spread() { const q = this.plan(), R = this.site.radius, dome = this.on.sunpath ? R * 0.7 : 0, H = (q.rows - 1) * q.gap + dome, foot = q.cols > 1 ? R * 0.35 : 0; return this.fit(q.dir, H + foot, R + ((q.cols - 1) * q.step) / 2, q.right.clone().multiplyScalar(((q.cols - 1) * q.step) / 2).setY((H - foot) / 2), q.cols > 1 ? 50 : 190); }
+  private spread() { const q = this.plan(), R = this.site.radius, dome = this.on.sunpath ? R * 0.95 : 0, H = (q.rows - 1) * q.gap + dome, foot = q.cols > 1 ? R * 0.35 : 0; return this.fit(q.dir, H + foot, R + ((q.cols - 1) * q.step) / 2, q.right.clone().multiplyScalar(((q.cols - 1) * q.step) / 2).setY((H - foot) / 2), q.cols > 1 ? 50 : 190); }
   /** Send every plate from where it is now to where it belongs. Model plates lift first, analyses are dealt out after them. */
   private arrange(ms: number) {
     const up = !!this.explode.to, q = this.plan(), list = this.shown(), still = matchMedia("(prefers-reduced-motion: reduce)").matches; this.cols = q.cols; const extra = list.filter((k) => k in ANALYSIS).length || 1;
