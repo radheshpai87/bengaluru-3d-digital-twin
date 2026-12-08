@@ -8,15 +8,17 @@ import { PLACE_GROUPS, placeGroup } from "../geo/places";
 import { concern, CONCERN, loadRisk, riskAt } from "../geo/risk";
 import type { Place, SiteModel } from "../geo/site";
 import { daylight, istInstant, sunPosition } from "../geo/sun";
+import { RUSH, type Rush } from "../geo/traffic";
+import { FLOW, flowColor, type TrafficView } from "./cars";
 import { buildingsMesh, disc, Mesher, skirt, tube, type Ground } from "./geometry";
 import type { AnalysisKey } from "./layers";
 import { HEIGHT_RAMP, HEIGHT_STOPS, USE, type Theme } from "./palette";
 
 /** What the interface shows beside a plate. `note` replaces the picture when there is no data here. */
 export interface PlateInfo { legend: [color: string, label: string][]; fact: string; note?: string }
-export interface Settings { day: string; minutes: number; rain: number; /** The server has sewer lines. */ sewers: boolean }
+export interface Settings { day: string; minutes: number; rain: number; /** The server has sewer lines. */ sewers: boolean; rush: Rush }
 /** Which settings change which plates, so moving the sun redraws three pictures and not twenty. */
-export const DEPENDS: Partial<Record<AnalysisKey, (keyof Settings)[]>> = { shadow: ["day", "minutes"], sunlight: ["day"], sunpath: ["day", "minutes"], flood: ["rain"] };
+export const DEPENDS: Partial<Record<AnalysisKey, (keyof Settings)[]>> = { shadow: ["day", "minutes"], sunlight: ["day"], sunpath: ["day", "minutes"], flood: ["rain"], traffic: ["rush"] };
 
 type Bin = [from: number, color: string, label: string];
 const bin = (b: Bin[], v: number) => (Number.isNaN(v) ? null : (b.findLast((x) => v >= x[0]) ?? b[0])[1]), key = (b: Bin[]) => b.map(([, c, l]) => [c, l] as [string, string]);
@@ -40,7 +42,7 @@ export class Plates {
   private worker: Worker | null = null; private waiting = new Map<number, { ok: (v: never) => void; no: (e: Error) => void }>(); private id = 0;
   private maps: Partial<Record<Theme, HTMLCanvasElement>> = {}; private measured?: Promise<Measured>; private climate?: Promise<Climate>; private memo = new Map<string, Promise<unknown>>();
   readonly relief: THREE.BufferGeometry;
-  constructor(private site: SiteModel, private ground: Ground, private b: ReturnType<typeof buildingsMesh>, private sunpath: () => THREE.Object3D) { this.relief = disc(site.radius, ground); }
+  constructor(private site: SiteModel, private ground: Ground, private b: ReturnType<typeof buildingsMesh>, private sunpath: () => THREE.Object3D, private traffic: () => TrafficView) { this.relief = disc(site.radius, ground); }
 
   private ask<K extends Job["job"]>(job: { job: K; suns?: Sun[] }): Promise<Results[K]> {
     const k = JSON.stringify(job), had = this.memo.get(k); if (had) return had as Promise<Results[K]>;
@@ -135,6 +137,10 @@ export class Plates {
       case "walk": {
         const w = await this.ask({ job: "walk" }), q = N / R / 2, ok = w.filter((p) => p.d < Infinity), len = (a: typeof w) => a.reduce((v, p) => v + Math.hypot(p.a[0] - p.b[0], p.a[1] - p.b[1]), 0), far = ok.reduce((a, p) => Math.max(a, p.d), 0) / 80;
         return one(this.sheet(t, (x) => { this.solids(x, ink.solid); x.lineCap = "round"; for (const p of w) { if (p.d === Infinity) continue; x.strokeStyle = bin(MINUTES, p.d / 80)!; x.lineWidth = Math.max(5, p.w * q); x.beginPath(); x.moveTo(...this.px(p.a)); x.lineTo(...this.px(p.b)); x.stroke(); } x.fillStyle = "#e0457b"; x.strokeStyle = "#fff"; x.lineWidth = 5; x.beginPath(); x.arc(N / 2, N / 2, 14, 0, 7); x.fill(); x.stroke(); }), key(MINUTES.filter((b) => b[0] < Math.max(2, far))), w.length ? `${nf((len(ok) / Math.max(1, len(w))) * 100)}% of the street length here can be reached without leaving the circle. The farthest point takes ${nf(far)} minutes.` : "No streets are mapped here.");
+      }
+      case "traffic": {
+        const v = this.traffic(); await v.ready; const i = v.info!, q = N / R / 2, w = [13, 12, 10.5, 8.5, 6.5, 4.5, 4.2, 4, 3, 3.5];
+        return one(this.sheet(t, (x) => { this.solids(x, ink.solid); x.lineCap = x.lineJoin = "round"; [...v.streets.keys()].sort((a, b) => v.streets[b].c - v.streets[a].c).forEach((k) => { const c = flowColor(v.flow![k]), s = v.streets[k]; if (!c) return; x.strokeStyle = c; x.globalAlpha = s.c > 4 ? 0.55 : 1; x.lineWidth = Math.max(4, w[s.c] * q); x.beginPath(); s.line.forEach((p, j) => (j ? x.lineTo(...this.px(p)) : x.moveTo(...this.px(p)))); x.stroke(); }); x.globalAlpha = 1; }), FLOW.map(([, c, l]) => [c, l]), `${RUSH[o.rush].label}: about ${nf(Math.round(i.stats.vehicles / 10) * 10)} vehicles, with ${nf(i.stats.jammed * 100)}% of them standing.${i.worst[0] && i.worst[0][1] < 0.6 ? ` Slowest here: ${i.worst.slice(0, 2).map((z) => z[0]).join(" and ")}.` : ""}`);
       }
       case "people": {
         const [{ floorPerPerson: q }, { m, far }] = await Promise.all([this.getMeasured(), this.ask({ job: "homes" })]); if (!(q > 0)) return none("The population figure is missing on this server."); const ha = [...far].map((f) => (f * 1e4) / q), v = ha.filter((x) => !Number.isNaN(x)), all = (v.reduce((a, x) => a + x, 0) / Math.max(1, v.length)) * ((Math.PI * R * R) / 1e4);

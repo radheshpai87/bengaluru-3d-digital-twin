@@ -21,7 +21,7 @@ export default function SiteView() {
       const pts: Ring = [...(useStudio.getState().placing as { pts: Ring }).pts, ...(click ? [] : [p])], c = pts.length > 2 ? checkPlot(pts, q.site) : null; sc.preview(pts, c?.allowed ?? true); q.set({ preview: c });
     };
     let sc: SiteScene;
-    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer, plate: (k) => useStudio.getState().set({ plate: k, picked: null }), info: (k, i) => { const q = useStudio.getState(); q.set({ info: { ...q.info, [k]: i } }); } }); }
+    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer, plate: (k) => useStudio.getState().set({ plate: k, picked: null }), info: (k, i) => { const q = useStudio.getState(); q.set({ info: { ...q.info, [k]: i } }); }, traffic: (i, e) => { const q = useStudio.getState(); if (e) q.set({ trafficInfo: null, ...(q.traffic.on ? { error: e, traffic: { ...q.traffic, on: false } } : {}) }); else q.set({ trafficInfo: i }); } }); }
     catch { st.set({ error: "The 3D view could not start. Your browser may have graphics acceleration turned off." }); st.closeSite(); return; }
     st.set({ scene: sc }); (window as unknown as { __scene?: SiteScene }).__scene = sc; const t = requestAnimationFrame(() => setShown(true)), map = nodes.current;
     return () => { cancelAnimationFrame(t); setShown(false); sc.dispose(); map.forEach((n) => n.remove()); map.clear(); };
@@ -32,7 +32,8 @@ export default function SiteView() {
   useEffect(() => { if (scene) for (const k in s.siteLayers) scene.setLayer(k as LayerKey, s.siteLayers[k as LayerKey]); }, [scene, s.siteLayers]);
   useEffect(() => { if (scene) for (const k in s.extras) scene.setExtra(k as Extra, s.extras[k as Extra]); }, [scene, s.extras]);
   useEffect(() => { scene?.setTime(s.day, s.minutes); }, [scene, s.day, s.minutes, s.extras.sunpath]);
-  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain, sewers: s.sewers }); }, [scene, s.day, s.minutes, s.rain, s.sewers]);
+  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain, sewers: s.sewers, rush: s.traffic.rush }); }, [scene, s.day, s.minutes, s.rain, s.sewers, s.traffic.rush]);
+  useEffect(() => { scene?.setTraffic(s.traffic); }, [scene, s.traffic]);
   useEffect(() => { scene?.setLayout(s.layout, s.spacing); }, [scene, s.layout, s.spacing]);
   useEffect(() => { scene?.setPlates(s.plates); }, [scene, s.plates]);
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);

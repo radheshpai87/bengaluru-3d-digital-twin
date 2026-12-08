@@ -1,7 +1,7 @@
 "use client";
-import { Building2, Crosshair, Download, Droplets, Eraser, Footprints, Layers, MapPin, MousePointerClick, PencilLine, RotateCw, Sun, TriangleAlert, Check, Ban, X } from "lucide-react";
+import { Building2, Car, Crosshair, Download, Droplets, Eraser, Footprints, Layers, MapPin, MousePointerClick, Pause, PencilLine, Play, RotateCw, Sun, TriangleAlert, Check, Ban, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Choice, Note, Row, Section, Slider, Switch, Swatch } from "@/components/ui/bits";
 import { dxf, geojson, model, save, slug, svg } from "@/lib/exports";
 import type { Climate } from "@/lib/geo/climate";
@@ -9,19 +9,21 @@ import { area } from "@/lib/geo/geometry";
 import { findPlot, type Finding } from "@/lib/geo/placement";
 import { concern, CONCERN, riskAt, useRisk } from "@/lib/geo/risk";
 import { SOURCES } from "@/lib/geo/rules";
+import { KINDS, RUSH, TOMTOM, type Rush } from "@/lib/geo/traffic";
 import { SHAPES, thumb, type Shape } from "@/lib/geo/shapes";
 import { daylight } from "@/lib/geo/sun";
 import { CITY_LAYERS, type CityLayer } from "@/lib/map-style";
 import { FINISHES } from "@/lib/project";
 import { api, nowMinutes, useStudio, type Tab } from "@/lib/store";
 import { ANALYSES, ANALYSIS, GROUPS, LAYER_LABEL, LAYERS, pick, SETS, type SetKey } from "@/lib/three/layers";
+import { FLOW } from "@/lib/three/cars-key";
 import { FLAG_COLORS, HEIGHT_RAMP, HEIGHT_STOPS, SOURCE_COLORS, USE } from "@/lib/three/palette";
 import { RainBars, WindRose } from "./charts";
 import { cityMap } from "./CityMap";
 
 const TABS: { id: Tab; label: string; icon: typeof Layers; site?: boolean }[] = [
   { id: "layers", label: "Layers", icon: Layers }, { id: "water", label: "Water", icon: Droplets }, { id: "site", label: "Site", icon: MapPin },
-  { id: "build", label: "Build", icon: Building2, site: true }, { id: "sun", label: "Sun", icon: Sun, site: true }, { id: "export", label: "Export", icon: Download, site: true },
+  { id: "build", label: "Build", icon: Building2, site: true }, { id: "traffic", label: "Traffic", icon: Car, site: true }, { id: "sun", label: "Sun", icon: Sun, site: true }, { id: "export", label: "Export", icon: Download, site: true },
 ];
 const nf = (n: number, d = 0) => n.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
 export const clock = (m: number) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, "0")} ${m >= 720 ? "pm" : "am"}`;
@@ -143,6 +145,20 @@ function BuildTab() {
       <Section title="Verify with the government"><Note>Naksha cannot read ownership, encumbrance or khata records. Look them up on the official portals.</Note><ul className="mt-2 space-y-1.5 text-sm">{[["Bhoomi: RTC and mutation records", "https://landrecords.karnataka.gov.in/"], ["Kaveri: encumbrance certificate", "https://kaveri.karnataka.gov.in/"], ["e-Aasthi: khata", "https://bbmpeaasthi.karnataka.gov.in/"], ["Karnataka One: citizen services", "https://www.karnatakaone.gov.in/"]].map(([t, u]) => <li key={u}><a className="link" href={u} target="_blank" rel="noreferrer">{t}</a></li>)}</ul></Section></>}
   </>);
 }
+function TrafficTab() {
+  const s = useStudio(), t = s.traffic, i = s.trafficInfo, flown = useRef(!!i), put = (p: Partial<typeof t>) => s.set({ traffic: { ...t, ...p } });
+  useEffect(() => { if (!t.on) flown.current = false; else if (i?.spot && !flown.current) { flown.current = true; const q = useStudio.getState(); if (!q.exploded && !q.walking) q.scene?.focus(i.spot.at, 130); } }, [t.on, i]);
+  return (<>
+    <Section title="Rush hour in this circle"><Note>Watch how peak traffic would fill these streets. It also runs on the Traffic plate in the exploded view.</Note>
+      <div className="mt-3"><Choice label="Time of day" value={t.rush} onChange={(v) => put({ rush: v })} options={(Object.keys(RUSH) as Rush[]).map((v) => ({ v, label: RUSH[v].label }))} /></div>
+      <button type="button" onClick={() => put({ on: !t.on, rate: t.rate || 1 })} className={`mt-3 w-full ${t.on ? "btn-line" : "btn-primary"}`}>{t.on ? <><X size={16} />Clear the streets</> : <><Car size={16} />Start the traffic</>}</button></Section>
+    {t.on && !i && <Section title="Filling the streets"><Note>Reading the road network and letting the first queues build…</Note></Section>}
+    {t.on && i && <><Section title="Busiest junction now">{i.spot ? <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { s.set({ exploded: false, plate: null }); s.scene?.focus(i.spot!.at, 130); }} className="btn-line"><Crosshair size={16} />Fly there</button><button type="button" onClick={() => { s.set({ exploded: false, plate: null, picked: null }); s.scene?.startWalk(i.spot!.at, i.spot!.look); }} className="btn-line"><Footprints size={16} />Stand there</button></div> : <Note>No main road crosses this circle, so there is no queue to visit.</Note>}</Section><Section title="Speed of time"><div className="flex items-center gap-1.5"><button type="button" aria-label={t.rate ? "Pause the traffic" : "Run the traffic"} onClick={() => put({ rate: t.rate ? 0 : 1 })} className="grid h-8 w-10 place-items-center rounded-md border border-line hover:border-ink/40">{t.rate ? <Pause size={15} /> : <Play size={15} />}</button><Choice label="Speed of time" value={String(t.rate)} onChange={(v) => put({ rate: +v })} options={[1, 2, 5].map((v) => ({ v: String(v), label: v === 1 ? "Real time" : `${v}×` }))} /></div><div className="mt-2"><Switch label="Colour streets by speed" on={t.flow} onChange={(v) => put({ flow: v })} /></div><ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5">{FLOW.map(([, c, l]) => <Swatch key={l} color={c}>{l}</Swatch>)}</ul></Section>
+      <Section title="Now"><dl><Row k="Vehicles" v={nf(i.stats.vehicles)} />{KINDS.map((k, n) => <Row key={k.id} k={k.label} v={nf(i.stats.kinds[n])} />)}<Row k="Average on main roads" v={`${nf(i.stats.kmh, 1)} km/h`} /><Row k="Measured for the city" v={`${RUSH[t.rush].kmh} km/h`} /><Row k="Standing still" v={`${nf(i.stats.jammed * 100)}%`} /><Row k="Mapped signals" v={nf(i.signals)} /></dl></Section>
+      {i.worst.length > 0 && <Section title="Slowest main roads here"><ol>{i.worst.map(([n, v]) => <li key={n} className="flex items-baseline justify-between gap-3 border-b border-line/60 py-1.5 text-sm last:border-0"><span className="truncate">{n}</span><span className="num shrink-0 text-muted">{nf(v * 100)}% of free speed</span></li>)}</ol></Section>}</>}
+    <Section title="How far to trust this"><Note>This is a simulation, not live traffic. Streets, one-way rules and signals are mapped. Nobody publishes vehicle counts for these streets, so the mix follows Bengaluru’s registered vehicles, and the traffic is tuned until main roads run at the speed <a className="link" href={TOMTOM} target="_blank" rel="noreferrer">TomTom measured across the city in 2025</a>. Use it to see where queues form. Signal timings, parked cars, people crossing and turning bans are not in it, and a village will be freer than shown.</Note></Section>
+  </>);
+}
 function SunTab() {
   const s = useStudio(), f = s.site!.frame, dl = useMemo(() => daylight(s.day, f.lat, f.lon), [s.day, f]), y = s.day.slice(0, 4);
   return (<><Section title="Date"><input type="date" value={s.day} onChange={(e) => e.target.value && s.set({ day: e.target.value })} className="field" aria-label="Date" />
@@ -162,7 +178,7 @@ function ExportTab() {
 
 /** A closing panel stays mounted while it fades out, so it must cope with the site already being gone. */
 const withSite = (C: () => React.ReactNode) => function SiteOnly() { return useStudio((s) => !!s.site) ? <C /> : null; };
-const BODY = { layers: LayersTab, water: WaterTab, site: SiteTab, build: withSite(BuildTab), sun: withSite(SunTab), export: withSite(ExportTab) };
+const BODY = { layers: LayersTab, water: WaterTab, site: SiteTab, build: withSite(BuildTab), traffic: withSite(TrafficTab), sun: withSite(SunTab), export: withSite(ExportTab) };
 
 export default function Panel() {
   const s = useStudio(), tab = s.tab && (s.site || !TABS.find((t) => t.id === s.tab)?.site) ? s.tab : null; if (s.walking) return null;
@@ -170,7 +186,7 @@ export default function Panel() {
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-3 top-[5.25rem] z-20 flex flex-col-reverse gap-2 md:right-auto md:flex-row">
       <nav aria-label="Tools" className="sheet pointer-events-auto flex shrink-0 justify-around self-stretch p-1 md:flex-col md:justify-start md:self-start">
-        {TABS.filter((t) => !t.site || s.site).map((t) => <button key={t.id} type="button" onClick={() => s.set({ tab: tab === t.id ? null : t.id })} aria-pressed={tab === t.id} className={`relative flex h-14 min-w-[3.5rem] flex-col items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors ${tab === t.id ? "text-accent" : "text-muted hover:text-ink"}`}>{tab === t.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-md bg-accent/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}<t.icon size={19} className="relative" /><span className="relative">{t.label}</span></button>)}
+        {TABS.filter((t) => !t.site || s.site).map((t) => <button key={t.id} type="button" onClick={() => s.set({ tab: tab === t.id ? null : t.id })} aria-pressed={tab === t.id} className={`relative flex h-14 min-w-0 flex-1 flex-col md:min-w-[3.5rem] md:flex-none items-center justify-center gap-1 rounded-md text-[11px] font-medium transition-colors ${tab === t.id ? "text-accent" : "text-muted hover:text-ink"}`}>{tab === t.id && <motion.span layoutId="tab" className="absolute inset-0 rounded-md bg-accent/10" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}<t.icon size={19} className="relative" /><span className="relative">{t.label}</span></button>)}
       </nav>
       <AnimatePresence mode="wait">{B && <motion.div key={tab} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.15 }} className="sheet thin-scroll pointer-events-auto max-h-[46dvh] w-full overflow-y-auto p-4 md:max-h-full md:w-[20.5rem] md:self-start"><B /></motion.div>}</AnimatePresence>
     </div>

@@ -6,13 +6,15 @@ import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { beam, buildingsMesh, crown, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
+import { TrafficView, type TrafficInfo } from "./cars";
+import type { Rush } from "../geo/traffic";
 import { drawProposal, type Proposal } from "./design";
 import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 
 export type { LayerKey, PlateInfo, PlateKey };
 export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "windows";
 export interface Label { key: string; text: string; sub?: string; kind: "layer" | "under" | "station" | "place"; x: number; y: number; visible: boolean }
-export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void }
+export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void; traffic?: (i: TrafficInfo | null, error?: string) => void }
 
 /** The stretches of a deck that lie inside the site. */
 const runs = (d: Deck, ok: (p: P) => boolean): Deck[] => { const out: Deck[] = []; let a = -1; for (let i = 0; i <= d.line.length; i++) { const on = i < d.line.length && ok(d.line[i]); if (on && a < 0) a = i; if (!on && a >= 0) { if (i - a > 1) out.push({ ...d, line: d.line.slice(a, i), z: d.z.slice(a, i) }); a = -1; } } return out; };
@@ -39,7 +41,7 @@ export class SiteScene {
   private raf = 0; private dirty = true; private last = 0; private alive = true;
   private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
   private tracks: { k: PlateKey; p0: THREE.Vector3; p1: THREE.Vector3; s0: number; s1: number; delay: number }[] | null = null;
-  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60, sewers: false }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
+  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60, sewers: false, rush: "evening" }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
   private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; done?: () => void } | null = null;
   private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
@@ -137,7 +139,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     this.buildTrees();
     // exploded-view rims and guide lines
     const rim = (y: number) => { const pts = Array.from({ length: 129 }, (_, i) => new THREE.Vector3(Math.cos(i / 20.372) * R, y, Math.sin(i / 20.372) * R)); return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); };
-    this.plates = new Plates(s, g, this.b, () => this.makeExtra("sunpath"));
+    this.plates = new Plates(s, g, this.b, () => this.makeExtra("sunpath"), () => this.cars());
     for (const k of ANALYSES) { const q = this.groups[k]; q.visible = false; q.scale.setScalar(0.001); const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 128 }, (_, i) => { const a = (i / 128) * 2 * Math.PI, p: P = [Math.cos(a) * R, Math.sin(a) * R]; return new THREE.Vector3(p[0], g(p), -p[1]); })), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); l.userData.rim = true; q.add(l); this.rings.push(l); }
     LAYERS.forEach((k, i) => { if (!i) return; const l = rim(0), p = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); p.position.y = -1; l.userData.rim = p.userData.plate = true; this.groups[k].add(l, p); this.rings.push(l, p); });
     const guide = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return [new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R), new THREE.Vector3(Math.cos(a) * R, 1, Math.sin(a) * R)]; })), new THREE.LineDashedMaterial({ transparent: true, opacity: 0, dashSize: 0.012, gapSize: 0.012 })); guide.computeLineDistances(); guide.name = "guide"; this.scene.add(guide);
@@ -257,7 +259,7 @@ if(vWall.x>=0.){
     const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
     this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.6 : 3.4) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
     this.sky.intensity = (this.walk ? 1.25 : dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
-    const walk = !!this.walk; this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
+    const walk = !!this.walk; this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; this.jam?.showFlow(!walk && !this.explode.to && this.drive.flow); const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
   }
   private reshadow() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
 
@@ -289,7 +291,7 @@ if(vWall.x>=0.){
   setExplode(on: boolean) {
     const to = on ? 1 : 0; if (this.explode.to === to) return; if (this.walk) this.stopWalk(); this.focused = null; this.explode.to = to;
     if (on) for (const [k, v] of this.built) if (v === "failed") this.built.delete(k);
-    this.arrange(1700); if (!on) this.go(...this.fit(this.home, 0), 1700); this.setExtra("sunpath", this.wantPath); this.fill(); this.touch();
+    this.arrange(1700); if (!on) this.go(...this.fit(this.home, 0), 1700); this.setExtra("sunpath", this.wantPath); this.park(); this.fill(); this.touch();
   }
   /** Which analysis plates belong in the stack. */
   setPlates(on: Record<AnalysisKey, boolean>) { if (ANALYSES.every((k) => this.on[k] === on[k])) return; this.on = { ...on }; if (this.focused && this.focused in ANALYSIS && !on[this.focused as AnalysisKey]) this.focused = null; if (this.explode.to) { this.arrange(1000); this.fill(); } }
@@ -325,14 +327,20 @@ if(vWall.x>=0.){
     this.sun.shadow.intensity = 1 - Math.min(1, v * 3); this.design.position.copy(this.groups.buildings.position);
     for (const r of this.rings) ((r as THREE.Mesh).material as THREE.Material & { opacity: number }).opacity = v * (r.userData.rim ? 0.55 : this.spreadOut || this.shown().length > 9 ? 0.75 : 0.16);
     const g = this.scene.getObjectByName("guide") as THREE.LineSegments; g.visible = v > 0.01 && !this.spreadOut; g.scale.y = Math.max(0.001, ...this.shown().map((k) => this.groups[k].position.y)); (g.material as THREE.LineDashedMaterial).opacity = v * 0.45;
-    if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); } return t < 1;
+    if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); this.park(); } return t < 1;
   }
+  // ---------------------------------------------------------------- traffic
+  private jam: TrafficView | null = null; private drive = { on: false, rush: "evening" as Rush, rate: 1, flow: true }; private flowAt = 0;
+  private cars() { if (!this.jam) { this.jam = new TrafficView(this.site, this.ground, (i) => { this.ev.traffic?.(i); const n = performance.now(); if (this.explode.to && this.on.traffic && this.drive.on && n - this.flowAt > 6000) { this.flowAt = n; this.built.delete("traffic"); this.fill(); } this.touch(); }, (e) => this.ev.traffic?.(null, e), this.drive.rush); this.jam.group.userData.stay = true; this.jam.set({ rate: this.drive.on ? this.drive.rate : 0 }); this.jam.showFlow(this.drive.flow); this.park(); } return this.jam; }
+  setTraffic(d: { on: boolean; rush: Rush; rate: number; flow: boolean }) { const was = this.drive; this.drive = d; if (!this.jam) { if (d.on) this.cars(); return; } if (d.rush !== was.rush) this.jam.set({ rush: d.rush }); if (d.on !== was.on || d.rate !== was.rate) this.jam.set({ rate: d.on ? d.rate : 0 }); this.park(); this.touch(); }
+  /** On the streets of the model, or on its own plate once the model is apart. */
+  private park() { const v = this.jam; if (!v) return; const up = this.explode.to === 1; (up ? this.groups.traffic : this.scene).add(v.group); v.group.visible = up ? this.on.traffic : this.drive.on && !this.apart; v.size = up ? 1.5 : 1; v.showFlow(!up && this.drive.flow && !this.walk); v.redraw(); }
   // ---------------------------------------------------------------- analysis plates
   private sig(k: AnalysisKey) { return [this.theme, ...(DEPENDS[k] ?? []).map((d) => this.opt[d])].join("|"); }
   /** Draw whatever is missing or out of date, one picture at a time, the slowest (open sky) last. Slow downloads get their own lane so they hold nothing up. */
-  private fill() { if (this.explode.to || this.ready) for (const lane of [["people", "flood", "heat", "vegetation"], ["roofs", "wind"], null]) void this.run(lane as AnalysisKey[] | null); }
+  private fill() { if (this.explode.to || this.ready) for (const lane of [["people", "flood", "heat", "vegetation"], ["roofs", "wind"], ["traffic"], null]) void this.run(lane as AnalysisKey[] | null); }
   private async run(lane: AnalysisKey[] | null) {
-    const id = lane?.[0] ?? "local", net = ["people", "flood", "heat", "vegetation", "roofs", "wind"], keys = lane ?? [...ANALYSES.filter((k) => !net.includes(k) && k !== "sky"), "sky" as const]; if (this.busy.has(id)) return; this.busy.add(id);
+    const id = lane?.[0] ?? "local", net = ["people", "flood", "heat", "vegetation", "roofs", "wind", "traffic"], keys = lane ?? [...ANALYSES.filter((k) => !net.includes(k) && k !== "sky"), "sky" as const]; if (this.busy.has(id)) return; this.busy.add(id);
     for (;;) {
       await this.calm(); const k = keys.find((x) => this.on[x] && this.built.get(x) !== "failed" && this.built.get(x) !== this.sig(x)); if (!k || !this.alive) break; const sig = this.sig(k);
       try { const { objects, info } = await this.plates.build(k, this.theme, this.opt); if (!this.alive) { objects.forEach((o) => this.clear(o)); return; } await this.calm(); if (!this.alive) return; this.swap(k, objects); this.built.set(k, sig); this.ev.info?.(k, info); }
@@ -342,8 +350,8 @@ if(vWall.x>=0.){
     this.busy.delete(id);
   }
   /** Resolves when nothing is moving, so drawing a plate never costs a frame of an animation. Plates are drawn ahead of time while the site sits still. */
-  private async calm() { do await new Promise((r) => setTimeout(() => requestAnimationFrame(r), this.explode.to ? 8 : 60)); while (this.alive && (this.tracks || this.fly || this.walk || this.down || (!this.explode.to && this.quiet < 0.25))); }
-  private swap(k: AnalysisKey, add: THREE.Object3D[]) { const g = this.groups[k]; for (const o of g.children.filter((c) => !c.userData.rim)) { g.remove(o); this.clear(o); } g.add(...add); for (const o of add) o.traverse((x) => { const t = ((x as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (t) this.renderer.initTexture(t); }); const v = g.visible; g.visible = true; this.renderer.compile(g, this.camera, this.scene); g.visible = v; }
+  private async calm() { do await new Promise((r) => setTimeout(() => requestAnimationFrame(r), this.explode.to ? 8 : 60)); while (this.alive && (this.tracks || this.fly || this.walk || this.down || (!this.explode.to && (this.quiet < 0.25 || (this.drive.on && this.drive.rate > 0))))); }
+  private swap(k: AnalysisKey, add: THREE.Object3D[]) { const g = this.groups[k]; for (const o of g.children.filter((c) => !c.userData.rim && !c.userData.stay)) { g.remove(o); this.clear(o); } g.add(...add); for (const o of add) o.traverse((x) => { const t = ((x as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (t) this.renderer.initTexture(t); }); const v = g.visible; g.visible = true; this.renderer.compile(g, this.camera, this.scene); g.visible = v; }
   private plateAt(cx: number, cy: number): PlateKey | null { const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, 1 - ((cy - r.top) / r.height) * 2), this.camera); const { origin: o, direction: d } = ray.ray; let best: PlateKey | null = null, m = Infinity; for (const k of this.shown()) { const p = this.groups[k].position, t = (p.y - o.y) / d.y; if (t > 0 && t < m && Math.hypot(o.x + d.x * t - p.x, o.z + d.z * t - p.z) < this.site.radius) { m = t; best = k; } } return best; }
 
   // ---------------------------------------------------------------- walking
@@ -397,8 +405,9 @@ if(vWall.x>=0.){
     else if (this.walk) { this.stepWalk(dt); busy = this.walk.keys.size > 0 || busy; } else if (this.controls.enabled) this.controls.update();
     const w = this.walk ? 0 : (this.free.left - this.free.right) / 2, y = this.walk ? 0 : this.free.top / 2; if (Math.abs(w - this.shift[0]) + Math.abs(y - this.shift[1]) > 0.5) { const k = this.walk ? 1 : Math.min(1, dt * 7); this.shift = [this.shift[0] + (w - this.shift[0]) * k, this.shift[1] + (y - this.shift[1]) * k]; this.offset(); busy = true; }
     if (!this.walk && (this.dirty || busy)) this.lens();
-    if (!this.dirty && !busy) { this.slow = 0; this.quiet += dt; if (this.quiet > 1.2 && !this.ready) { this.ready = true; this.fill(); } return; } // nothing changed: draw nothing
-    this.quiet = 0;
+    const cars = this.jam?.update(now) ?? false; // traffic redraws the picture without counting as the person moving it
+    if (!this.dirty && !busy) this.quiet += dt; else this.quiet = 0;
+    if (!this.dirty && !busy && !cars) { this.slow = 0; if (this.quiet > 1.2 && !this.ready) { this.ready = true; this.fill(); } return; } // nothing changed: draw nothing
     this.dirty = false; this.renderer.render(this.scene, this.camera); const i = this.renderer.info.render; this.stats = { fps: gap ? 1000 / gap : 0, calls: i.calls, triangles: i.triangles };
     if (this.busy.size) this.slow = 0; else if (gap < 200) this.slow = this.slow * 0.9 + gap * 0.1; if (this.slow > 24 && this.ratio > 0.85) { this.ratio = Math.max(0.85, this.ratio * 0.85); this.renderer.setPixelRatio(this.ratio); this.resize(); this.slow = 12; } // trade pixels for frame rate
     this.emit();
@@ -413,5 +422,5 @@ if(vWall.x>=0.){
   /** Average frame time while orbiting: used by the performance check, not by the app. */
   async measure(frames = 120) { const a = this.camera.position.clone(), t: number[] = []; for (let i = 0; i < frames; i++) { const q = a.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (i / frames) * Math.PI * 2); this.camera.position.copy(q); this.camera.lookAt(0, 0, 0); this.touch(); await new Promise<void>((r) => requestAnimationFrame((n) => { t.push(n); r(); })); } this.camera.position.copy(a); this.touch(); const d = t.slice(1).map((x, i) => x - t[i]).sort((x, y) => x - y); return { avg: d.reduce((x, y) => x + y, 0) / d.length, p95: d[Math.floor(d.length * 0.95)], ratio: this.ratio, ...this.stats }; }
   png() { this.renderer.render(this.scene, this.camera); return new Promise<Blob>((ok, no) => this.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error("Could not create the image"))), "image/png")); }
-  dispose() { this.alive = false; this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
+  dispose() { this.alive = false; this.jam?.dispose(); this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
 }
