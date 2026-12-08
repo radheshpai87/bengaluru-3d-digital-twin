@@ -8,6 +8,7 @@ import { findPlot } from "@/lib/geo/placement";
 import { loadRisk, riskAt } from "@/lib/geo/risk";
 import { inRegion } from "@/lib/region";
 import { api, useStudio } from "@/lib/store";
+import { ANALYSIS, pick, SETS, type AnalysisKey, type SetKey } from "@/lib/three/layers";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), st = () => useStudio.getState();
 async function run(name: string, raw: string): Promise<unknown> {
@@ -21,13 +22,17 @@ async function run(name: string, raw: string): Promise<unknown> {
     case "describe_site": { const m = need(), h = m.buildings.map((b) => b.h).sort((x, y) => x - y), k = await loadRisk().then((r) => riskAt(r, m.frame.lon, m.frame.lat)).catch(() => null); return { name: m.name, ward: m.ward, radius_m: m.radius, buildings: m.buildings.length, median_height_m: h[h.length >> 1], tallest_m: h[h.length - 1], heights_mapped: m.buildings.filter((b) => b.hs < 2).length, trees: m.trees.length, bus_stops: m.bus.length, metro_stations: m.stations.map((x) => x.name), ground_level_m: Math.round(m.elevation([0, 0])), open_patches: m.open.length, buildings_on_water_land: m.buildings.filter((b) => b.e).length, waterlogging_percentile: k ? Math.round(k.score * 100) : "not covered" }; }
     case "find_plot": { const r = findPlot(need(), v.width_ft * 0.3048, v.depth_ft * 0.3048); if (!r) return { error: "No open ground in this site fits that plot beside a road" }; const c = s.place(r)!; await wait(50); st().scene?.focus(r[0], 110); return { placed: true, area_m2: Math.round(c.area), findings: c.findings.map((f) => `${f.level}: ${f.title}. ${f.detail}`), problems: st().mass?.problems }; }
     case "set_building": { if (!s.design) return { error: "No plot is placed. Use find_plot first." }; s.updateDesign({ ...(v.floors ? { floors: v.floors } : {}), ...(v.far ? { far: v.far } : {}), ...(v.road_width_m ? { roadWidth: v.road_width_m } : {}) }); const { mass: m, design: d } = st(); return { floors: d!.floors, height_m: m!.height, height_limit: m!.limit, floor_area_ratio: +m!.far.toFixed(2), entered_limit: m!.farLimit, built_up_m2: Math.round(m!.builtUp), problems: m!.problems }; }
-    case "set_view": { need(); s.set({ extras: { ...s.extras, ...(v.shadows !== undefined ? { shadows: v.shadows } : {}), ...(v.sun_path !== undefined ? { sunpath: v.sun_path } : {}) }, ...(v.color ? { color: v.color } : {}), ...(v.exploded !== undefined ? { exploded: v.exploded } : {}) }); if (v.walk === true) s.scene?.startWalk(); if (v.walk === false) s.scene?.stopWalk(); return { ok: true }; }
+    case "set_view": { need(); s.set({ extras: { ...s.extras, ...(v.shadows !== undefined ? { shadows: v.shadows } : {}), ...(v.sun_path !== undefined ? { sunpath: v.sun_path } : {}) }, ...(v.color ? { color: v.color } : {}), ...(v.exploded !== undefined ? { exploded: v.exploded, plate: null } : {}) }); if (v.walk === true) s.scene?.startWalk(); if (v.walk === false) s.scene?.stopWalk(); return { ok: true }; }
+    case "show_plate": {
+      need(); const k = v.plate as AnalysisKey | undefined, set = v.set as SetKey | undefined, plates = { ...(set ? pick(SETS[set].keys) : s.plates), ...(k ? { [k]: true } : {}) }; s.set({ exploded: true, plates, plate: null, picked: null, placing: null }); if (!k) return { shown: set ?? "current plates" };
+      for (let i = 0; i < 60 && !st().info[k]; i++) await wait(200); st().set({ plate: k }); const r = st().info[k]; return r ? { plate: ANALYSIS[k].label, found: r.note ?? r.fact, legend: r.legend.map((x) => x[1]), source_and_limits: ANALYSIS[k].from } : { error: "Still being worked out" };
+    }
     case "set_time": s.set({ ...(v.date ? { day: v.date } : {}), ...(v.hour !== undefined ? { minutes: Math.round(v.hour * 60) } : {}) }); return { date: st().day, minutes: st().minutes };
     case "show_water": if (s.site) s.closeSite(); s.set({ rain: v.rain_mm, tab: "water", layers: { ...s.layers, risk: v.map === "waterlogging", encroach: v.map === "encroachment", drains: true } }); return { shown: v.map, rain_mm: v.rain_mm };
     case "ward_risk": { const { meta: m } = await loadRisk(), q = (v.ward as string | undefined)?.toLowerCase(); return q ? m.wards.filter((w) => w.ward.toLowerCase().includes(q)).slice(0, 4) : { worst_by_waterlogging: [...m.wards].sort((x, y) => (y.waterlogging ?? 0) - (x.waterlogging ?? 0)).slice(0, 8), city_totals: m.totals }; }
   }
 }
-const DOING: Record<ToolName, string> = { search_place: "Looking it up", open_site: "Opening the site", describe_site: "Reading the site", find_plot: "Looking for open ground", set_building: "Changing the building", set_view: "Changing the view", set_time: "Moving the sun", show_water: "Showing the water map", ward_risk: "Reading ward figures" };
+const DOING: Record<ToolName, string> = { search_place: "Looking it up", open_site: "Opening the site", describe_site: "Reading the site", find_plot: "Looking for open ground", set_building: "Changing the building", set_view: "Changing the view", show_plate: "Pulling the site apart", set_time: "Moving the sun", show_water: "Showing the water map", ward_risk: "Reading ward figures" };
 const IDEAS = ["Open Vidhana Soudha and show its shadows at 5 pm", "Which wards collect the most water?", "Find room for a 30 by 40 plot near Yelahanka"];
 
 export default function Copilot() {

@@ -12,7 +12,7 @@ import { SOURCES } from "@/lib/geo/rules";
 import { daylight } from "@/lib/geo/sun";
 import { CITY_LAYERS, type CityLayer } from "@/lib/map-style";
 import { api, nowMinutes, useStudio, type Tab } from "@/lib/store";
-import { LAYER_LABEL, LAYERS } from "@/lib/three/layers";
+import { ANALYSES, ANALYSIS, GROUPS, LAYER_LABEL, LAYERS, pick, SETS, type SetKey } from "@/lib/three/layers";
 import { FLAG_COLORS, HEIGHT_RAMP, HEIGHT_STOPS, SOURCE_COLORS, USE } from "@/lib/three/palette";
 import { RainBars, WindRose } from "./charts";
 import { cityMap } from "./CityMap";
@@ -41,8 +41,18 @@ function Legend() {
     </Section>
   );
 }
+/** Choose what is in the stack. A set is a starting point; every plate can still be switched by itself. */
+function PlatesList() {
+  const s = useStudio(), n = ANALYSES.filter((k) => s.plates[k]).length, set = (Object.keys(SETS) as SetKey[]).find((k) => SETS[k].keys.length === n && SETS[k].keys.every((x) => s.plates[x])), put = (p: typeof s.plates) => s.set({ plates: p, plate: null });
+  return (<>
+    <Section title="Plates" aside={<span className="num text-xs text-muted">{n + LAYERS.filter((k) => s.siteLayers[k]).length} shown</span>}><Choice label="Set of plates" value={set ?? ("" as SetKey)} onChange={(k) => put(pick(SETS[k].keys))} options={(Object.keys(SETS) as SetKey[]).map((v) => ({ v, label: SETS[v].label }))} /><p className="mt-2.5 text-[13px] text-muted">Click a plate to study it.</p></Section>
+    <Section title="Model">{LAYERS.map((k) => <Switch key={k} label={LAYER_LABEL[k]} on={s.siteLayers[k]} onChange={(v) => s.set({ plate: null, siteLayers: { ...s.siteLayers, [k]: v } })} />)}</Section>
+    {GROUPS.map((g) => <Section key={g} title={g}>{ANALYSES.filter((k) => ANALYSIS[k].group === g).map((k) => <Switch key={k} label={ANALYSIS[k].label} on={s.plates[k]} onChange={(v) => put({ ...s.plates, [k]: v })} />)}</Section>)}
+  </>);
+}
 function LayersTab() {
   const s = useStudio(), G: [string, CityLayer[]][] = [["City", ["buildings", "roads", "transit", "trees", "green", "satellite"]], ["Water and ground", ["water", "drains", "lost", "contours", "relief"]], ["Places", ["wards", "bus", "places"]], ["Planning", ["open"]]];
+  if (s.site && s.exploded) return <PlatesList />;
   if (s.site) return (<>
     <Section title="Show">{LAYERS.map((k) => <Switch key={k} label={LAYER_LABEL[k]} on={s.siteLayers[k]} onChange={(v) => s.set({ siteLayers: { ...s.siteLayers, [k]: v } })} />)}</Section>
     <Section title="Extras">

@@ -13,7 +13,7 @@ export default function SiteView() {
 
   useEffect(() => {
     if (!site) return; const st = useStudio.getState();
-    const draw = (l: Label[]) => { for (const x of l) { let n = nodes.current.get(x.key); if (!n) { n = document.createElement("div"); n.className = x.kind === "layer" ? "absolute left-0 top-0 whitespace-nowrap rounded-[3px] bg-ink px-2.5 py-1 font-display text-[13px] font-semibold text-bg transition-opacity duration-300" : "absolute left-0 top-0 whitespace-nowrap rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs font-semibold shadow-sheet transition-opacity"; n.textContent = x.text; tags.current?.appendChild(n); nodes.current.set(x.key, n); } n.style.opacity = x.visible ? "1" : "0"; n.style.transform = `translate(${x.x}px,${x.y}px) translate(${x.kind !== "layer" ? "-50%,-100%" : x.x > innerWidth - 150 ? "-100%,-50%" : "14px,-50%"})`; } };
+    const draw = (l: Label[]) => { for (const x of l) { let n = nodes.current.get(x.key); if (!n) { n = document.createElement("div"); n.className = x.kind === "layer" || x.kind === "under" ? "absolute left-0 top-0 whitespace-nowrap rounded-[3px] bg-ink px-2 py-0.5 font-display text-xs font-semibold text-bg transition-opacity duration-300" : "absolute left-0 top-0 whitespace-nowrap rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs font-semibold shadow-sheet transition-opacity"; n.textContent = x.text; tags.current?.appendChild(n); nodes.current.set(x.key, n); } n.style.opacity = x.visible ? "1" : "0"; n.style.transform = `translate(${x.x}px,${x.y}px) translate(${x.kind === "under" ? "-50%,-35%" : x.kind !== "layer" ? "-50%,-100%" : x.x > innerWidth - 150 ? "-100%,-50%" : "14px,-50%"})`; } };
     const pointer = (p: P | null, click: boolean) => {
       const q = useStudio.getState(), pl = q.placing, sc = q.scene; if (!pl || !sc || !q.site) return; cursor.current = p ?? cursor.current; if (!p) return;
       if (pl.kind === "rect") { const r = rectangle(p, pl.w, pl.d, pl.angle), c = checkPlot(r, q.site); sc.preview(r, c.allowed); q.set({ preview: c }); if (click && q.place(r)?.allowed) sc.preview(null, true); return; }
@@ -21,7 +21,7 @@ export default function SiteView() {
       const pts: Ring = [...(useStudio.getState().placing as { pts: Ring }).pts, ...(click ? [] : [p])], c = pts.length > 2 ? checkPlot(pts, q.site) : null; sc.preview(pts, c?.allowed ?? true); q.set({ preview: c });
     };
     let sc: SiteScene;
-    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer }); }
+    try { sc = new SiteScene(el.current!, site, document.documentElement.dataset.theme === "dark" ? "dark" : "light", { pick: st.pickBuilding, labels: draw, walk: (w) => useStudio.getState().set({ walking: w }), ground: pointer, plate: (k) => useStudio.getState().set({ plate: k, picked: null }), info: (k, i) => { const q = useStudio.getState(); q.set({ info: { ...q.info, [k]: i } }); } }); }
     catch { st.set({ error: "The 3D view could not start. Your browser may have graphics acceleration turned off." }); st.closeSite(); return; }
     st.set({ scene: sc }); (window as unknown as { __scene?: SiteScene }).__scene = sc; const t = requestAnimationFrame(() => setShown(true)), map = nodes.current;
     return () => { cancelAnimationFrame(t); setShown(false); sc.dispose(); map.forEach((n) => n.remove()); map.clear(); };
@@ -32,13 +32,16 @@ export default function SiteView() {
   useEffect(() => { if (scene) for (const k in s.siteLayers) scene.setLayer(k as LayerKey, s.siteLayers[k as LayerKey]); }, [scene, s.siteLayers]);
   useEffect(() => { if (scene) for (const k in s.extras) scene.setExtra(k as Extra, s.extras[k as Extra]); }, [scene, s.extras]);
   useEffect(() => { scene?.setTime(s.day, s.minutes); }, [scene, s.day, s.minutes, s.extras.sunpath]);
+  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain }); }, [scene, s.day, s.minutes, s.rain]);
+  useEffect(() => { scene?.setPlates(s.plates); }, [scene, s.plates]);
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);
   useEffect(() => { if (scene) scene.setDesign(s.design?.ring ?? null, s.mass?.envelope ?? [], s.design?.floors ?? 0, s.design?.floorHeight ?? 3, !s.mass?.problems.length); }, [scene, s.design, s.mass]);
   useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
-  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : -90, innerWidth >= 1100 && s.copilot ? 348 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot]);
+  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : -90, innerWidth >= 1100 && s.copilot ? 348 : innerWidth >= 1100 && s.plate ? 300 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot, s.plate]);
   const exploded = s.exploded, was = useRef(false);
   useEffect(() => { if (scene && exploded !== was.current) { was.current = exploded; scene.setExplode(exploded); } }, [scene, exploded]);
   useEffect(() => { was.current = false; }, [site]);
+  useEffect(() => { scene?.study(s.plate); }, [scene, s.plate]);
   // R turns the plot while placing, Escape cancels
   useEffect(() => {
     if (!s.placing) return; const k = (e: KeyboardEvent) => { const q = useStudio.getState(); if ((e.target as HTMLElement).closest("input,textarea")) return; if (e.key === "Escape") q.set({ placing: null, preview: null }); if (e.key.toLowerCase() === "r" && q.placing?.kind === "rect" && q.site) { const placing = { ...q.placing, angle: q.placing.angle + (e.shiftKey ? -1 : 1) * (Math.PI / 36) }; q.set({ placing }); if (cursor.current) { const r = rectangle(cursor.current, placing.w, placing.d, placing.angle), c = checkPlot(r, q.site); q.scene?.preview(r, c.allowed); q.set({ preview: c }); } } };

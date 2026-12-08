@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ANALYSES, SETS, type AnalysisKey, type SetKey } from "./three/layers";
 
 /** The only actions the copilot can take. The browser runs them; the server only relays the conversation. */
 export const TOOLS = {
@@ -8,6 +9,7 @@ export const TOOLS = {
   find_plot: { d: "Place a plot on open ground that passes the placement check, beside a road. Sizes in feet.", p: z.object({ width_ft: z.number().min(15).max(400), depth_ft: z.number().min(15).max(400) }) },
   set_building: { d: "Change the building on the placed plot. Returns limits and problems.", p: z.object({ floors: z.number().int().min(1).max(30).optional(), far: z.number().min(0.5).max(4).optional(), road_width_m: z.number().min(3).max(40).optional() }) },
   set_view: { d: "Change how the open site is shown.", p: z.object({ exploded: z.boolean().optional(), walk: z.boolean().optional(), shadows: z.boolean().optional(), sun_path: z.boolean().optional(), color: z.enum(["plain", "height", "use", "source", "flags"]).optional() }) },
+  show_plate: { d: "Open the exploded view. Give a set to choose which plates are in it, or one plate to study it and read what it found here (heat, people, wind, walking time, hours of sun and so on).", p: z.object({ set: z.enum(Object.keys(SETS) as [SetKey, ...SetKey[]]).optional(), plate: z.enum(ANALYSES as [AnalysisKey, ...AnalysisKey[]]).optional() }) },
   set_time: { d: "Set the date (YYYY-MM-DD) and hour (0-23.99, India time) used for sun and shadows.", p: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), hour: z.number().min(0).max(23.99).optional() }) },
   show_water: { d: "Show the waterlogging or encroachment map of the city for a day's rainfall in mm. Closes any open site.", p: z.object({ map: z.enum(["waterlogging", "encroachment"]), rain_mm: z.number().min(5).max(180).default(60) }) },
   ward_risk: { d: "Waterlogging and encroachment figures for one ward by name, or the worst wards if no name is given.", p: z.object({ ward: z.string().max(80).optional() }) },

@@ -1,12 +1,13 @@
 "use client";
-import { Boxes, Box, Footprints, Layers2, Minus, Pause, Play, Plus, X } from "lucide-react";
+import { Boxes, Box, ChevronLeft, ChevronRight, Footprints, Layers2, Minus, Pause, Play, Plus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { Mark, Row } from "@/components/ui/bits";
+import { Mark, Row, Swatch } from "@/components/ui/bits";
 import { FLAG, HEIGHT_SOURCE } from "@/lib/geo/site";
 import { daylight } from "@/lib/geo/sun";
 import { api, useStudio, type User } from "@/lib/store";
+import { ANALYSIS, PLATES, plateLabel, type AnalysisKey, type LayerKey } from "@/lib/three/layers";
 import { USE } from "@/lib/three/palette";
 import CityMap, { cityMap } from "./CityMap";
 import Copilot from "./Copilot";
@@ -27,6 +28,18 @@ function Inspector() {
     </motion.aside>
   );
 }
+/** What one plate shows, how to read it, and where it comes from. */
+function PlateCard() {
+  const s = useStudio(), k = s.plate; if (!k || !s.exploded) return null; const a = k in ANALYSIS ? (k as AnalysisKey) : null, i = a && s.info[a], on = PLATES.filter((x) => (x in ANALYSIS ? s.plates[x as AnalysisKey] : s.siteLayers[x as LayerKey])), go = (d: number) => s.set({ plate: on[(on.indexOf(k) + d + on.length) % on.length] });
+  return (
+    <motion.aside initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="sheet thin-scroll absolute inset-x-3 top-[5.25rem] z-30 max-h-[42dvh] overflow-y-auto p-4 md:inset-x-auto md:right-3 md:max-h-[calc(100dvh-7rem)] md:w-72" aria-label={`About the plate ${plateLabel(k)}`}>
+      <div className="flex items-center justify-between gap-2"><h2 className="font-bold leading-snug">{plateLabel(k)}</h2><span className="flex"><button type="button" aria-label="Plate below" onClick={() => go(-1)} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:text-ink"><ChevronLeft size={17} /></button><button type="button" aria-label="Plate above" onClick={() => go(1)} className="grid h-8 w-8 place-items-center rounded-md text-muted hover:text-ink"><ChevronRight size={17} /></button></span></div>
+      {a ? i ? <>{i.note ? <p className="mt-2 text-sm text-warn">{i.note}</p> : <p className="mt-2 text-sm leading-relaxed">{i.fact}</p>}{i.legend.length > 0 && <ul className="mt-3 space-y-1.5">{i.legend.map(([c, l]) => <Swatch key={l} color={c}>{l}</Swatch>)}</ul>}</> : <p className="mt-2 text-sm text-muted">Working it out…</p> : <p className="mt-2 text-sm leading-relaxed">This plate is lifted straight out of the model.</p>}
+      {a && <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-muted">{ANALYSIS[a].from}</p>}
+      <button type="button" onClick={() => s.set({ plate: null })} className="btn-line mt-4 w-full">Show all plates</button>
+    </motion.aside>
+  );
+}
 function SunBar() {
   const s = useStudio(), [play, setPlay] = useState(false), f = s.site!.frame, d = daylight(s.day, f.lat, f.lon);
   useEffect(() => { if (!play) return; let r = 0, last = performance.now(), acc = useStudio.getState().minutes; const t = (n: number) => { acc += ((n - last) / 1000) * 60; last = n; if (acc > d.set + 20) acc = d.rise - 20; useStudio.getState().set({ minutes: Math.round(acc) }); r = requestAnimationFrame(t); }; r = requestAnimationFrame(t); return () => cancelAnimationFrame(r); }, [play, d.rise, d.set]);
@@ -36,8 +49,8 @@ function ViewBar() {
   const s = useStudio(), B = ({ on, label, icon, go }: { on: boolean; label: string; icon: React.ReactNode; go: () => void }) => <button type="button" aria-pressed={on} onClick={go} className={`flex h-10 items-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${on ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>{icon}{label}</button>;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-[5.5rem] z-10 flex flex-col items-center gap-2 md:bottom-3 md:left-[26rem]">
-      {(s.tab === "sun" || s.extras.sunpath) && !s.exploded && <div className="w-full max-w-md"><SunBar /></div>}
-      <div className="sheet pointer-events-auto flex p-1"><B on={!s.exploded} label="Model" icon={<Boxes size={17} />} go={() => s.set({ exploded: false })} /><B on={s.exploded} label="Explode" icon={<Layers2 size={17} />} go={() => s.set({ exploded: !s.exploded, placing: null })} /><B on={false} label="Walk" icon={<Footprints size={17} />} go={() => { s.set({ exploded: false, placing: null, picked: null }); s.scene?.startWalk(); }} /></div>
+      {(s.exploded ? s.tab === "sun" || ["shadow", "sunpath"].includes(s.plate ?? "") : s.tab === "sun" || s.extras.sunpath) && <div className="w-full max-w-md"><SunBar /></div>}
+      <div className="sheet pointer-events-auto flex p-1"><B on={!s.exploded} label="Model" icon={<Boxes size={17} />} go={() => s.set({ exploded: false, plate: null })} /><B on={s.exploded} label="Explode" icon={<Layers2 size={17} />} go={() => s.set({ exploded: !s.exploded, plate: null, picked: null, placing: null, ...(!s.exploded && innerWidth >= 768 ? { tab: "layers" as const } : {}) })} /><B on={false} label="Walk" icon={<Footprints size={17} />} go={() => { s.set({ exploded: false, plate: null, placing: null, picked: null }); s.scene?.startWalk(); }} /></div>
     </div>
   );
 }
@@ -61,7 +74,7 @@ export default function Studio({ user }: { user: User | null }) {
     <main className="fixed inset-0 overflow-hidden bg-bg"><h1 className="sr-only">Naksha studio</h1>
       <CityMap hidden={!!s.site} />{s.site && <SiteView />}
       {!s.walking && <TopBar />}<Panel />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
-      <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>
+      <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{!s.copilot && !s.picked && s.plate && s.exploded && <PlateCard />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>
       <AnimatePresence>{s.loading && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm" role="status"><div className="flex flex-col items-center gap-4"><motion.div animate={{ y: [0, -6, 0] }} transition={{ repeat: Infinity, duration: 1.1, ease: "easeInOut" }}><Mark size={52} /></motion.div><p className="font-display font-bold">{s.loading}</p></div></motion.div>}</AnimatePresence>
       {s.error && <div role="alert" className="sheet absolute bottom-24 left-1/2 z-50 flex w-[min(30rem,calc(100%-1.5rem))] -translate-x-1/2 items-start gap-3 !border-bad p-4 text-sm md:bottom-5"><p className="flex-1">{s.error}</p><button type="button" aria-label="Dismiss" onClick={() => s.set({ error: null })}><X size={16} /></button></div>}
     </main>
