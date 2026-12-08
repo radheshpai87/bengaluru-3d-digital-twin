@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCalm, useSeen } from "@/components/landing/seen";
 import { Shot } from "./Shot";
 
-const VIEWS = ["walk", "fly-hebbal", "kind-complex", "fly-metro", "kind-villas", "fly-silk", "kind-mall", "gate", "fly-ecity", "kind-techpark", "kind-hospital"], STAY = 3800; // milliseconds from one change to the next, with the fade of 1.4 s in it
+const VIEWS = ["walk", "fly-hebbal", "kind-complex", "fly-metro", "kind-villas", "fly-silk", "kind-mall", "gate", "fly-ecity", "kind-techpark", "kind-hospital"], STAY = 7000; // milliseconds from one change to the next, with the slow fade of 2.8 s in it
 /**
  * Pictures from the app that take turns. The new one fades in over the old one, which stays whole underneath, so nothing dims or shows through on the way.
  * The next one is fetched and unpacked while this one is looked at. People who ask for less motion see one picture.
@@ -18,7 +18,7 @@ export default function Views({ className = "" }: { className?: string }) {
   return (
     <div ref={el} role="img" aria-label="Views of Bengaluru in the 3D model" className={`relative isolate overflow-hidden ${className}`}>
       {/* the next one is all but invisible rather than hidden, so the graphics card has it ready */}
-      {VIEWS.slice(0, far + 1).map((s, i) => <div key={s} data-view={i} style={{ zIndex: i === at ? 2 : i === was ? 1 : i === next ? 3 : 0, opacity: i === at || i === was ? 1 : i === next ? 0.004 : 0 }} className={`absolute inset-0 will-change-[opacity] ${i === at && was >= 0 ? "transition-opacity duration-[1400ms] ease-in-out" : ""}`}><div className={`absolute inset-0 will-change-transform ${i === at || i === was ? "animate-drift" : ""}`}><Shot name={s} alt="" sizes="max(55vw, 160vh)" className="object-cover" /></div></div>)}
+      {VIEWS.slice(0, far + 1).map((s, i) => <div key={s} data-view={i} style={{ zIndex: i === at ? 2 : i === was ? 1 : i === next ? 3 : 0, opacity: i === at || i === was ? 1 : i === next ? 0.004 : 0 }} className={`absolute inset-0 will-change-[opacity] ${i === at && was >= 0 ? "transition-opacity duration-[2800ms] ease-[cubic-bezier(.45,.05,.55,.95)]" : ""}`}><Shot name={s} alt="" sizes="max(55vw, 160vh)" className="object-cover" /></div>)}
     </div>
   );
 }
