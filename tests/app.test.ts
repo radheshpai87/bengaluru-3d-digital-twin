@@ -13,7 +13,7 @@ import { hashPassword, verifyPassword } from "../src/lib/server/password";
 const site: SiteModel = {
   frame: new Frame(77.6, 12.97), radius: 100, name: "A <b> & c", roads: [{ c: "residential", w: 6, bridge: false, tunnel: false, line: [[-50, 0], [50, 0]] }], ground: [], drains: [], lostLakes: [], decks: [], piers: [], trees: [{ at: [5, 5], h: 8, r: 0.5 }], places: [], bus: [], stations: [], metro: [], contours: [], open: [], ward: null, elevation: () => 900,
   buildings: [{ id: 1, h: 9.5, hs: 2, e: 0, use: "unknown", useMapped: false, at: [10, 10], rings: [[[5, 5], [15, 5], [15, 15], [5, 15]], [[8, 8], [12, 8], [12, 12], [8, 12]]] }] };
-const none = { design: null, envelope: [] };
+const none = { design: null, mass: null, plan: null };
 
 describe("passwords", () => {
   it("verifies the right one, rejects others and never repeats a hash", async () => {

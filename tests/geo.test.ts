@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { area, Frame, inset, rectangle, type P, type Ring } from "../src/lib/geo/geometry";
+import { area, Frame, inset, inside, rectangle, type P, type Ring } from "../src/lib/geo/geometry";
+import { buildParts, SHAPES, type Form, type Part, type Shape } from "../src/lib/geo/shapes";
+import { onRing, sitePlan, type Boundary } from "../src/lib/geo/siteplan";
 import { at, blocks, density, roofs, shade, skyView, slope, sunlight, surface, walk, type Input, type Sun } from "../src/lib/geo/analysis";
 import { ANALYSES, ANALYSIS, columns, GROUPS, PLATES } from "../src/lib/three/layers";
 import { placeGroup } from "../src/lib/geo/places";
@@ -96,4 +98,33 @@ describe("site analyses", () => {
 describe("exploded view", () => {
   it("spreads plates to fit the screen", () => { const t = 0.56; assert.equal(columns(1, 1000, 700, 1.6, t), 1); const wide = columns(27, 1000, 700, 1.6, t), tall = columns(27, 360, 700, 1.6, t); assert.ok(wide >= 4 && wide <= 6, String(wide)); assert.ok(tall >= 2 && tall < wide, String(tall)); });
   it("has 27 plates, each in a known group with its source", () => { assert.equal(PLATES.length, 27); for (const k of ANALYSES) { assert.ok((GROUPS as readonly string[]).includes(ANALYSIS[k].group)); assert.ok(ANALYSIS[k].from.length > 20); } });
+});
+
+describe("building shapes", () => {
+  const env: Ring = box(0, 0, 30, 20), make = (shape: Shape, o: Partial<Form> = {}) => buildParts(env, [0, 0], [30, 0], { shape, size: 1, wing: 0.3, turn: 0, floors: 8, ...o }), A = (p: ReturnType<typeof make>, f = 0) => p.filter((q) => q.from <= f && q.to > f).reduce((a, q) => a + area(q.ring), 0);
+  it("stays inside the buildable outline, with no overlap, for every shape, turn and an odd outline", () => {
+    const odd: Ring = [[0, 0], [30, 3], [26, 24], [4, 18]];
+    for (const e of [env, odd]) for (const shape of Object.keys(SHAPES) as Shape[]) for (const turn of [0, 1, 2, 3]) {
+      const ps = buildParts(e, e[0], e[1], { shape, size: 0.9, wing: 0.3, turn, floors: 8 }); assert.ok(ps.length, shape);
+      for (const p of ps) for (const q of p.ring) assert.ok(inside(q, e) || onRing(q, e) < 0.02, `${shape} ${turn}`);
+      for (let x = 0.5; x < 30; x += 1.3) for (let y = 0.5; y < 24; y += 1.3) for (const f of [0, 7]) assert.ok(ps.filter((p) => p.from <= f && p.to > f && inside([x, y], p.ring)).length <= 1, `${shape} overlaps`);
+    }
+  });
+  it("has the areas you would work out by hand", () => { assert.ok(Math.abs(A(make("block")) - 600) < 0.1); assert.ok(Math.abs(A(make("l")) - (30 * 6 + 14 * 6)) < 0.1); assert.ok(Math.abs(A(make("court")) - (600 - 18 * 8)) < 0.1); assert.ok(Math.abs(A(make("round")) - (Math.PI * 150)) < 4); assert.ok(Math.abs(A(make("podium"), 7) - 600 * 0.36) < 0.1); });
+  it("opens the U towards the road and turns it away after two quarter turns", () => { const open = (t: number) => !make("u", { turn: t }).some((p) => inside([15, 2], p.ring)); assert.ok(open(0)); assert.ok(!open(2)); });
+  it("counts every floor of a stepped building once", () => { const p = make("steps", { floors: 7 }), n = Math.max(...p.map((q) => q.to)); assert.equal(n, 7); for (let f = 0; f < 7; f++) assert.equal(p.filter((q) => q.from <= f && q.to > f).length, 1); assert.ok(A(p, 6) < A(p, 0)); });
+  it("does not count a stilt floor in the 12 m limit, and does in the 15 m one", () => { const r = box(0, 0, 12, 18), o = { floors: 4, floorHeight: 3, far: 9, stilt: true }; assert.ok(!massing(r, null, { ...o, roadWidth: 12 }).problems.some((p) => p.startsWith("Height"))); const big = box(0, 0, 30, 40); assert.ok(massing(big, null, { ...o, floors: 5, roadWidth: 6 }).problems.some((p) => p.startsWith("Height is 18.0"))); });
+});
+describe("site plan", () => {
+  const ring = box(-10, 0, 20, 25), opt: Boundary = { wallHeight: 1.5, gateEdge: -1, gateAt: -1, gateWidth: 3.5, stilt: false }, parts = (r = ring): Part[] => [{ ring: box(r[0][0] + 3, r[0][1] + 9, 14, 13), from: 0, to: 3 }];
+  const street = (y: number, c = "residential", name?: string) => ({ c, w: 6, bridge: false, tunnel: false, name, line: [[-250, y], [250, y]] as P[] }), go = (s: SiteModel, o: Partial<Boundary> = {}, r = ring) => sitePlan(r, parts(r), 0, s, { ...opt, ...o });
+  it("puts the gate on the road side and leaves a gap of that size in the wall", () => { const p = go(site({ roads: [street(-4)] })), L = p.wall.reduce((a, [x, y]) => a + Math.hypot(x[0] - y[0], x[1] - y[1]), 0); assert.equal(p.gate!.edge, 0); assert.ok(Math.abs(L - (90 - 3.5 - 1.1)) < 0.01, String(L)); assert.ok(p.access!.length < 1.5); assert.ok(p.drive); assert.ok(p.drive!.every((q) => !inside(q, parts()[0].ring))); });
+  it("moves the gate away from a tree", () => { const s = site({ roads: [street(-4)], trees: [{ at: [0, -2], h: 8, r: 0.5 }] }), p = go(s); assert.ok(Math.abs(p.gate!.at[0]) > 3); assert.ok(!p.notes.some((n) => n.title.includes("tree"))); assert.ok(go(s, { gateAt: 0.5 }).notes.some((n) => n.title.includes("tree"))); });
+  it("goes round a building that blocks the way, and says when there is no way", () => {
+    const wall = building(box(-14, -14, 28, 4)), p = go(site({ roads: [street(-30)], buildings: [wall] })); assert.ok(p.access!.length > 30, String(p.access!.length)); assert.ok(p.access!.line.length > 2);
+    for (let i = 0; i + 1 < p.access!.line.length; i++) for (let t = 0; t <= 1; t += 0.05) { const a = p.access!.line[i], b = p.access!.line[i + 1]; assert.ok(!inside([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], wall.rings[0])); }
+    assert.ok(p.notes.some((n) => n.title.includes("access road"))); const shut = go(site({ roads: [street(-30)], buildings: [building(box(-200, -14, 400, 4))] })); assert.equal(shut.access, null); assert.ok(shut.notes.some((n) => n.title.startsWith("No clear way")));
+  });
+  it("follows streets to the nearest main road", () => { const s = site({ roads: [street(-4), { ...street(0), line: [[100, -4], [100, 120]] }, street(120, "secondary", "Big Road")] }), r = go(s).route!; assert.equal(r.road, "Big Road"); assert.ok(Math.abs(r.length - 224) < 18, String(r.length)); });
+  it("keeps bays and trees inside the plot and off the building", () => { const big = box(-25, 0, 50, 60), q: Part[] = [{ ring: box(-10, 25, 20, 20), from: 0, to: 4 }], p = sitePlan(big, q, 0, site({ roads: [street(-4)] }), opt); assert.ok(p.bays.length > 3 && p.trees.length > 5); for (const t of [...p.trees, ...p.bays.map((b) => b.at)]) assert.ok(inside(t, big) && !inside(t, q[0].ring)); const under = sitePlan(big, q, 0, site({ roads: [street(-4)] }), { ...opt, stilt: true }); assert.ok(under.bays.every((b) => b.under && inside(b.at, q[0].ring))); });
 });

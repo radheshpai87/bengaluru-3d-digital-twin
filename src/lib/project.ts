@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { SHAPES, type Shape } from "./geo/shapes";
 import { BOUNDS, MAX_SITE_RADIUS, MIN_SITE_RADIUS } from "./region";
 
+export const FINISHES = ["plaster", "brick", "glass", "stone"] as const;
+export type Finish = (typeof FINISHES)[number];
 const Lon = z.number().min(BOUNDS.west).max(BOUNDS.east);
 const Lat = z.number().min(BOUNDS.south).max(BOUNDS.north);
 
@@ -11,6 +14,17 @@ export const Design = z.object({
   floorHeight: z.number().min(2.4).max(6),
   roadWidth: z.number().min(3).max(60),
   far: z.number().min(0.25).max(6),
+  // Added later, so older saved projects still open.
+  shape: z.enum(Object.keys(SHAPES) as [Shape, ...Shape[]]).default("block"),
+  size: z.number().min(0.4).max(1).default(1),
+  wing: z.number().min(0.15).max(0.48).default(0.32),
+  turn: z.number().int().min(0).max(3).default(0),
+  stilt: z.boolean().default(false),
+  finish: z.enum(FINISHES).default("plaster"),
+  wallHeight: z.number().min(0).max(3).default(1.5),
+  gateEdge: z.number().int().min(-1).max(23).default(-1),
+  gateAt: z.number().min(-1).max(1).default(-1),
+  gateWidth: z.number().min(2.4).max(9).default(3.5),
 });
 export const ProjectState = z.object({ site: Site, design: Design.nullable() });
 export const ProjectInput = z.object({ name: z.string().trim().min(1, "Give the project a name").max(120), state: ProjectState });

@@ -81,7 +81,7 @@ export function density(s: Surface, floors: number[], size = 50) {
   return { m, far: Float32Array.from(sum, (v, k) => (tot[k] > full * 0.5 ? v / tot[k] : NaN)) };
 }
 
-function paintRoads(n: number, R: number, roads: Input["roads"], min: number) {
+export function paintRoads(n: number, R: number, roads: { line: P[]; w: number }[], min: number) {
   const on = new Uint8Array(n * n);
   for (const { line, w } of roads) for (let i = 0; i + 1 < line.length; i++) {
     const a = line[i], b = line[i + 1], h = Math.max(w / 2, min), [r0, r1, c0, c1] = span(n, R, [Math.min(a[0], b[0]) - h, Math.min(a[1], b[1]) - h, Math.max(a[0], b[0]) + h, Math.max(a[1], b[1]) + h]);

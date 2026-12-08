@@ -29,10 +29,13 @@ export function setbacks(plotArea: number, width: number, depth: number): Setbac
   if (plotArea <= 4000) return { front: 0.12 * depth, rear: 0.08 * depth, left: 0.08 * width, right: 0.08 * width, note: "Plots above 250 up to 4,000 m²: 12% and 8% of depth, 8% of width" };
   return { front: 5, rear: 5, left: 5, right: 5, note: "Plots above 4,000 m²: at least 5 m all round" };
 }
-/** Height limits stated in the same amendment. Returns null when it gives none for this case. */
-export function heightLimit(plotArea: number, roadWidth: number): { m: number; why: string } | null {
+/** Height of an open parking floor under the building. A common figure, not a rule: it can be changed by the architect. */
+export const STILT = 3;
+export const DRIVE_MIN = 3; // same amendment: driveway for conventional parking
+/** The tightest height limit in the same amendment, given the height with and without the stilt floor. Null when it gives none for this case. */
+export function heightLimit(plotArea: number, roadWidth: number, stilt = 0): { m: number; why: string; counts: boolean } | null {
   const c = [];
-  if (plotArea <= 250) c.push({ m: 12, why: "Plots up to 250 m²: 12 m, not counting a stilt floor" });
-  if (roadWidth < 9) c.push({ m: 15, why: "Roads under 9 m wide: 15 m including a stilt floor" });
-  return c.sort((a, b) => a.m - b.m)[0] ?? null;
+  if (plotArea <= 250) c.push({ m: 12, why: "Plots up to 250 m²: 12 m, not counting a stilt floor", counts: false });
+  if (roadWidth < 9) c.push({ m: 15, why: "Roads under 9 m wide: 15 m including a stilt floor", counts: true });
+  return c.sort((a, b) => a.m - (a.counts ? stilt : 0) - (b.m - (b.counts ? stilt : 0)))[0] ?? null;
 }

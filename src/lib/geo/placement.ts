@@ -1,5 +1,6 @@
 import { area, bbox, centroid, dist, inset, inside, isConvex, rectangle, ringLine, ringPoly, selfIntersects, type P, type Ring } from "./geometry";
-import { DRAIN_BUFFER, heightLimit, LAKE_BUFFER_2014, lakeBuffer2025, METRO_CLEAR, setbacks, SOURCES, type Setbacks } from "./rules";
+import { buildParts, SHAPES, type Form, type Part } from "./shapes";
+import { DRAIN_BUFFER, DRIVE_MIN, heightLimit, LAKE_BUFFER_2014, lakeBuffer2025, METRO_CLEAR, setbacks, SOURCES, STILT, type Setbacks } from "./rules";
 import type { Road, SiteModel } from "./site";
 
 export interface Finding { level: "block" | "check" | "ok"; title: string; detail: string; source?: { title: string; url?: string } }
@@ -80,7 +81,7 @@ function overlapDepth(ring: Ring, poly: Ring[]) {
 }
 const ringLineDistance = (p: P, r: Ring) => { let m = Infinity; for (let i = 0; i < r.length; i++) { const a = r[i], b = r[(i + 1) % r.length], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); m = Math.min(m, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)); } return m; };
 
-export interface Massing { setbacks: Setbacks; envelope: Ring; footprint: number; coverage: number; builtUp: number; far: number; farLimit: number; height: number; limit: ReturnType<typeof heightLimit>; frontEdge: number; problems: string[] }
+export interface Massing { setbacks: Setbacks; /** Where building is possible. */ envelope: Ring; /** What is built there. */ parts: Part[]; /** Height of the open floor below, or 0. */ stilt: number; footprint: number; coverage: number; builtUp: number; far: number; farLimit: number; height: number; limit: ReturnType<typeof heightLimit>; frontEdge: number; problems: string[] }
 
 /** The road-facing edge is the one nearest the closest road. */
 export function frontEdge(ring: Ring, road: Road | null) {
@@ -89,18 +90,20 @@ export function frontEdge(ring: Ring, road: Road | null) {
   ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], mid: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let d = Infinity; for (let j = 0; j + 1 < road.line.length; j++) d = Math.min(d, ringLineDistance(mid, [road.line[j], road.line[j + 1]])); if (d < m - 0.01) { m = d; best = i; } });
   return best;
 }
-export function massing(ring: Ring, road: Road | null, o: { floors: number; floorHeight: number; roadWidth: number; far: number }): Massing {
+export function massing(ring: Ring, road: Road | null, o: { floors: number; floorHeight: number; roadWidth: number; far: number; stilt?: boolean; gateWidth?: number } & Partial<Form>): Massing {
   const n = ring.length, A = area(ring), F = frontEdge(ring, road), w = dist(ring[F], ring[(F + 1) % n]), sb = setbacks(A, w, A / w), problems: string[] = [];
   // Classify each edge by its direction relative to the front edge.
   const dir = (i: number): P => { const a = ring[i], b = ring[(i + 1) % n], L = dist(a, b) || 1; return [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; }, d0 = dir(F);
   const ds = ring.map((_, i) => { if (i === F) return sb.front; const d = dir(i), c = d[0] * d0[0] + d[1] * d0[1]; return c < -0.7 ? sb.rear : (i - F + n) % n <= n / 2 ? sb.right : sb.left; });
   if (!isConvex(ring)) problems.push("Setbacks are only worked out for plots without inward corners.");
-  const envelope = isConvex(ring) ? inset(ring, ds) : [], fp = envelope.length ? area(envelope) : 0;
-  if (!fp && isConvex(ring)) problems.push("The setbacks leave no room to build.");
-  const height = o.floors * o.floorHeight, builtUp = fp * o.floors, far = builtUp / A, limit = heightLimit(A, o.roadWidth);
-  if (far > o.far + 0.005) problems.push(`Floor area ratio is ${far.toFixed(2)}, above the ${o.far.toFixed(2)} you entered. Reduce floors to ${Math.max(0, Math.floor((o.far * A) / (fp || 1)))}.`);
-  if (limit && height > limit.m + 0.01) problems.push(`Height is ${height.toFixed(1)} m, above ${limit.m} m. ${limit.why}.`);
-  return { setbacks: sb, envelope, footprint: fp, coverage: fp / A, builtUp, far, farLimit: o.far, height, limit, frontEdge: F, problems };
+  const envelope = isConvex(ring) ? inset(ring, ds) : [], stilt = o.stilt ? STILT : 0, form = (floors: number): Part[] => buildParts(envelope, ring[F], ring[(F + 1) % n], { shape: o.shape ?? "block", size: o.size ?? 1, wing: o.wing ?? 0.32, turn: o.turn ?? 0, floors }), floorArea = (q: Part[]) => q.reduce((a, p) => a + area(p.ring) * (p.to - p.from), 0), parts = form(o.floors), fp = parts.filter((p) => !p.from).reduce((a, p) => a + area(p.ring), 0);
+  if (!envelope.length && isConvex(ring)) problems.push("The setbacks leave no room to build.");
+  const height = o.floors * o.floorHeight + stilt, builtUp = floorArea(parts), far = builtUp / A, limit = heightLimit(A, o.roadWidth, stilt), counted = height - (limit && !limit.counts ? stilt : 0);
+  if (fp && SHAPES[o.shape ?? "block"].wings) { const thin = Math.min(...parts.map((p) => { const b = p.ring.map((a, i) => dist(a, p.ring[(i + 1) % p.ring.length])); return Math.min(...b.filter((x) => x > 0.3)); })); if (thin < 3) problems.push(`The narrowest wing is ${thin.toFixed(1)} m, too thin for a room. Make the wings thicker or choose another shape.`); }
+  if ((o.gateWidth ?? DRIVE_MIN) < DRIVE_MIN) problems.push(`The driveway is ${o.gateWidth!.toFixed(1)} m wide. The rule is at least ${DRIVE_MIN} m.`);
+  if (far > o.far + 0.005) problems.push(`Floor area ratio is ${far.toFixed(2)}, above the ${o.far.toFixed(2)} you entered. ${((k) => { while (k > 0 && floorArea(form(k)) / A > o.far + 0.005) k--; return k ? `Reduce floors to ${k}.` : "Even one floor of this shape is too much: make it smaller."; })(o.floors - 1)}`);
+  if (limit && counted > limit.m + 0.01) problems.push(`Height is ${counted.toFixed(1)} m, above ${limit.m} m. ${limit.why}.`);
+  return { setbacks: sb, envelope, parts, stilt, footprint: fp, coverage: fp / A, builtUp, far, farLimit: o.far, height, limit, frontEdge: F, problems };
 }
 
 /** Looks for a rectangle of this size on open ground, squared up to the nearest road. Closest to `near` wins. */
