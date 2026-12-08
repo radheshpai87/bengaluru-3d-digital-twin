@@ -4,7 +4,9 @@
   "private": true,
   "license": "MIT",
   "scripts": {
+    "predev": "node scripts/map-worker.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/map-worker.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
