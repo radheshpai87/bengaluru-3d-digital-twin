@@ -1,0 +1,15 @@
+"use client";
+import { useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
+
+const TYPE = 70, ERASE = 32, HOLD = 2200, GAP = 320; // milliseconds
+/** Types each phrase in turn, for as long as the page is open. It waits while the pointer is on it, and stays still for people who ask for less motion. */
+export function Typed({ words, className = "" }: { words: readonly string[]; className?: string }) {
+  const calm = useReducedMotion(), [s, set] = useState({ i: 0, n: words[0].length, back: false }), [wait, setWait] = useState(false), word = words[s.i], full = !s.back && s.n === word.length;
+  useEffect(() => {
+    if (calm || wait) return;
+    const t = setTimeout(() => set(full ? { ...s, back: true } : s.back && s.n === 0 ? { i: (s.i + 1) % words.length, n: 0, back: false } : { ...s, n: s.n + (s.back ? -1 : 1) }), full ? HOLD : s.back ? (s.n ? ERASE : GAP) : TYPE);
+    return () => clearTimeout(t);
+  }, [s, full, calm, wait, words]);
+  return <span onPointerEnter={() => setWait(true)} onPointerLeave={() => setWait(false)} className={`block whitespace-nowrap ${className}`}>{calm ? words[0] : word.slice(0, s.n)}<span className={`ml-[0.06em] inline-block h-[0.82em] w-[0.07em] translate-y-[0.1em] bg-current motion-reduce:hidden ${full ? "animate-caret" : ""}`} /></span>;
+}

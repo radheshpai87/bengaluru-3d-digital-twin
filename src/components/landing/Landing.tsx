@@ -4,6 +4,7 @@ import { ArrowRight, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Typed } from "@/components/landing/Typed";
 import { Footer } from "@/components/site/Frame";
 import { Picture, Shot } from "@/components/site/Shot";
 import { Logo } from "@/components/ui/bits";
@@ -22,10 +23,10 @@ function Nav({ signedIn }: { signedIn: boolean }) {
     <motion.header animate={{ y: hide ? -90 : 0 }} transition={{ duration: 0.28, ease: [0.3, 0, 0.2, 1] }} className="fixed inset-x-0 top-0 z-50 px-3 pt-3 md:px-6">
       <div className={`mx-auto flex h-14 max-w-7xl items-center justify-between rounded-sheet border px-3 transition-[background-color,border-color,box-shadow] duration-300 md:px-4 ${solid || open ? "border-line bg-panel shadow-sheet" : "border-transparent"}`}>
         <Link href="/" aria-label="Naksha home"><Logo /></Link>
-        <nav aria-label="Page sections" className="hidden items-center md:flex">{NAV.map(([t, h]) => <a key={h} href={h} className="relative px-3.5 py-2 text-sm font-medium text-muted transition-colors hover:text-ink">{t}{at === h && <motion.span layoutId="nav" className="absolute inset-x-3.5 bottom-0.5 h-0.5 bg-accent" />}</a>)}</nav>
-        <div className="flex items-center gap-1"><ThemeToggle /><Link href={signedIn ? "/studio" : "/login"} className="btn-quiet hidden sm:inline-flex">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary hidden sm:inline-flex">Open the map</Link><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" className="grid h-10 w-10 place-items-center md:hidden">{open ? <X size={20} /> : <Menu size={20} />}</button></div>
+        <nav aria-label="Page sections" className="hidden items-center lg:flex">{NAV.map(([t, h]) => <a key={h} href={h} className="relative px-3.5 py-2 text-sm font-medium text-muted transition-colors hover:text-ink">{t}{at === h && <motion.span layoutId="nav" className="absolute inset-x-3.5 bottom-0.5 h-0.5 bg-accent" />}</a>)}</nav>
+        <div className="flex items-center gap-1"><ThemeToggle /><Link href={signedIn ? "/studio" : "/login"} className="btn-quiet hidden sm:inline-flex">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary hidden sm:inline-flex">Open the map</Link><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" className="grid h-10 w-10 place-items-center lg:hidden">{open ? <X size={20} /> : <Menu size={20} />}</button></div>
       </div>
-      <AnimatePresence>{open && <motion.nav initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="sheet mt-2 p-2 md:hidden">{NAV.map(([t, h]) => <a key={h} href={h} onClick={() => setOpen(false)} className="block rounded-md px-3 py-3 font-medium">{t}</a>)}<Link href="/login" className="block rounded-md px-3 py-3 font-medium">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary mt-1 w-full">Open the map</Link></motion.nav>}</AnimatePresence>
+      <AnimatePresence>{open && <motion.nav initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="sheet mt-2 p-2 lg:hidden">{NAV.map(([t, h]) => <a key={h} href={h} onClick={() => setOpen(false)} className="block rounded-md px-3 py-3 font-medium">{t}</a>)}<Link href="/login" className="block rounded-md px-3 py-3 font-medium">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary mt-1 w-full">Open the map</Link></motion.nav>}</AnimatePresence>
     </motion.header>
   );
 }
@@ -36,28 +37,32 @@ function usePlate(i: number, p: MotionValue<number>) {
   return { y: useTransform(t, (v) => `${(-(i - (n - 1) / 2) * v * LIFT) / 6}%`), o: useTransform(t, [0.5, 1], [0, 1]) };
 }
 function Plate({ k, i, p }: { k: LayerKey; i: number; p: MotionValue<number> }) {
-  return <motion.div style={{ y: usePlate(i, p).y, zIndex: i }} className="absolute inset-0 will-change-transform"><Shot name={`layers/${k}`} alt="" sizes="(max-width: 768px) 70vw, 74vw" className="object-contain" /></motion.div>;
+  return <motion.div style={{ y: usePlate(i, p).y, zIndex: i }} className="absolute inset-0 will-change-transform"><Shot name={`layers/${k}`} alt="" sizes="(max-width: 768px) 70vw, 66vw" className="object-contain" /></motion.div>;
 }
 /** Names sit above every plate, so no layer hides another's label. */
 function PlateName({ k, i, p }: { k: LayerKey; i: number; p: MotionValue<number> }) {
   const { y, o } = usePlate(i, p);
   return <motion.div style={{ y, opacity: o }} className="pointer-events-none absolute inset-0 z-20 hidden md:block"><span className="absolute left-[95%] top-[54%] flex items-center gap-3 whitespace-nowrap font-display text-xl font-semibold"><span className="h-px w-12 bg-ink/50" />{LAYER_LABEL[k]}</span></motion.div>;
 }
-function Hero({ meta }: { meta: Meta | null }) {
-  const ref = useRef<HTMLElement>(null), calm = useReducedMotion(), { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] }), text = useTransform(p, [0.05, 0.2], [1, 0]), up = useTransform(p, [0.05, 0.2], [0, -50]), scale = useTransform(p, [0, 0.25, 0.8], [1, 0.86, 0.7]), x = useTransform(p, [0.02, 0.25], ["0%", "-12%"]), late = useTransform(p, [0.66, 0.78], [0, 1]), whole = useTransform(p, [0.15, 0.24], [1, 0]), click = useTransform(p, (v) => (v > 0.12 ? "none" : "auto")), [layers, setLayers] = useState(false);
+const BY = ["layer by layer.", "street by street.", "lake by lake.", "shadow by shadow.", "station by station.", "signal by signal.", "plot by plot."] as const;
+function Hero({ meta, signedIn }: { meta: Meta | null; signedIn: boolean }) {
+  const ref = useRef<HTMLElement>(null), calm = useReducedMotion(), { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] }), text = useTransform(p, [0.05, 0.2], [1, 0]), up = useTransform(p, [0.05, 0.2], [0, -50]), scale = useTransform(p, [0, 0.25, 0.8], [1, 0.86, 0.7]), go = useTransform(p, [0.02, 0.25], [0, 1]), x = useTransform(go, (v) => `calc(var(--slide) * ${v})`), y = useTransform(go, (v) => `calc(var(--rise) * ${v})`), late = useTransform(p, [0.66, 0.78], [0, 1]), whole = useTransform(p, [0.15, 0.24], [1, 0]), click = useTransform(p, (v) => (v > 0.12 ? "none" : "auto")), [layers, setLayers] = useState(false);
   // The whole model comes first. Its seven separate layers are fetched once the page is at rest, or as soon as someone scrolls.
   useEffect(() => { const go = () => setLayers(true); let t: ReturnType<typeof setTimeout> | undefined; const rest = () => { t = setTimeout(go, 1800); }; if (document.readyState === "complete") rest(); else addEventListener("load", rest, { once: true }); addEventListener("scroll", go, { once: true, passive: true }); return () => { clearTimeout(t); removeEventListener("load", rest); removeEventListener("scroll", go); }; }, []);
   return (
     <section ref={ref} id="model" className={calm ? "" : "h-[320vh]"}>
       <div className={`${calm ? "relative min-h-dvh" : "sticky top-0 h-dvh"} overflow-hidden`}>
         <div className="absolute inset-0 opacity-60 [background-image:linear-gradient(rgb(var(--line)/.6)_1px,transparent_1px),linear-gradient(90deg,rgb(var(--line)/.6)_1px,transparent_1px)] [background-size:80px_80px] [mask-image:radial-gradient(circle_at_65%_55%,#000,transparent_70%)]" aria-hidden />
-        <div className="absolute left-1/2 top-[66%] aspect-[16/10] w-[150vw] -translate-x-1/2 -translate-y-1/2 md:left-[69%] md:top-[50%] md:w-[74vw] md:max-w-[1400px]"><motion.div style={calm ? undefined : { scale, x }} className="h-full w-full">{layers && LAYERS.map((k, i) => <Plate key={k} k={k} i={i} p={p} />)}{LAYERS.map((k, i) => <PlateName key={k} k={k} i={i} p={p} />)}<motion.div style={calm ? undefined : { opacity: whole }} className="absolute inset-0 z-10"><Shot name="layers/all" alt="Halasuru, Bengaluru, as a round 3D model with its lake, metro line and trees" priority sizes="(max-width: 768px) 70vw, 74vw" className="object-contain" /></motion.div></motion.div></div>
+        <div className="absolute left-1/2 top-[--mid] aspect-[16/10] w-[150vw] -translate-x-1/2 -translate-y-1/2 [--mid:max(68dvh,31rem+36vw)] [--rise:calc(52dvh-var(--mid))] [--slide:0%] md:left-[72%] md:w-[66vw] md:[--mid:48dvh] md:[--slide:-18%] md:max-w-[1250px]"><motion.div style={calm ? undefined : { scale, x, y }} className="h-full w-full">{layers && LAYERS.map((k, i) => <Plate key={k} k={k} i={i} p={p} />)}{LAYERS.map((k, i) => <PlateName key={k} k={k} i={i} p={p} />)}<motion.div style={calm ? undefined : { opacity: whole }} className="absolute inset-0 z-10"><Shot name="layers/all" alt="Halasuru, Bengaluru, as a round 3D model with its lake, metro line and trees" priority sizes="(max-width: 768px) 70vw, 66vw" className="object-contain" /></motion.div></motion.div></div>
         <motion.div style={calm ? undefined : { opacity: text, y: up, pointerEvents: click }} className="relative mx-auto flex h-full max-w-7xl flex-col px-5 pt-28 md:justify-center md:px-10 md:pt-0">
-          <motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.2, 0, 0, 1] }} className="max-w-xl text-[clamp(2.7rem,6.4vw,5.6rem)] font-extrabold leading-[0.93]">Bengaluru in 3D, layer by layer.</motion.h1>
-          <motion.p initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="mt-5 max-w-sm text-lg leading-relaxed text-muted">{meta ? `${nf(meta.counts.buildings)} buildings` : "Every mapped building"}, with the streets, lakes, metro and trees around them, in one 3D map of Bengaluru (Bangalore) you can walk through and plan on.</motion.p>
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="mt-7 flex flex-wrap gap-3"><Link href="/studio" className="btn-primary h-12 px-6 text-base">Open the map<ArrowRight size={18} /></Link></motion.div>
+          <motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.2, 0, 0, 1] }} aria-label="Bengaluru in 3D, layer by layer." className="text-[min(11vw,2.7rem)] md:text-[clamp(2.7rem,6.4vw,5.6rem)] font-extrabold leading-[0.93]"><span className="block md:max-w-[5.6em]">Bengaluru <br className="hidden md:block" />in 3D,</span> <Typed words={BY} className="mt-[0.18em] text-[0.6em] leading-[1.15] text-accent md:text-[0.52em]" /></motion.h1>
+          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="mt-4 space-y-3 leading-relaxed text-muted md:mt-5 md:max-w-[min(27rem,34vw)] md:space-y-4 md:text-lg">
+            <p>{meta ? `${nf(meta.counts.buildings)} buildings` : "Every mapped building"}, with the streets, lakes, metro and trees around them, in one 3D map of Bengaluru (Bangalore) you can walk through and plan on.</p>
+            <p>Lift any place into 29 layers, follow the sun through the day, see where rain collects, and try a new building on open ground.</p>
+          </motion.div>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 md:mt-8 md:max-w-[34vw]"><Link href="/studio" className="btn-primary h-12 px-6 text-base">Open the map<ArrowRight size={18} /></Link>{!signedIn && <span className="text-sm text-muted">Free with an account</span>}</motion.div>
         </motion.div>
-        {!calm && <motion.p style={{ opacity: late }} className="absolute bottom-8 left-5 max-w-xs font-display text-xl font-bold leading-snug md:bottom-14 md:left-10 md:text-3xl">In the app, any place lifts into a tower of 29 layers, from the drains below to the sun above.</motion.p>}
+        {!calm && <motion.p style={{ opacity: late }} className="absolute bottom-8 left-5 max-w-xs font-display text-xl font-bold leading-snug md:bottom-14 md:left-[max(2.5rem,50vw-37.5rem)] md:text-3xl">In the app, any place lifts into a tower of 29 layers, from the drains below to the sun above.</motion.p>}
       </div>
     </section>
   );
@@ -112,7 +117,7 @@ export default function Landing({ meta, signedIn }: { meta: Meta | null; signedI
   useEffect(() => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const l = new Lenis({ autoRaf: true, lerp: 0.11, anchors: { offset: 0 } }); return () => l.destroy(); }, []);
   return (
     <><a href="#model" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-panel focus:p-3">Skip to content</a><Nav signedIn={signedIn} />
-      <main><Hero meta={meta} /><Walk /><SunDemo /><Water meta={meta} /><Build /><Rush /><More /><Data meta={meta} />
+      <main className="overflow-x-clip"><Hero meta={meta} signedIn={signedIn} /><Walk /><SunDemo /><Water meta={meta} /><Build /><Rush /><More /><Data meta={meta} />
         <section className="relative overflow-hidden"><div className="absolute inset-0"><Shot name="city" alt="" className="object-cover" /><div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/80 to-bg/10" /></div><Reveal className="relative mx-auto max-w-7xl px-5 py-32 md:px-10 md:py-48"><h2 className="max-w-2xl text-5xl font-extrabold leading-[0.95] md:text-7xl">Find your street.</h2><p className="mt-5 max-w-sm text-lg text-muted">It runs in your browser. All you need is a free account.</p><Link href="/studio" className="btn-primary mt-8 h-12 px-6 text-base">Open the map<ArrowRight size={18} /></Link></Reveal></section></main>
       <Footer built={meta?.built} /></>
   );
