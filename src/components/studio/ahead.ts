@@ -1,3 +1,4 @@
 /** Fetches the map's code before it is asked for: when someone points at a link to it, or has nothing else to wait for. */
 export const fetchStudio = () => { void import("./Studio").catch(() => {}); };
-export const whenIdle = (f: () => void, after: number) => { const t = setTimeout(() => { if ("requestIdleCallback" in window) requestIdleCallback(f, { timeout: 4000 }); else f(); }, after); return () => clearTimeout(t); };
+/** Waits until nobody has scrolled, typed or moved the pointer for a while. Starting the map's code takes a moment, and that must not land in the middle of a scroll. */
+export const whenIdle = (f: () => void, after: number) => { let t: ReturnType<typeof setTimeout>; const kinds = ["scroll", "wheel", "pointermove", "touchmove", "keydown"] as const, stop = () => { clearTimeout(t); for (const k of kinds) removeEventListener(k, again); }, go = () => { stop(); if ("requestIdleCallback" in window) requestIdleCallback(f); else f(); }, again = () => { clearTimeout(t); t = setTimeout(go, Math.max(after, 2500)); }; for (const k of kinds) addEventListener(k, again, { passive: true }); t = setTimeout(go, after); return stop; };
