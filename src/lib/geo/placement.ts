@@ -39,7 +39,7 @@ export function checkPlot(ring: Ring, s: SiteModel): Placement {
   for (const d of s.decks) {
     if (far(d.line, 30)) continue;
     const g = ringLine(ring, d.line) - d.w / 2;
-    if (g < 0) block(d.k === "metro" ? "Under a metro viaduct" : "Under a flyover", `${d.name || "An elevated structure"} passes over the plot.`);
+    if (g < 0) block(d.k === "metro" ? "Under a metro viaduct" : d.k === "rail" ? "On a railway bridge" : Math.max(...d.z) < 1 ? "On a bridge" : d.fill ? "On the ramp of a bridge" : "Under a flyover", `${d.name || "An elevated structure"} passes over the plot.`);
     else if (d.k === "metro" && g < METRO_CLEAR) check("Next to the metro", `${g.toFixed(0)} m from the viaduct. Ask BMRCL what clearance and approval it needs.`);
   }
   for (const m of s.metro) if (m.underground && !far(m.line, 20) && ringLine(ring, m.line) < 20) { check("Above or beside a metro tunnel", `${m.l} Line runs underground here. Deep foundations and basements need BMRCL's agreement.`); break; }

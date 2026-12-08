@@ -9,7 +9,7 @@ export interface Building { id: number; name?: string; h: number; hs: HeightSour
 export interface Road { name?: string; c: string; w: number; bridge: boolean; tunnel: boolean; line: P[] }
 export interface Patch { k: string; name?: string; rings: Ring[] }
 export interface Drain { k: "primary" | "secondary"; name?: string; line: P[] }
-export interface Deck { k: "metro" | "road" | "foot"; name: string; color: string; w: number; building: boolean; line: P[]; z: number[] }
+export interface Deck { k: "metro" | "road" | "foot" | "rail"; name: string; color: string; w: number; building: boolean; line: P[]; z: number[]; /** A road climbing to a bridge on a solid bank. */ fill?: boolean }
 export interface Pier { at: P; h: number; generated: boolean; metro: boolean }
 export interface Tree { at: P; h: number; r: number }
 export interface Place { name: string; c: string; at: P }

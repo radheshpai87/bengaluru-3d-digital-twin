@@ -66,12 +66,18 @@ export function path(line: P[], step: number, z?: number[]) {
 }
 const unit = (a: P, b: P): P | null => { const x = b[0] - a[0], y = b[1] - a[1], L = Math.hypot(x, y); return L < 1e-6 ? null : [x / L, y / L]; };
 
+/** Rounds a mapped road: it still goes through every point, but bends instead of turning corners. Sharp turns stay, because they are real. */
+export function curve(l: P[]): P[] {
+  if (l.length < 3) return l; const dir = l.slice(1).map((b, i) => unit(l[i], b) ?? ([1, 0] as P)), way = l.map((_, i): P | null => { if (!i || i === l.length - 1) return null; const [a, b] = [dir[i - 1], dir[i]], c = a[0] * b[0] + a[1] * b[1]; return c > 0.64 && c < 0.9997 ? unit([0, 0], [a[0] + b[0], a[1] + b[1]]) : null; }), out: P[] = [];
+  for (let i = 0; i + 1 < l.length; i++) { const b = l[i], c = l[i + 1], L = Math.hypot(c[0] - b[0], c[1] - b[1]), u = way[i], v = way[i + 1]; out.push(b); if ((!u && !v) || L < 4) continue; const s = u ?? dir[i], e = v ?? dir[i], n = Math.min(24, Math.ceil(L / 6)); for (let k = 1; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t, h = [2 * t3 - 3 * t2 + 1, (t3 - 2 * t2 + t) * L, 3 * t2 - 2 * t3, (t3 - t2) * L]; out.push([h[0] * b[0] + h[1] * s[0] + h[2] * c[0] + h[3] * e[0], h[0] * b[1] + h[1] * s[1] + h[2] * c[1] + h[3] * e[1]]); } }
+  out.push(l[l.length - 1]); return out;
+}
 /** A flat strip draped on the ground. Round caps hide the joints between road segments. */
 export function ribbon(m: Mesher, line: P[], w: number, y: Ground, caps = true, step = 10) {
   const { p, side } = path(line, step), s = m.count;
   p.forEach((q, i) => { for (const k of [1, -1]) { const e: P = [q[0] + (side[i][0] * w * k) / 2, q[1] + (side[i][1] * w * k) / 2]; m.vert(e[0], y(e), -e[1], 0, 1, 0, (k * w) / 2, i); } });
   for (let i = 0; i + 1 < p.length; i++) { const a = s + i * 2; m.idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
-  if (caps) for (const e of [p[0], p[p.length - 1]]) { const c = m.vert(e[0], y(e), -e[1], 0, 1, 0, 0, 0), N = 10; for (let i = 0; i <= N; i++) { const t = (i / N) * 2 * Math.PI, q: P = [e[0] + (Math.cos(t) * w) / 2, e[1] + (Math.sin(t) * w) / 2]; m.vert(q[0], y(q), -q[1], 0, 1, 0, w / 2, 0); if (i) m.idx.push(c, c + i, c + i + 1); } }
+  if (caps) for (const e of [p[0], p[p.length - 1]]) { const c = m.vert(e[0], y(e), -e[1], 0, 1, 0, 0, 0), N = w > 5 ? 18 : 10; for (let i = 0; i <= N; i++) { const t = (i / N) * 2 * Math.PI, q: P = [e[0] + (Math.cos(t) * w) / 2, e[1] + (Math.sin(t) * w) / 2]; m.vert(q[0], y(q), -q[1], 0, 1, 0, w / 2, 0); if (i) m.idx.push(c, c + i, c + i + 1); } }
 }
 
 /** A pipe through points [east, height, north]. `end` is the radius at the far end as a share of the start, so a short one makes an arrowhead. */

@@ -6,7 +6,7 @@ import { Shape } from "./mesher";
 /** A deck rests on solid, walled fill until it is this high. Beyond that it stands on pillars. */
 const FILL = 2.9, RAIL = 0.92, KERB = 0.42;
 type Cut = [side: number, up: number][];
-interface At { p: P; n: P; y: number; z: number; w: number; s: number; /** Another deck at the same height carries on from this edge, so there is no wall. */ open: [left: boolean, right: boolean]; /** Half the way to a twin track. */ twin: [left: number, right: number] }
+interface At { p: P; n: P; y: number; z: number; w: number; s: number; fill: boolean; /** Another deck at the same height carries on from this edge, so there is no wall. */ open: [left: boolean, right: boolean]; /** Half the way to a twin track. */ twin: [left: number, right: number] }
 export interface Flyover { concrete: Shape; tar: Shape; marks: Shape; /** Track bed. */ bed: Shape; rails: Shape; stripes: Map<string, Shape>; shade: Shape; /** Where a lamp can stand: on the outer edge, with the way to the road. */ lamps: { at: P; in: P; z: number }[] }
 const ramp = (x: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -31,18 +31,19 @@ export function flyover(decks: Decks, posts: Post[], ground: Ground, o: { bold?:
   const out: Flyover = { concrete: new Shape(), tar: new Shape(), marks: new Shape(), bed: new Shape(), rails: new Shape(), stripes: new Map(), shade: new Shape(), lamps: [] }, { concrete, tar, marks, bed, rails, shade } = out, stripe = (c: string) => { let m = out.stripes.get(c); if (!m) out.stripes.set(c, (m = new Shape())); return m; };
   for (const [me, sp] of decks.spans.entries()) {
     const L = sp.line, N = L.length; let s = 0;
-    const a: At[] = L.map((p, i) => { const b = L[Math.max(0, i - 1)], c = L[Math.min(N - 1, i + 1)], D = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1, n: P = [-(c[1] - b[1]) / D, (c[0] - b[0]) / D]; if (i) s += Math.hypot(p[0] - L[i - 1][0], p[1] - L[i - 1][1]); return { p, n, y: ground(p) + sp.z[i], z: sp.z[i], w: sp.w[i], s, open: [false, false], twin: [0, 0] }; });
-    if (sp.k !== "foot") for (const q of a) for (const e of [0, 1] as const) {
+    const a: At[] = L.map((p, i) => { const b = L[Math.max(0, i - 1)], c = L[Math.min(N - 1, i + 1)], D = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1, n: P = [-(c[1] - b[1]) / D, (c[0] - b[0]) / D]; if (i) s += Math.hypot(p[0] - L[i - 1][0], p[1] - L[i - 1][1]); return { p, n, y: ground(p) + sp.z[i], z: sp.z[i], w: sp.w[i], s, fill: sp.fill[i] > 0, open: [false, false], twin: [0, 0] }; });
+    if (sp.k === "road" || sp.k === "metro") for (const q of a) for (const e of [0, 1] as const) {
       const k = e ? -1 : 1, edge: P = [q.p[0] + q.n[0] * k * (q.w / 2 - 0.25), q.p[1] + q.n[1] * k * (q.w / 2 - 0.25)]; q.open[e] = decks.near(edge, 13).some((h) => h.s !== me && decks.spans[h.s].k === sp.k && Math.abs(h.z - q.z) < 1.1 && h.d < h.w / 2 - 0.1);
       if (sp.k === "metro") { const t = decks.near(q.p, 6.4).find((h) => h.s !== me && decks.spans[h.s].k === "metro" && Math.abs(h.z - q.z) < 0.7 && h.d > 2.4 && Math.abs(h.dir[0] * q.n[1] - h.dir[1] * q.n[0]) > 0.96 && (h.dir[0] * q.n[1] - h.dir[1] * q.n[0] > 0 ? -h.off : h.off) * k > 0); if (t) { q.twin[e] = t.d / 2 + 0.12; /* a little over the middle, so no light shows between the halves */ q.open[e] = true; } }
     }
     // a wall that would stop for one step only flickers, so short openings close
     for (const e of [0, 1]) for (let i = 1; i + 1 < N; i++) if (a[i].open[e] && !a[i - 1].open[e] && !a[i + 1].open[e]) a[i].open[e] = false;
-    const body = sp.k === "road" ? road : sp.k === "metro" ? track : slab, solid = (x: At, y: At) => sp.k === "road" && Math.max(x.z, y.z) < FILL;
+    if (sp.k === "rail") { girders(out, a); continue; }
+    const body = sp.k === "road" ? road : sp.k === "metro" ? track : slab, solid = (x: At, y: At) => sp.k === "road" && ((x.fill && y.fill) || Math.max(x.z, y.z) < FILL);
     stretches(a, (x, y) => !solid(x, y), (part) => { sweep(concrete, part, body); lid(concrete, part[0], body(part[0]), -1); lid(concrete, part[part.length - 1], body(part[part.length - 1]), 1); });
     stretches(a, solid, (part) => { sweep(concrete, part, fill); lid(concrete, part[0], fill(part[0]), -1); lid(concrete, part[part.length - 1], fill(part[part.length - 1]), 1); });
     stretches(a, (x, y) => x.z + y.z > 1.6, (part) => sweep(shade, part, (q) => [[-q.w * 0.5, 0.12 - q.z], [q.w * 0.5, 0.12 - q.z]]));
-    if (sp.k === "foot") { for (const k of [-1, 1]) for (const v of [0.5, 1.05]) sweep(rails, a, (q) => { const l = k * (q.w / 2 - 0.08); return [[l - 0.035, v], [l - 0.035, v + 0.07], [l + 0.035, v + 0.07], [l + 0.035, v], [l - 0.035, v]]; }); continue; }
+    if (sp.k === "foot") { skywalk(out, a, ground, stripe("#7fa3b3")); continue; }
     // the wall on each edge: wide at the foot, narrow on top, and it sinks away where a ramp meets the street
     for (const e of [0, 1] as const) stretches(a, (x, y) => !(x.open[e] && y.open[e]) && !(sp.k === "metro" && (x.open[e] || y.open[e])), (part, first, last) => {
       const from = part[0].s, to = part[part.length - 1].s; if (sp.k === "road" && to - from < 45 && (first > 0 || last < N - 1)) return; // a few metres of wall between two joining roads is only in the way
@@ -65,6 +66,27 @@ export function flyover(decks: Decks, posts: Post[], ground: Ground, o: { bold?:
   }
   for (const t of posts) pillar(concrete, t, ground);
   return out;
+}
+
+const between = (a: At[], d: number): At => { let i = 0; while (i + 2 < a.length && a[i + 1].s < d) i++; const x = a[i], y = a[i + 1], t = Math.max(0, Math.min(1, (d - x.s) / (y.s - x.s || 1))), f = (u: number, v: number) => u + (v - u) * t; return { ...x, p: [f(x.p[0], y.p[0]), f(x.p[1], y.p[1])], n: [f(x.n[0], y.n[0]), f(x.n[1], y.n[1])], y: f(x.y, y.y), z: f(x.z, y.z), w: f(x.w, y.w), s: d }; };
+/** An upright, `l` to the left of the middle. */
+function column(m: Shape, q: At, l: number, r: number, from: number, to: number, K = 10) { const s = m.count, c: P = [q.p[0] + q.n[0] * l, q.p[1] + q.n[1] * l]; for (let k = 0; k <= K; k++) { const t = ((k + 0.5) / K) * 2 * Math.PI, x = Math.cos(t), z = Math.sin(t); m.vert(c[0] + x * r, from, -c[1] + z * r, x, 0, z); m.vert(c[0] + x * r, to, -c[1] + z * r, x, 0, z); if (k) { const i = s + k * 2; m.idx.push(i - 2, i - 1, i + 1, i - 2, i + 1, i); } } }
+const bar = (l: number, v: number, w: number, h: number): Cut => [[l - w / 2, v], [l - w / 2, v + h], [l + w / 2, v + h], [l + w / 2, v], [l - w / 2, v]];
+/** A footbridge: steps up, a level walk under a light roof, and columns where the two meet. The route is mapped, its looks are typical for the city. */
+function skywalk(o: Flyover, a: At[], ground: Ground, roof: Shape) {
+  const climbs = (x: At, y: At) => Math.abs(y.z - x.z) > 0.18 * (y.s - x.s), side = (q: At) => q.w / 2 - 0.08;
+  for (const k of [-1, 1]) for (const v of [0.55, 1.1]) sweep(o.rails, a, (q) => bar(k * side(q), v, 0.07, 0.07));
+  stretches(a, (x, y) => !climbs(x, y), (part) => {
+    sweep(o.concrete, part, slab); for (const [q, w] of [[part[0], -1], [part[part.length - 1], 1]] as const) lid(o.concrete, q, slab(q).slice(1), w); const L = part[part.length - 1].s, S = part[0].s; if (part[0].z < 2.6 && part[part.length - 1].z < 2.6) return;
+    sweep(roof, part, (q) => { const h = q.w / 2 + 0.3; return [[-h, 2.5], [-h * 0.55, 2.84], [0, 2.95], [h * 0.55, 2.84], [h, 2.5], [h, 2.44], [h * 0.55, 2.78], [0, 2.89], [-h * 0.55, 2.78], [-h, 2.44], [-h, 2.5]]; });
+    const n = Math.max(1, Math.round((L - S) / 3.2)); for (let i = 0; i <= n; i++) { const q = between(part, S + ((L - S) * i) / n); for (const k of [-1, 1]) column(o.rails, q, k * side(q), 0.05, q.y, q.y + 2.62, 6); }
+    const legs = Math.max(1, Math.ceil((L - S) / 45)); for (let i = 0; i <= legs; i++) { const q = between(part, S + 0.7 + ((L - S - 1.4) * i) / legs), g = ground(q.p); if (q.z > 2.6) for (const k of q.w > 2.4 ? [-1, 1] : [0]) column(o.concrete, q, k * (q.w / 2 - 0.45), 0.28, g - 0.5, q.y - 0.38); }
+  });
+  stretches(a, climbs, (part) => { for (let i = 0; i + 1 < part.length; i++) { const x = part[i], y = part[i + 1], n = Math.max(1, Math.round(Math.abs(y.z - x.z) / 0.18)); for (let k = 0; k < n; k++) { const u = between(part, x.s + ((y.s - x.s) * k) / n), v = between(part, x.s + ((y.s - x.s) * (k + 1)) / n), top = Math.max(u.y, v.y), step = [{ ...u, y: top }, { ...v, y: top }], c = (q: At): Cut => { const h = q.w / 2; return [[-h, 0], [h, 0], [h, -0.42], [-h, -0.42], [-h, 0]]; }; sweep(o.concrete, step, c); lid(o.concrete, step[0], c(step[0]).slice(1), -1); lid(o.concrete, step[1], c(step[1]).slice(1), 1); } } });
+}
+/** A railway bridge: the track lies between two steel plate girders with ribs. */
+function girders(o: Flyover, a: At[]) { if (a[a.length - 1].s > 160) return; /* that long, it is a raised line and not a bridge */
+  for (const k of [-1, 1]) { const l = (q: At) => k * (q.w / 2 - 0.1); sweep(o.rails, a, (q) => bar(l(q), -0.5, 0.1, 1.7)); for (const v of [-0.3, 1.2]) sweep(o.rails, a, (q) => bar(l(q), v, 0.42, 0.09)); for (const [q, w] of [[a[0], -1], [a[a.length - 1], 1]] as const) lid(o.rails, q, bar(l(q), -0.5, 0.42, 1.79).slice(0, 4), w); const L = a[a.length - 1].s; for (let d = 1; d < L; d += 2) { const q = between(a, d), e = between(a, Math.min(L, d + 0.08)); sweep(o.rails, [q, e], (x) => bar(l(x), -0.3, 0.36, 1.5)); } }
 }
 
 /** A round column and, above it, a cap that widens to hold the girders. */

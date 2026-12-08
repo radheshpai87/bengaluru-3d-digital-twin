@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { cutSpan, Decks, joinDecks, placePosts } from "../geo/decks";
+import { cutSpan, Decks, joinDecks, placePosts, roadOnDeck } from "../geo/decks";
 import { area, bbox, ccw, centroid, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
 import { FLAG, type Building, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { flyover } from "./flyover";
-import { buildingsMesh, built, crown, trunkShape, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
+import { buildingsMesh, built, curve, crown, trunkShape, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
 import { trafficSample, TrafficView, type TrafficInfo } from "./cars";
@@ -123,11 +123,12 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     const d = new Mesher(); for (const l of s.drains) for (const c of clip(l.line, l.k === "primary" ? 5 : 2.6)) ribbon(d, c, l.k === "primary" ? 5 : 2.6, (p) => g(p) + 0.34); if (d.count) this.add("water", d.build(), this.mat({ color: 0x2b7f97, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), { tag: "drains" });
     // roads, wider classes on top so junctions read cleanly
     const kinds: Record<string, [Mesher, number]> = { path: [new Mesher(), 0.14], road: [new Mesher(), 0.18], major: [new Mesher(), 0.22], rail: [new Mesher(), 0.24] }, marks = new Mesher();
-    const raised = new Decks(joinDecks(s.decks)), over = (l: P[]) => { const i = Math.floor((l.length - 1) / 2), a = l[i], b = l[i + 1] ?? a; return raised.near([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 8).length > 0; }; // a culvert has no deck of its own: without this the road would have a hole
+    // A road that is a bridge, or climbs to one, is drawn as a deck. Here it would lie on the ground below itself. What has no deck, like a culvert, stays.
+    const high = roadOnDeck(s.decks), grounded = (line: P[]): P[][] => { const out: P[][] = []; let cur: P[] = []; for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue; const n = Math.ceil(L / 8), at = (t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; for (let k = 0; k < n; k++) { if (high(at((k + 0.5) / n), d)) { if (cur.length > 1) out.push(cur); cur = []; } else { if (!cur.length) cur.push(at(k / n)); if (k === n - 1) cur.push(b); else if (high(at((k + 1.5) / n), d)) cur.push(at((k + 1) / n)); } } } if (cur.length > 1) out.push(cur); return out; }, decked = s.decks.some((d) => d.k === "road");
     for (const r of s.roads) {
-      if (r.tunnel || (r.bridge && over(r.line))) continue;
+      if (r.tunnel) continue;
       const k = r.c === "standard_gauge" ? "rail" : ["motorway", "trunk", "primary", "secondary"].includes(r.c) ? "major" : ["footway", "path", "steps", "track", "cycleway", "pedestrian", "bridleway"].includes(r.c) ? "path" : "road";
-      for (const c of clip(r.line, r.w)) { ribbon(kinds[k][0], c, r.w, (p) => g(p) + kinds[k][1]); if (k === "major") this.dashes(marks, c, (p) => g(p) + 0.27); }
+      for (const c of (decked && (k === "major" || k === "road") ? grounded(r.line).map(curve) : [r.line]).flatMap((l) => clip(l, r.w))) { ribbon(kinds[k][0], c, r.w, (p) => g(p) + kinds[k][1]); if (k === "major") this.dashes(marks, c, (p) => g(p) + 0.27, r.w); }
     }
     Object.entries(kinds).forEach(([k, [m]], i) => { if (m.count) this.add("roads", m.build(), this.grain(this.mat({ polygonOffset: true, polygonOffsetFactor: -2 - i, polygonOffsetUnits: -2 - i }), 3.2, 0.26), { tag: k, order: 2 + i }); });
     if (marks.count) this.add("roads", marks.build(), this.mat({ polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -7 }), { tag: "mark", order: 7 });
@@ -166,7 +167,12 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     for (let i = 0; i < N && out.length; i++) { const a = ((i + 0.5) / N) * 2 * Math.PI, nx = Math.cos(a), ny = Math.sin(a), lim = R * Math.cos(Math.PI / N), sd = (p: P) => lim - p[0] * nx - p[1] * ny, next: Ring = []; out.forEach((p, k) => { const q = out[(k + 1) % out.length], s = sd(p), t = sd(q); if (s >= 0) next.push(p); if (s >= 0 !== t >= 0) { const u = s / (s - t); next.push([p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u]); } }); out = next; }
     return out;
   }
-  private dashes(m: Mesher, line: P[], y: Ground) { for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 2; d + 3 < L; d += 9) { const at = (t: number): P => [a[0] + ((b[0] - a[0]) * t) / L, a[1] + ((b[1] - a[1]) * t) / L]; ribbon(m, [at(d), at(d + 3)], 0.16, y, false, 10); } } }
+  /** Lane lines, three metres on and six off. They follow the road round its bends and stop short of both ends, where other roads meet it. */
+  private dashes(m: Mesher, line: P[], y: Ground, w: number) {
+    const at = [0]; for (let i = 1; i < line.length; i++) at.push(at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1])); const L = at[at.length - 1], lanes = Math.max(2, Math.round((w - 1) / 3.3)); let i = 0;
+    const put = (d: number): [P, P] => { while (i + 2 < line.length && at[i + 1] < d) i++; while (i && at[i] > d) i--; const a = line[i], b = line[i + 1], l = at[i + 1] - at[i] || 1, t = (d - at[i]) / l; return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]]; };
+    for (let d = Math.min(7, L * 0.2); d + 3 < L - Math.min(7, L * 0.2); d += 9) { const u = put(d), v = put(d + 3); for (let k = 1; k < lanes; k++) { const o = (k / lanes - 0.5) * (w - 0.8), q = ([p, n]: [P, P]): P => [p[0] + n[0] * o, p[1] + n[1] * o]; ribbon(m, [q(u), q(v)], 0.15, y, false, 10); } }
+  }
   private leaves() {
     const leaf = this.mat({ vertexColors: true, roughness: 1, map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide });
     // light both faces of a leaf card the same way, or half of every crown turns black

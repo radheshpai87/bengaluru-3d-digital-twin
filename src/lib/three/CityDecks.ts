@@ -34,7 +34,7 @@ export class CityDecks implements CustomLayerInterface {
   }
   private show(out: Solid[], at: Frame, key: string) {
     const dark = this.theme === "dark", p = SCENE[this.theme], group = new THREE.Group(); group.rotation.x = Math.PI / 2; const plain = (color: THREE.ColorRepresentation, pull = 0) => new THREE.MeshLambertMaterial({ color, polygonOffset: pull !== 0, polygonOffsetFactor: pull, polygonOffsetUnits: pull });
-    const paint = (n: string) => n === "shade" ? new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: dark ? 0.34 : 0.16, depthWrite: false }) : n === "concrete" ? plain(dark ? 0xa3b0a9 : p.deck) : n === "tar" ? plain(dark ? 0x66736d : 0x9ea6a3, -1) : plain(n === "marks" ? p.mark : n, -1);
+    const paint = (n: string) => n === "shade" ? new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: dark ? 0.34 : 0.16, depthWrite: false }) : n === "concrete" ? plain(dark ? 0xa3b0a9 : p.deck) : n === "tar" ? plain(dark ? 0x66736d : 0x9ea6a3, -1) : plain(n === "marks" ? p.mark : n === "steel" ? p.steel : n, -1);
     for (const s of out) { let m = this.mats.get(s.name); if (!m) this.mats.set(s.name, (m = paint(s.name))); const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(s.pos, 3)); g.setAttribute("normal", new THREE.BufferAttribute(s.nor, 3)); g.setIndex(new THREE.BufferAttribute(s.idx, 1)); const o = new THREE.Mesh(g, m); o.name = s.name; o.frustumCulled = false; if (s.name === "shade") o.renderOrder = -1; group.add(o); }
     this.drop(); this.scene.add(group); this.shown = { group, at, key, has: new Set(key.split(" ")) }; this.making = ""; this.map.triggerRepaint(); this.load();
   }

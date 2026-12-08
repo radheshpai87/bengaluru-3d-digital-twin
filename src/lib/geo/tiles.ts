@@ -26,7 +26,7 @@ export function geometry(ft: VectorTileFeature, f: Frame, x: number, y: number, 
   return ft.loadGeometry().map((r) => r.map((p) => f.fromMercator(ox + p.x * s, oy - p.y * s)));
 }
 /** A stretch of flyover or viaduct as the map stores it: a line, with a height for each point. */
-export function deckOf(p: Record<string, unknown>, line: P[] | undefined): Deck | null { const z = String(p.z).split(",").map((v) => +v / 10); return line && z.length === line.length ? { k: p.k as Deck["k"], name: String(p.n ?? ""), color: String(p.c), w: Number(p.w), building: p.b === 1, line, z } : null; }
+export function deckOf(p: Record<string, unknown>, line: P[] | undefined): Deck | null { const z = String(p.z).split(",").map((v) => +v / 10); return line && z.length === line.length ? { k: p.k as Deck["k"], name: String(p.n ?? ""), color: String(p.c), w: Number(p.w), building: p.b === 1, line, z, fill: p.f === 1 } : null; }
 /** Split MVT rings into polygons: a ring wound like the first one starts a new outline. */
 function polygons(rings: P[][]): Ring[][] {
   const out: Ring[][] = []; let sign = 0;
