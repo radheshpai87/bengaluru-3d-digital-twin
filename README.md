@@ -47,6 +47,20 @@ Each one has its colour key, what it found at this site, and where the figures c
 
 <br>
 
+## 🕰️ Watch the city grow up
+
+Eight models, from the walled town of 1791 to today, on one timeline. The first four are rebuilt from old maps that were fitted to today's streets: switch one on and the old sheet lies on the ground under the model.
+
+<table>
+<tr>
+<td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-1791-dark.webp"><img src="public/shots/history-1791-light.webp" alt="The walled town and the fort in 1791"></picture><br><b>1791</b><br>The Pete inside its wall and thorn hedge, and the fort.</td>
+<td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-1924-dark.webp"><img src="public/shots/history-1924-light.webp" alt="Bengaluru in 1924"></picture><br><b>1924</b><br>Railways, Malleswaram and Basavanagudi, and tanks that are gone.</td>
+<td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/history-2023-dark.webp"><img src="public/shots/history-2023-light.webp" alt="The city today, coloured by when each part was built on"></picture><br><b>Today</b><br>Coloured by when the ground was first built on.</td>
+</tr>
+</table>
+
+<br>
+
 ## 🚶 Walk it, then plan on it
 
 <table>
@@ -160,6 +174,8 @@ LOGIN=you@example.com:password BASE=http://localhost:3000 node scripts/shots.mjs
 | Trees | [Meta and WRI canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) | Positions are detected. Species are not known |
 | Road directions, junctions, signals | OpenStreetMap, via Overture Maps | 35,696 one-way roads and 1,443 signals. Timings are assumed |
 | Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Bridge heights are modelled: each one clears what it crosses, and the roads leading up to it climb. Road widths are typical for the kind of road unless mapped |
+| Bengaluru in 1791, 1843, 1924 and 1955 | Old maps on Wikimedia Commons, public domain | Streets, blocks, walls, lakes and large buildings are traced. Single houses, trees and heights are filled in |
+| Growth since 1985 | World Settlement Footprint Evolution, DLR, CC BY 4.0 | When land was first built on, not when a building went up |
 | Drains, lakes, lost lakes, wards | MOD Foundation, via [bengaluru-water-map](https://github.com/soniadas123/bengaluru-water-map) | **No licence is stated.** Ask them before any commercial use |
 | Sewers (optional) | [BWSSB, via OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru), listed as public domain | Routes and pipe size. Depth is not published, so it is drawn at a typical one |
 | Ground | Copernicus GLO-30 | 30 m terrain with buildings smoothed out |
@@ -184,6 +200,7 @@ Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to
 - **Shade, sky and roof sun come from the model.** They are as good as its heights, and buildings outside the circle are not counted. Wind is regional: it does not flow around these buildings.
 - **Traffic is simulated.** Nobody publishes vehicle counts for these streets. Vehicles follow the registered mix, the city-wide speed for that hour and an hourly pattern counted on nine roads for a 2015 study, so read it for where queues form, not for numbers. Signal timings, parked cars and turning bans are not in it.
 - **There is no traffic noise or outdoor comfort layer.** We found no open data for Bengaluru good enough to draw them honestly.
+- **The old cities are reconstructions.** The card beside each one says what its map shows and what is filled in. The plan of 1843 was a sketch, so places in it can be off by 50 m or more.
 - **Facades are drawn, not photographed.** Shape and height are data. Windows are for scale and can be turned off.
 - **Drains, wards and the water maps cover the Greater Bengaluru area**, not the rural taluks.
 
