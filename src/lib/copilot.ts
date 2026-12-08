@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { SHAPES, type Shape } from "./geo/shapes";
+import { FINISHES } from "./project";
 import { ANALYSES, SETS, type AnalysisKey, type SetKey } from "./three/layers";
 
 /** The only actions the copilot can take. The browser runs them; the server only relays the conversation. */
@@ -7,7 +9,7 @@ export const TOOLS = {
   open_site: { d: "Open a circular 3D site around coordinates. Needed before any site tool.", p: z.object({ lon: z.number(), lat: z.number(), radius: z.number().min(150).max(700).default(350), name: z.string().max(100) }) },
   describe_site: { d: "Facts about the open site: building counts, heights, ward, ground level, waterlogging score. It has no people, heat, wind, sun or walking figures: use show_plate for those.", p: z.object({}) },
   find_plot: { d: "Place a plot on open ground that passes the placement check, beside a road. Sizes in feet.", p: z.object({ width_ft: z.number().min(15).max(400), depth_ft: z.number().min(15).max(400) }) },
-  set_building: { d: "Change the building on the placed plot. Returns limits and problems.", p: z.object({ floors: z.number().int().min(1).max(30).optional(), far: z.number().min(0.5).max(4).optional(), road_width_m: z.number().min(3).max(40).optional() }) },
+  set_building: { d: "Change the building on the placed plot: shape, floors, parking under it, finish, boundary wall and gate width. Returns limits, problems, gate, access and parking.", p: z.object({ shape: z.enum(Object.keys(SHAPES) as [Shape, ...Shape[]]).optional(), parking_under: z.boolean().optional(), finish: z.enum(FINISHES).optional(), size_percent: z.number().min(50).max(100).optional(), wall_height_m: z.number().min(0).max(2.4).optional(), gate_width_m: z.number().min(2.4).max(9).optional(), floors: z.number().int().min(1).max(30).optional(), far: z.number().min(0.5).max(4).optional(), road_width_m: z.number().min(3).max(40).optional() }) },
   set_view: { d: "Change how the open site is shown.", p: z.object({ exploded: z.boolean().optional(), walk: z.boolean().optional(), shadows: z.boolean().optional(), sun_path: z.boolean().optional(), color: z.enum(["plain", "height", "use", "source", "flags"]).optional() }) },
   show_plate: { d: "Open the exploded view. Give a set to choose which plates are in it, or one plate to study it and read what it found here (heat, people, wind, walking time, hours of sun and so on).", p: z.object({ set: z.enum(Object.keys(SETS) as [SetKey, ...SetKey[]]).optional(), plate: z.enum(ANALYSES as [AnalysisKey, ...AnalysisKey[]]).optional() }) },
   set_time: { d: "Set the date (YYYY-MM-DD) and hour (0-23.99, India time) used for sun and shadows.", p: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), hour: z.number().min(0).max(23.99).optional() }) },

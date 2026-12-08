@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { area, bbox, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
+import { area, bbox, centroid, pointSeg, insidePoly, type P, type Ring } from "../geo/geometry";
 import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
-import { beam, buildingsMesh, crown, disc, extrude, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
+import { beam, buildingsMesh, crown, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
+import { drawProposal, type Proposal } from "./design";
 import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 
 export type { LayerKey, PlateInfo, PlateKey };
@@ -155,12 +156,15 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     return out;
   }
   private dashes(m: Mesher, line: P[], y: Ground) { for (let i = 0; i + 1 < line.length; i++) { const a = line[i], b = line[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 2; d + 3 < L; d += 9) { const at = (t: number): P => [a[0] + ((b[0] - a[0]) * t) / L, a[1] + ((b[1] - a[1]) * t) / L]; ribbon(m, [at(d), at(d + 3)], 0.16, y, false, 10); } } }
+  private leaves() {
+    const leaf = this.mat({ vertexColors: true, roughness: 1, map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide });
+    // light both faces of a leaf card the same way, or half of every crown turns black
+    leaf.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0")); }; return leaf;
+  }
   private buildTrees() {
     const t = this.site.trees, bins: number[][] = [[], [], []]; t.forEach((x, i) => bins[Math.floor(x.r * 2.999)].push(i));
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.8, 1, 5, 1, true), this.mat({}), t.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); trunk.userData.tag = "trunk";
-    const leaf = this.mat({ vertexColors: true, roughness: 1, map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide });
-    // light both faces of a leaf card the same way, or half of every crown turns black
-    leaf.onBeforeCompile = (q) => { q.fragmentShader = q.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0")); };
+    const leaf = (this.leaf = this.leaves());
     const width = (h: number, r: number) => h * (0.62 + 0.28 * r);
     bins.forEach((ids, v) => {
       if (!ids.length) return; const c = new THREE.InstancedMesh(crown(v + 1), leaf, ids.length); c.userData.tag = "crown"; c.userData.ids = ids; c.castShadow = true;
@@ -253,21 +257,22 @@ if(vWall.x>=0.){
     const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
     this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.6 : 3.4) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
     this.sky.intensity = (this.walk ? 1.25 : dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
-    const walk = !!this.walk; this.dome.visible = walk; const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
+    const walk = !!this.walk; this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.scene.fog = walk ? new THREE.Fog(bg, R * 0.3, R * 2.2) : null; this.touch();
   }
   private reshadow() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
 
   // ---------------------------------------------------------------- design
-  setDesign(plot: Ring | null, envelope: Ring, floors: number, floorH: number, ok = true) {
-    this.clear(this.design); if (plot) {
-      const g = this.ground; this.design.add(this.outline(plot, ok ? 0xe0457b : 0xe2574c, 0.7));
-      if (envelope.length) { const base = Math.max(...plot.map(g)), m = new Mesher(), e = new Mesher(); for (let i = 0; i < floors; i++) { extrude(m, [envelope], base + i * floorH + 0.28, base + (i + 1) * floorH, 0); extrude(e, [envelope], base + i * floorH, base + i * floorH + 0.28, 0); } extrude(e, [envelope], base + floors * floorH, base + floors * floorH + 0.9, 0);
-        for (const [x, c, o] of [[m, 0xe0457b, 0.86], [e, 0xffffff, 1]] as const) { const k = new THREE.Mesh(x.build(), this.mat({ color: c, transparent: o < 1, opacity: o, roughness: 0.5 })); k.castShadow = k.receiveShadow = true; this.design.add(k); } }
+  setDesign(x: Proposal | null) {
+    this.clear(this.design); this.hits = null; this.notes = []; this.middle = x ? centroid(x.ring) : null; if (x) {
+      const d = drawProposal(x, { ground: this.ground, night: this.uniforms.uNight, mat: (o) => this.mat(o), trees: (t) => this.planted(t) }), line = this.outline(x.ring, x.mass.problems.length ? 0xe2574c : 0xe0457b, 0.35, true); this.hits = d.blocked; this.design.add(...d.objects); this.notes = [line, ...d.guides]; this.design.add(...this.notes); for (const n of this.notes) n.visible = !this.walk;
     } this.reshadow();
   }
+  private middle: P | null = null; private hits: ((p: P) => boolean) | null = null; private notes: THREE.Object3D[] = [];
+  private planted(t: { at: P; h: number; r: number }[]) { const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.InstancedMesh((this.young ??= crown(2)), (this.leaf ??= this.leaves()), t.length), k = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.8, 1, 5, 1, true), this.mat({ color: 0x6b5844 }), t.length), col = new THREE.Color(0x7fa558); t.forEach((x, i) => { const y = this.ground(x.at) + 0.3, w = x.h * 0.7; c.setMatrixAt(i, m.compose(new THREE.Vector3(x.at[0], y + x.h * 0.04, -x.at[1]), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), x.r * 40), new THREE.Vector3(w, x.h, w))); c.setColorAt(i, col); k.setMatrixAt(i, m.compose(new THREE.Vector3(x.at[0], y + x.h * 0.2, -x.at[1]), q.identity(), new THREE.Vector3(0.03 * x.h, x.h * 0.46, 0.03 * x.h))); }); c.castShadow = k.castShadow = true; c.userData.keep = true; return [c, k]; }
+  private young: THREE.BufferGeometry | null = null; private leaf: THREE.MeshStandardMaterial | null = null;
   preview(ring: Ring | null, ok: boolean) { this.clear(this.hover); if (ring && ring.length > 1) { const c = ok ? 0x1fae74 : 0xe2574c; this.hover.add(this.outline(ring, c, 0.8)); if (ring.length > 2) { const m = new Mesher(); flat(m, [ring], (p) => this.ground(p) + 0.5); this.hover.add(new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthTest: false }))); } } this.touch(); }
-  private outline(r: Ring, color: number, w: number) { const m = new Mesher(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.01) ribbon(m, [a, b], w, (p) => this.ground(p) + 0.6, true, 6); }); const x = new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ color, depthTest: false })); x.renderOrder = 20; return x; }
-  private clear(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); }); }); g.clear(); }
+  private outline(r: Ring, color: number, w: number, deep = false) { const m = new Mesher(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.01) ribbon(m, [a, b], w, (p) => this.ground(p) + 0.6, true, 6); }); const x = new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ color, depthTest: deep, polygonOffset: deep, polygonOffsetFactor: -12, polygonOffsetUnits: -12 })); x.renderOrder = 20; return x; }
+  private clear(g: THREE.Object3D) { g.traverse((o) => { if (o.userData.keep) return; const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); }); }); g.clear(); }
 
   // ---------------------------------------------------------------- camera
   private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, f0: this.camera.fov, f1: this.walk ? this.camera.fov : this.explode.to ? FLAT : FOV, done }; this.touch(); }
@@ -342,18 +347,18 @@ if(vWall.x>=0.){
   private plateAt(cx: number, cy: number): PlateKey | null { const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, 1 - ((cy - r.top) / r.height) * 2), this.camera); const { origin: o, direction: d } = ray.ray; let best: PlateKey | null = null, m = Infinity; for (const k of this.shown()) { const p = this.groups[k].position, t = (p.y - o.y) / d.y; if (t > 0 && t < m && Math.hypot(o.x + d.x * t - p.x, o.z + d.z * t - p.z) < this.site.radius) { m = t; best = k; } } return best; }
 
   // ---------------------------------------------------------------- walking
-  startWalk(at?: P) {
+  startWalk(at?: P, look?: P) {
     if (this.walk) return; if (this.apart) { this.focused = null; this.explode.to = 0; this.camera.position.sub(this.controls.target).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((FOV * Math.PI) / 360)).add(this.controls.target); this.camera.fov = FOV; this.arrange(1); this.stepExplode(performance.now() + 10); this.setExtra("sunpath", this.wantPath); }
     const p = at && !this.blocked(at) ? at : this.streetNear([0, 0]), g = this.ground(p); this.controls.enabled = false;
-    const r = this.site.roads.find((x) => x.line.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)), i = r ? r.line.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) : 0, n = r ? r.line[i + 1] ?? r.line[i - 1] : ([p[0], p[1] + 1] as P), yaw = Math.atan2(-(n[0] - p[0]), n[1] - p[1]);
+    const r = this.site.roads.find((x) => x.line.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)), i = r ? r.line.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) : 0, n = r ? r.line[i + 1] ?? r.line[i - 1] : ([p[0], p[1] + 1] as P), yaw = look ? Math.atan2(-(look[0] - p[0]), look[1] - p[1]) : Math.atan2(-(n[0] - p[0]), n[1] - p[1]);
     const eye = new THREE.Vector3(p[0], g + EYE, -p[1]);
     this.go(eye, eye.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))), 1400, () => { this.walk = { yaw, pitch: 0, keys: new Set(), bob: 0 }; this.camera.near = 0.1; this.camera.fov = 68; this.resize(); this.light(); this.ev.walk?.(true); });
   }
-  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); this.go(...this.fit(this.home, 0), 1200, () => { this.controls.enabled = true; }); this.ev.walk?.(false); }
+  stopWalk() { const w = this.walk; if (!w) return; this.walk = null; if (document.pointerLockElement) document.exitPointerLock(); this.camera.near = 1; this.camera.fov = 38; this.resize(); this.light(); const back = () => { this.controls.enabled = true; }, c = this.middle; if (c) { const t = new THREE.Vector3(c[0], this.ground(c) + 4, -c[1]); this.go(t.clone().add(new THREE.Vector3(0.5, 0.75, 0.8).multiplyScalar(90)), t, 1200, back); } else this.go(...this.fit(this.home, 0), 1200, back); this.ev.walk?.(false); }
   key(k: string, on: boolean) { if (this.walk) { if (on) this.walk.keys.add(k); else this.walk.keys.delete(k); this.touch(); } }
   look(dx: number, dy: number) { if (!this.walk) return; this.walk.yaw -= dx * 0.0023; this.walk.pitch = Math.max(-1.3, Math.min(1.3, this.walk.pitch - dy * 0.0023)); this.touch(); }
   private streetNear(c: P): P { let best: P = c, m = Infinity; for (const r of this.site.roads) if (!r.bridge && !r.tunnel && r.c !== "standard_gauge") for (const p of r.line) { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < m && Math.hypot(...p) < this.site.radius * 0.95 && !this.blocked(p)) { m = d; best = p; } } return best; }
-  private blocked(p: P) { if (Math.hypot(p[0], p[1]) > this.site.radius - 1) return true; if (!this.visible.buildings) return false; const l = this.grid.get(`${Math.floor(p[0] / 12)},${Math.floor(p[1] / 12)}`); return !!l?.some((i) => { const r = this.site.buildings[i].rings; return insidePoly(p, r) || r.some((q) => q.some((a, j) => pointSeg(p, a, q[(j + 1) % q.length]) < BODY)); }); }
+  private blocked(p: P) { if (Math.hypot(p[0], p[1]) > this.site.radius - 1 || this.hits?.(p)) return true; if (!this.visible.buildings) return false; const l = this.grid.get(`${Math.floor(p[0] / 12)},${Math.floor(p[1] / 12)}`); return !!l?.some((i) => { const r = this.site.buildings[i].rings; return insidePoly(p, r) || r.some((q) => q.some((a, j) => pointSeg(p, a, q[(j + 1) % q.length]) < BODY)); }); }
   private stepWalk(dt: number) {
     const w = this.walk!, k = w.keys, f = +(k.has("w") || k.has("arrowup")) - +(k.has("s") || k.has("arrowdown")), s = +(k.has("d") || k.has("arrowright")) - +(k.has("a") || k.has("arrowleft")), moving = !!(f || s), c = this.camera.position;
     if (moving) { const L = Math.hypot(f, s), v = (k.has("shift") ? 9 : 3.2) * dt, dx = ((-Math.sin(w.yaw) * f + Math.cos(w.yaw) * s) / L) * v, dy = ((Math.cos(w.yaw) * f + Math.sin(w.yaw) * s) / L) * v, p: P = [c.x, -c.z]; if (!this.blocked([p[0] + dx, p[1]])) p[0] += dx; if (!this.blocked([p[0], p[1] + dy])) p[1] += dy; c.x = p[0]; c.z = -p[1]; w.bob += v * 1.9; }

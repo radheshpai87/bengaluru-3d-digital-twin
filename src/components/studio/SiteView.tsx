@@ -36,7 +36,7 @@ export default function SiteView() {
   useEffect(() => { scene?.setLayout(s.layout, s.spacing); }, [scene, s.layout, s.spacing]);
   useEffect(() => { scene?.setPlates(s.plates); }, [scene, s.plates]);
   useEffect(() => { scene?.select(s.picked?.id ?? null); }, [scene, s.picked]);
-  useEffect(() => { if (scene) scene.setDesign(s.design?.ring ?? null, s.mass?.envelope ?? [], s.design?.floors ?? 0, s.design?.floorHeight ?? 3, !s.mass?.problems.length); }, [scene, s.design, s.mass]);
+  useEffect(() => { scene?.setDesign(s.design && s.mass && s.plan ? { ...s.design, mass: s.mass, plan: s.plan } : null); }, [scene, s.design, s.mass, s.plan]);
   useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
   useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : s.plate ? 250 : s.exploded ? -140 : -90, innerWidth >= 1100 && s.copilot ? 348 : innerWidth >= 1100 && s.plate ? 300 : innerWidth < 768 && s.exploded && !s.plate && s.layout === "tower" ? 100 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot, s.plate, s.exploded, s.layout]);
   const exploded = s.exploded, was = useRef(false);
