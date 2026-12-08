@@ -4,7 +4,7 @@ import { FLAG_COLORS, GREEN, HEIGHT_RAMP, HEIGHT_STOPS, SOURCE_COLORS, USE, type
 
 export const CITY_LAYERS = {
   buildings: { label: "Buildings", ids: ["buildings"] },
-  roads: { label: "Roads", ids: ["road-path", "road-case", "road", "rail", "road-name"] },
+  roads: { label: "Roads", ids: ["road-path", "road-case", "road", "rail", "road-name", "road-glow"] },
   transit: { label: "Metro and flyovers", ids: ["metro-ug", "metro-case", "metro", "metro-soon", "decks", "stations", "station-name"] },
   trees: { label: "Trees", ids: ["trees-3d"] },
   green: { label: "Parks and land use", ids: ["green", "green-name"] },
@@ -29,7 +29,7 @@ const OFF = new Set<string>(Object.entries(CITY_LAYERS).flatMap(([k, v]) => (CIT
 
 const PAL = {
   light: { out: "#dfe4dc", land: "#eef0e9", water: "#8fbfcb", waterText: "#1c5f74", road: "#ffffff", casing: "#cfd4cc", major: "#fbe3c0", majorCase: "#d9bd90", path: "#d8d3c4", rail: "#8c8f8a", text: "#26352d", halo: "#f7f9f4", ward: "#6f7f76", base: "#f7f5ef", top: "#e2dccf" },
-  dark: { out: "#080e0c", land: "#111b17", water: "#163f4d", waterText: "#7fc0d1", road: "#2c3a34", casing: "#0d1512", major: "#4b5a4a", majorCase: "#18221d", path: "#23302a", rail: "#55605a", text: "#d5e0d8", halo: "#0c1512", ward: "#8fa398", base: "#52645c", top: "#8da198" },
+  dark: { out: "#0e1714", land: "#1b2923", water: "#1f5a6e", waterText: "#9bd3e2", road: "#50625a", casing: "#17221d", major: "#c19a5c", majorCase: "#3a3424", path: "#34453d", rail: "#6d7973", text: "#e3ece6", halo: "#131f1a", ward: "#a3b5ab", base: "#83968d", top: "#c6d4cc" },
 } as const;
 
 export function buildingColor(mode: ColorMode, theme: Theme): ExpressionSpecification {
@@ -62,6 +62,8 @@ export function cityStyle(theme: Theme, origin: string, mode: ColorMode): StyleS
     { id: "drains", type: "line", ...src, "source-layer": "drains", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": theme === "dark" ? "#39a3bd" : "#1c7f9a", "line-width": ["interpolate", ["linear"], ["zoom"], 10, ["case", ["==", ["get", "k"], "primary"], 1.4, 0.6], 16, ["case", ["==", ["get", "k"], "primary"], 5, 2.6]] } },
     { id: "wards", type: "line", ...src, "source-layer": "wards", paint: { "line-color": p.ward, "line-width": w(0.4, 0.8, 1.6, 2), "line-dasharray": [4, 2] } },
     { id: "road-path", type: "line", ...src, "source-layer": "roads", minzoom: 14.5, filter: ["in", ["get", "c"], ["literal", foot]], paint: { "line-color": p.path, "line-width": w(0.2, 0.4, 0.9, 12) } },
+    // street light on the main roads at night: a wide, soft band under the road itself
+    ...(theme === "dark" ? [{ id: "road-glow", type: "line" as const, ...src, "source-layer": "roads", minzoom: 11, filter: major, layout: { "line-cap": "round" as const, "line-join": "round" as const }, paint: { "line-color": "#f0ae55", "line-opacity": 0.3, "line-blur": ["interpolate", ["exponential", 1.6], ["zoom"], 11, 3, 18, 60], "line-width": ["interpolate", ["exponential", 1.6], ["zoom"], 11, 5, 18, 110] } } as unknown as LayerSpecification] : []),
     { id: "road-case", type: "line", ...src, "source-layer": "roads", minzoom: 12.5, filter: isRoad, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["case", major, p.majorCase, p.casing], "line-width": real(1.4) } },
     { id: "road", type: "line", ...src, "source-layer": "roads", filter: isRoad, layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "w"] }, paint: { "line-color": ["case", major, p.major, p.road], "line-width": real(0) } },
     { id: "rail", type: "line", ...src, "source-layer": "roads", filter: ["all", ["==", ["get", "c"], "standard_gauge"], ["==", ["get", "tn"], 0]], paint: { "line-color": p.rail, "line-width": w(0.5, 1, 2, 10), "line-dasharray": [4, 1.2] } },
@@ -86,7 +88,7 @@ export function cityStyle(theme: Theme, origin: string, mode: ColorMode): StyleS
   );
   return {
     version: 8, glyphs: `${origin}/glyphs/{fontstack}/{range}.pbf`,
-    light: { anchor: "viewport", color: "#ffffff", intensity: theme === "dark" ? 0.35 : 0.42, position: [1.3, 210, 35] },
+    light: { anchor: "viewport", color: "#ffffff", intensity: theme === "dark" ? 0.4 : 0.42, position: [1.3, 210, 35] },
     sources: {
       city: { type: "vector", url: `pmtiles://${origin}/tiles/bengaluru.pmtiles`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://overturemaps.org">Overture Maps</a>, Google, Microsoft' },
       dem: { type: "raster-dem", url: `pmtiles://${origin}/tiles/terrain.pmtiles`, encoding: "terrarium", tileSize: 256, attribution: "Copernicus DEM" },

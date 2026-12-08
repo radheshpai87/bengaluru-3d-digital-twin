@@ -58,7 +58,7 @@ export const useStudio = create<State>((set, get) => ({
   user: undefined, tab: "layers", layers: { ...CITY_DEFAULT }, color: "plain", rain: 60, choosing: false, radius: 350,
   site: null, loading: null, error: null, scene: null,
   siteLayers: Object.fromEntries(LAYERS.map((k) => [k, true])) as Record<LayerKey, boolean>,
-  extras: { shadows: true, sunpath: false, contours: false, open: false, lost: false, windows: true }, exploded: false, walking: false, plates: pick(SETS.all.keys), info: {}, plate: null, layout: "tower", spacing: 1, sewers: false, traffic: { on: false, rate: 1, flow: true }, trafficInfo: null,
+  extras: { shadows: true, sunpath: false, contours: false, open: false, lost: false, windows: true, lamps: true }, exploded: false, walking: false, plates: pick(SETS.all.keys), info: {}, plate: null, layout: "tower", spacing: 1, sewers: false, traffic: { on: false, rate: 1, flow: true }, trafficInfo: null,
   day: today(), minutes: Math.min(1020, Math.max(480, nowMinutes())), picked: null,
   wants: "house", placing: null, preview: null, design: null, placement: null, mass: null, plan: null, project: null, copilot: false, look: null,
   chooseKind: (k) => { set({ wants: k }); if (get().design) get().updateDesign({ ...KINDS[k].set, kind: k, turn: 0, gateAt: -1 }); },

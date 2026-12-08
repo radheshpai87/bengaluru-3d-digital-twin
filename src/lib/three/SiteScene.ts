@@ -6,13 +6,14 @@ import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { beam, buildingsMesh, crown, trunkShape, disc, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
 import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
-import { TrafficView, type TrafficInfo } from "./cars";
+import { trafficSample, TrafficView, type TrafficInfo } from "./cars";
+import { drawLamps, lightMap, placeLamps } from "./lamps";
 import { roadsAt } from "../geo/hours";
 import { drawProposal, type Proposal } from "./design";
 import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 
 export type { LayerKey, PlateInfo, PlateKey };
-export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "windows";
+export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "windows" | "lamps";
 export interface Label { key: string; text: string; sub?: string; kind: "layer" | "under" | "station" | "place"; x: number; y: number; visible: boolean }
 export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void; traffic?: (i: TrafficInfo | null, error?: string) => void; /** The first finished picture is on screen. */ shown?: () => void }
 
@@ -37,6 +38,8 @@ export class SiteScene {
   private hover = new THREE.Group();
   private rings: THREE.Object3D[] = [];
   private uniforms = { uNight: { value: 0 }, uWindows: { value: 1 } };
+  /** Street light on the ground, seen from above, and how strongly it shows. */
+  private street = { uGlow: { value: null as THREE.Texture | null }, uGlowR: { value: 1 }, uLamps: { value: 0 } }; private lamps = new THREE.Group(); private wantLamps = true; private halo!: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private grid = new Map<string, number[]>();
   private raf = 0; private dirty = true; private last = 0; private alive = true;
   private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
@@ -70,9 +73,10 @@ export class SiteScene {
     this.build(); this.setTheme(theme); this.bind();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.camera.position.copy(this.fit(this.home, 0)[0]);
     // Every material, used now or later, is compiled by the graphics driver in the background. Nothing is drawn until it is done, so nothing ever waits for it.
-    this.scene.fog = this.fog; void this.compile(this.scene).then(() => { if (this.alive) { this.warm = true; this.touch(); } }); this.raf = requestAnimationFrame(this.tick);
+    this.scene.fog = this.fog; this.spare.add(...trafficSample(this.uniforms.uNight), ...this.plates.samples()); this.scene.add(this.spare); void this.compile(this.scene).then(() => { this.scene.remove(this.spare); if (this.alive) { this.warm = true; this.touch(); } }); this.raf = requestAnimationFrame(this.tick);
   }
-  private warm = false; private told = false;
+  /** Kept, but never drawn: as long as these exist, what was compiled for them stays ready. */
+  private spare = new THREE.Group(); private warm = false; private told = false;
   /** Always there, and far away unless someone is walking: adding or removing fog would mean compiling every material again. */
   private pit = { uPit: { value: Array.from({ length: 12 }, () => new THREE.Vector3(0, 0, 1e9)) }, uPitOn: { value: 0 } };
   private fog = new THREE.Fog(0xffffff, 1e6, 2e6);
@@ -83,12 +87,13 @@ export class SiteScene {
   /** Fine grain so ground and tarmac hold up at eye level. Fades out with distance. */
   private grain(m: THREE.MeshStandardMaterial, scale: number, amount: number) {
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.pit);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;");
+      Object.assign(s.uniforms, this.pit, this.street);
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vW; varying vec2 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz; vL=position.xz;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-varying vec3 vW; uniform vec3 uPit[12]; uniform float uPitOn; float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+varying vec3 vW; varying vec2 vL; uniform sampler2D uGlow; uniform float uGlowR; uniform float uLamps; uniform vec3 uPit[12]; uniform float uPitOn; float gh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+1.),f.x),f.y);}`)
-        .replace("#include <color_fragment>", `#include <color_fragment>\nif(uPitOn>.5){ bool hole=true; for(int i=0;i<12;i++) if(dot(uPit[i].xy,vec2(vW.x,-vW.z))>uPit[i].z) hole=false; if(hole) discard; }\n{vec2 q=vW.xz*${scale.toFixed(2)}; float fd=1.-smoothstep(.3,1.2,fwidth(q.x)+fwidth(q.y)); float n=gn(q)*.5+gn(q*2.7)*.3+gh(floor(q*9.))*.2*(1.-smoothstep(.02,.1,fwidth(q.x))); diffuseColor.rgb*=1.+(n-.5)*${amount.toFixed(2)}*fd+(gn(vW.xz*.045)-.5)*.1;}`);
+        .replace("#include <color_fragment>", `#include <color_fragment>\nif(uPitOn>.5){ bool hole=true; for(int i=0;i<12;i++) if(dot(uPit[i].xy,vec2(vW.x,-vW.z))>uPit[i].z) hole=false; if(hole) discard; }\n{vec2 q=vW.xz*${scale.toFixed(2)}; float fd=1.-smoothstep(.3,1.2,fwidth(q.x)+fwidth(q.y)); float n=gn(q)*.5+gn(q*2.7)*.3+gh(floor(q*9.))*.2*(1.-smoothstep(.02,.1,fwidth(q.x))); diffuseColor.rgb*=1.+(n-.5)*${amount.toFixed(2)}*fd+(gn(vW.xz*.045)-.5)*.1;}`)
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n{ float g=texture2D(uGlow,vec2(vL.x+uGlowR,uGlowR-vL.y)/(2.*uGlowR)).r; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.76,.46)*g*uLamps*2.3; }");
     }; return m;
   }
   private add(k: LayerKey, g: THREE.BufferGeometry, m: THREE.Material, o: { cast?: boolean; receive?: boolean; tag?: string; order?: number } = {}) {
@@ -147,6 +152,9 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     this.b = buildingsMesh(s.buildings, g, R); const bm = this.mat({ vertexColors: true, roughness: 0.85 }); this.facade(bm); this.bMesh = this.add("buildings", this.b.geometry, bm, { cast: true, tag: "building" }) as typeof this.bMesh;
     s.buildings.forEach((x, i) => { const q = bbox(x.rings[0]); for (let a = Math.floor(q[0] / 12); a <= Math.floor(q[2] / 12); a++) for (let c = Math.floor(q[1] / 12); c <= Math.floor(q[3] / 12); c++) { const k = `${a},${c}`, l = this.grid.get(k); if (l) l.push(i); else this.grid.set(k, [i]); } });
     this.buildTrees();
+    const lit = placeLamps(s, (p) => !!this.grid.get(`${Math.floor(p[0] / 12)},${Math.floor(p[1] / 12)}`)?.some((i) => insidePoly(p, s.buildings[i].rings))); this.street.uGlow.value = lightMap(s, lit); this.street.uGlowR.value = R; this.lamps = drawLamps(lit, g, this.uniforms.uNight); this.lamps.visible = false; this.scene.add(this.lamps);
+    // a soft light behind the disk, so a dark model stands off a dark page
+    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(R * 7, R * 7).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new THREE.Color() }, uA: { value: 0 } }, vertexShader: "varying vec2 q; void main(){ q=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }", fragmentShader: "varying vec2 q; uniform vec3 uC; uniform float uA; void main(){ float d=length(q); gl_FragColor=vec4(uC,uA*pow(max(0.,1.-d),2.2)); }" })); this.halo.position.y = low - R * 0.07; this.halo.renderOrder = -5; this.scene.add(this.halo);
     // exploded-view rims and guide lines
     const rim = (y: number) => { const pts = Array.from({ length: 129 }, (_, i) => new THREE.Vector3(Math.cos(i / 20.372) * R, y, Math.sin(i / 20.372) * R)); return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); };
     this.plates = new Plates(s, g, this.b, () => this.makeExtra("sunpath"), () => this.cars());
@@ -157,7 +165,7 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   private dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uSun: { value: new THREE.Vector3() }, uDay: { value: 1 } },
     vertexShader: "varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
     fragmentShader: `varying vec3 d; uniform vec3 uSun; uniform float uDay; void main(){ vec3 v=normalize(d); float h=max(v.y,0.), s=max(dot(v,uSun),0.), low=1.-smoothstep(.0,.35,uSun.y);
-      vec3 top=mix(vec3(.012,.02,.045),vec3(.16,.36,.68),uDay), hor=mix(vec3(.04,.055,.085),vec3(.7,.82,.9),uDay); hor=mix(hor,vec3(.95,.55,.3),low*uDay*pow(s,3.)*.8);
+      vec3 top=mix(vec3(.018,.03,.068),vec3(.16,.36,.68),uDay), hor=mix(vec3(.15,.135,.14),vec3(.7,.82,.9),uDay); hor=mix(hor,vec3(.95,.55,.3),low*uDay*pow(s,3.)*.8);
       vec3 c=mix(hor,top,pow(h,.55)); c+=vec3(1.,.8,.5)*(pow(s,420.)*1.4+pow(s,12.)*.12)*uDay; gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -191,10 +199,10 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
   /** Generic storey lines and windows. Footprint and height are data; the facade is illustration. */
   private facade(m: THREE.MeshStandardMaterial) {
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aWall; attribute float aSeed; attribute float aTall; varying vec2 vWall; varying float vSeed; varying float vTall;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWall=aWall; vSeed=aSeed; vTall=aTall;");
+      Object.assign(s.uniforms, this.uniforms, this.street);
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aWall; attribute float aSeed; attribute float aTall; varying vec2 vWall; varying float vSeed; varying float vTall; varying vec2 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvWall=aWall; vSeed=aSeed; vTall=aTall; vL=position.xz+normal.xz*2.5;");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-varying vec2 vWall; varying float vSeed; varying float vTall; uniform float uNight; uniform float uWindows; float gGlass; float gLit;
+varying vec2 vWall; varying float vSeed; varying float vTall; uniform float uNight; uniform float uWindows; varying vec2 vL; uniform sampler2D uGlow; uniform float uGlowR; uniform float uLamps; float gGlass; float gLit;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 gGlass=0.; gLit=0.;
@@ -211,7 +219,7 @@ if(vWall.x>=0.){
   gGlass=win*fade; gLit=step(.58,h21(id*1.7+vSeed*37.))*win*max(fade,.12*uWindows);
 } else { diffuseColor.rgb*=.93; }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.2,gGlass);")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.72,.38)*gLit*uNight*1.15;");
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.72,.38)*gLit*uNight*1.15; if(vWall.x>=0.){ float g=texture2D(uGlow,vec2(vL.x+uGlowR,uGlowR-vL.y)/(2.*uGlowR)).r; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.76,.46)*g*uLamps*1.7*exp(-max(vWall.y-3.,0.)/5.); }");
     };
   }
 
@@ -247,9 +255,10 @@ if(vWall.x>=0.){
     a.needsUpdate = true; this.touch();
   }
   select(id: number | null) { this.selected = id == null ? -1 : this.site.buildings.findIndex((b) => b.id === id); this.colorBuildings(this.mode); }
-  setLayer(k: LayerKey, on: boolean) { if (this.visible[k] === on) return; this.visible[k] = on; this.reveal(); if (this.explode.to) this.arrange(700); this.reshadow(); }
+  setLayer(k: LayerKey, on: boolean) { if (this.visible[k] === on) return; this.visible[k] = on; this.reveal(); this.light(); if (this.explode.to) this.arrange(700); this.reshadow(); }
   setExtra(k: Extra, on: boolean) {
     if (k === "shadows") { this.sun.castShadow = on; this.reshadow(); this.light(); return; }
+    if (k === "lamps") { this.wantLamps = on; this.light(); return; }
     if (k === "windows") { this.uniforms.uWindows.value = on ? 1 : 0; this.touch(); return; }
     if (k === "sunpath") { this.wantPath = on; on = on && !this.explode.to; }
     if (on && !this.extras[k]) { const o = this.makeExtra(k); this.extras[k] = o; (k === "sunpath" ? this.scene : this.groups[k === "lost" ? "water" : "land"]).add(o); }
@@ -269,10 +278,16 @@ if(vWall.x>=0.){
     this.hour = roadsAt(day, minutes); this.jam?.setHour(this.hour); this.light(); this.reshadow(); return (p.altitude * 180) / Math.PI;
   }
   private light() {
-    const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
-    this.sun.position.copy(this.sunDir).setY(Math.max(0.06, this.sunDir.y)).normalize().multiplyScalar(R * 2.4); this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); this.sun.intensity = (dark ? 2.6 : 3.4) * THREE.MathUtils.smoothstep(up, -0.02, 0.16);
-    this.sky.intensity = (this.walk ? 1.25 : dark ? 0.7 : 0.5) + (dark ? 0.8 : 0.95) * day; this.sky.color.setHSL(0.57, 0.35, 0.45 + 0.48 * day); this.sky.groundColor.set(dark ? 0x1d2a25 : 0xa7a798); this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(up, -0.08, 0.1);
-    const walk = !!this.walk; this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; this.jam?.showFlow(!walk && !this.explode.to && this.drive.flow); const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day; const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.04, 0.055, 0.085), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).multiplyScalar(0.35 + 0.65 * day); this.scene.background = bg; this.fog.color.copy(bg); this.fog.near = walk ? R * 0.3 : 1e6; this.fog.far = walk ? R * 2.2 : 2e6; this.touch();
+    const S = THREE.MathUtils.smoothstep, up = this.sunDir.y, day = S(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme], walk = !!this.walk, night = 1 - S(up, -0.08, 0.1);
+    // One light does two jobs: the sun by day, and a high, cool moon once the sun is well down. They change over while both are dark, so nothing jumps.
+    const moon = S(-up, 0.02, 0.16), byDay = up > -0.02; if (byDay) this.sun.position.copy(this.sunDir).setY(Math.max(0.06, up)); else this.sun.position.set(-0.5, 0.82, -0.36); this.sun.position.normalize().multiplyScalar(R * 2.4);
+    if (byDay) this.sun.color.setHSL(0.09, 0.75 - 0.6 * day, 0.62 + 0.36 * day); else this.sun.color.set(0xb9cdf0); this.sun.intensity = byDay ? (dark ? 3 : 3.4) * S(up, -0.02, 0.16) : 1.35 * moon;
+    this.sky.intensity = (walk ? 1.45 : 1.15) + (dark ? 0.75 : 0.5) * day - (dark || walk ? 0 : 0.2) * day; this.sky.color.setHSL(0.58, 0.32, 0.52 + 0.41 * day); this.sky.groundColor.set(dark ? 0x33433c : 0xa7a798).lerp(new THREE.Color(0x39424c), night * 0.8); this.uniforms.uNight.value = night;
+    const on = this.wantLamps && night > 0.02; this.street.uLamps.value = on ? night : 0; this.lamps.visible = on && this.explode.to === 0 && !this.apart && this.visible.roads;
+    for (const o of this.groups.land.children) if (o.userData.tag === "cut") (o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material.emissive.set(c.cut).multiplyScalar(0.3 * Math.max(night, dark ? 0.5 : 0)); // the side of the disk faces away from every light
+    this.dome.visible = walk; for (const n of this.notes) n.visible = !walk; this.jam?.showFlow(!walk && !this.explode.to && this.drive.flow); const u = (this.dome.material as THREE.ShaderMaterial).uniforms; u.uSun.value.copy(this.sunDir); u.uDay.value = day;
+    const bg = walk ? new THREE.Color().lerpColors(new THREE.Color(0.055, 0.07, 0.11), new THREE.Color(0.7, 0.82, 0.9), day) : new THREE.Color(c.bg).lerp(new THREE.Color(c.night), night); this.scene.background = bg; this.fog.color.copy(bg); this.fog.near = walk ? R * 0.3 : 1e6; this.fog.far = walk ? R * 2.2 : 2e6;
+    this.halo.visible = !walk && this.explode.to === 0 && (dark || night > 0.1); this.halo.material.uniforms.uC.value.set(dark ? 0x4f7f70 : 0x7f9bb0).lerp(new THREE.Color(0x6f8fb4), night); this.halo.material.uniforms.uA.value = 0.34 * Math.max(dark ? 0.8 : 0, night); this.touch();
   }
   private reshadow() { this.renderer.shadowMap.needsUpdate = true; this.touch(); }
 
@@ -323,7 +338,7 @@ if(vWall.x>=0.){
   setExplode(on: boolean) {
     const to = on ? 1 : 0; if (this.explode.to === to) return; if (this.walk) this.stopWalk(); this.focused = null; this.explode.to = to;
     if (on) for (const [k, v] of this.built) if (v === "failed") this.built.delete(k);
-    this.arrange(1700); if (!on) this.go(...this.fit(this.home, 0), 1700); this.setExtra("sunpath", this.wantPath); this.park(); this.fill(); this.touch();
+    this.arrange(1700); if (!on) this.go(...this.fit(this.home, 0), 1700); this.setExtra("sunpath", this.wantPath); this.park(); this.fill(); this.light();
   }
   /** Which analysis plates belong in the stack. */
   setPlates(on: Record<AnalysisKey, boolean>) { if (ANALYSES.every((k) => this.on[k] === on[k])) return; this.on = { ...on }; if (this.focused && this.focused in ANALYSIS && !on[this.focused as AnalysisKey]) this.focused = null; if (this.explode.to) { this.arrange(1000); this.fill(); } }
@@ -360,7 +375,7 @@ if(vWall.x>=0.){
     this.sun.shadow.intensity = 1 - Math.min(1, v * 3); this.design.position.copy(this.groups.buildings.position);
     for (const r of this.rings) ((r as THREE.Mesh).material as THREE.Material & { opacity: number }).opacity = v * (r.userData.rim ? 0.55 : this.spreadOut || this.shown().length > 9 ? 0.75 : 0.16);
     const g = this.scene.getObjectByName("guide") as THREE.LineSegments; g.visible = v > 0.01 && !this.spreadOut; g.scale.y = Math.max(0.001, ...this.shown().map((k) => this.groups[k].position.y)); (g.material as THREE.LineDashedMaterial).opacity = v * 0.45;
-    if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); this.park(); } return t < 1;
+    if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); this.park(); this.light(); } return t < 1;
   }
   // ---------------------------------------------------------------- traffic
   private jam: TrafficView | null = null; private carsWarm = false; private carsReady = false; private drive = { on: false, rate: 1, flow: true }; private hour = roadsAt("2026-01-05", 1110); private flowAt = 0;
@@ -456,5 +471,5 @@ if(vWall.x>=0.){
   /** Average frame time while orbiting: used by the performance check, not by the app. */
   async measure(frames = 120) { const a = this.camera.position.clone(), t: number[] = []; for (let i = 0; i < frames; i++) { const q = a.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (i / frames) * Math.PI * 2); this.camera.position.copy(q); this.camera.lookAt(0, 0, 0); this.touch(); await new Promise<void>((r) => requestAnimationFrame((n) => { t.push(n); r(); })); } this.camera.position.copy(a); this.touch(); const d = t.slice(1).map((x, i) => x - t[i]).sort((x, y) => x - y); return { avg: d.reduce((x, y) => x + y, 0) / d.length, p95: d[Math.floor(d.length * 0.95)], ratio: this.ratio, ...this.stats }; }
   png() { this.renderer.render(this.scene, this.camera); return new Promise<Blob>((ok, no) => this.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error("Could not create the image"))), "image/png")); }
-  dispose() { this.alive = false; clearTimeout(this.later); this.jam?.dispose(); this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
+  dispose() { this.alive = false; this.street.uGlow.value?.dispose(); this.scene.add(this.spare); clearTimeout(this.later); this.jam?.dispose(); this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
 }
