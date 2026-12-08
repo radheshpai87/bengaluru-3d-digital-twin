@@ -7,12 +7,13 @@ import { kindOf } from "@/lib/geo/kinds";
 import { checkPlot } from "@/lib/geo/placement";
 import { DRAWING, useStudio } from "@/lib/store";
 import { useParts } from "@/lib/use-parts";
+import { useBeside } from "./Panel";
 import { SiteScene, type Extra, type Label, type LayerKey, type PlateKey } from "@/lib/three/SiteScene";
 
 /** The 3D site. React owns the settings; SiteScene owns the pixels. */
 export default function SiteView() {
   const el = useRef<HTMLDivElement>(null), tags = useRef<HTMLDivElement>(null), nodes = useRef(new Map<string, HTMLDivElement>()), cursor = useRef<P | null>(null);
-  const theme = useTheme(), s = useParts(), { site, scene } = s, [shown, setShown] = useState(false);
+  const theme = useTheme(), beside = useBeside(), s = useParts(), { site, scene } = s, [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (!site) return; const st = useStudio.getState();
@@ -43,7 +44,7 @@ export default function SiteView() {
   useEffect(() => { scene?.setDesign(s.design && s.mass && s.plan ? { ...s.design, look: kindOf(s.design.kind).look, mass: s.mass, plan: s.plan } : null); }, [scene, s.design, s.mass, s.plan]);
   useEffect(() => { scene?.lookUnder(s.exploded || s.walking ? null : s.look); }, [scene, s.look, s.exploded, s.walking]);
   useEffect(() => { if (!scene) return; scene.picking = !s.placing; scene.renderer.domElement.style.cursor = s.placing ? "crosshair" : ""; if (!s.placing) scene.preview(null, true); }, [scene, s.placing]);
-  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : s.plate ? 250 : s.exploded ? -140 : -90, innerWidth >= 1100 && s.copilot ? 348 : innerWidth >= 1100 && s.plate ? 300 : innerWidth < 768 && s.exploded && !s.plate && s.layout === "tower" ? 100 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot, s.plate, s.exploded, s.layout]);
+  useEffect(() => { const f = () => scene?.setInsets(innerWidth >= 768 ? (s.tab ? 414 : 80) : 0, innerWidth >= 768 ? 60 : s.plate ? 250 : s.exploded ? -140 : -90, innerWidth >= 1100 && s.copilot ? 348 : innerWidth >= 1100 && s.plate ? 300 : beside ? 324 : innerWidth < 768 && s.exploded && !s.plate && s.layout === "tower" ? 100 : 0); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, [scene, s.tab, s.copilot, s.plate, s.exploded, s.layout, beside]);
   const exploded = s.exploded, was = useRef(false);
   useEffect(() => { if (scene && exploded !== was.current) { was.current = exploded; scene.setExplode(exploded); } }, [scene, exploded]);
   useEffect(() => { was.current = false; }, [site]);

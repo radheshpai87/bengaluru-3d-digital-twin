@@ -15,7 +15,7 @@ import { ANALYSIS, PLATES, plateLabel, type AnalysisKey, type LayerKey } from "@
 import { USE } from "@/lib/three/palette";
 import CityMap, { cityMap } from "./CityMap";
 import Copilot from "./Copilot";
-import Panel from "./Panel";
+import Panel, { Beside } from "./Panel";
 import TopBar from "./TopBar";
 import { watch } from "./watch";
 
@@ -89,7 +89,7 @@ export default function Studio({ user, notice, sewers, banner }: { user: User; n
   return (
     <main className="fixed inset-0 overflow-hidden bg-bg"><h1 className="sr-only">Naksha 3D studio</h1>
       {city && <CityMap hidden={!!s.site} />}{s.site && <SiteView />}
-      {!s.walking && <TopBar />}<Panel />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
+      {!s.walking && <TopBar />}<Panel /><Beside />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
       <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{!s.copilot && !s.picked && s.plate && s.exploded && <PlateCard />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>
       <AnimatePresence>{s.loading && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm" role="status"><div className="flex flex-col items-center gap-4"><Sheets /><p className="font-display font-bold">{s.loading}</p></div></motion.div>}</AnimatePresence>
       {banner && !told && !s.walking && <div role="status" className="sheet absolute bottom-24 left-3 right-3 z-20 flex items-start gap-3 p-3.5 text-sm md:bottom-3 md:left-auto md:w-80"><p className="flex-1 leading-relaxed">{banner}</p><button type="button" aria-label="Dismiss the notice" onClick={() => setTold(true)} className="text-muted hover:text-ink"><X size={16} /></button></div>}
