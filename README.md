@@ -65,20 +65,22 @@ Each one has its colour key, what it found at this site, and where the figures c
 
 <br>
 
-## 🛵 Fill it with rush hour
+## 🛵 Fill it with traffic, day or night
 
 Start the traffic and the circle fills with two-wheelers, cars, autos and buses. They keep left, follow mapped one-way rules,
 queue at mapped signals and use the flyovers. The streets colour by speed, and you can stand at the busiest junction.
 
+Traffic follows the clock. It jams at 6:30 pm, thins out by 11 pm and is nearly gone at 3 am, with headlights and tail lamps after dark.
+
 <table>
 <tr>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/traffic-dark.webp"><img src="public/shots/traffic-light.webp" alt="Evening peak simulated around MG Road"></picture></td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/signal-dark.webp"><img src="public/shots/signal-light.webp" alt="A queue at a signal, seen from the kerb"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/traffic-dark.webp"><img src="public/shots/traffic-light.webp" alt="Rush hour simulated around MG Road"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/signal-dark.webp"><img src="public/shots/signal-light.webp" alt="Traffic seen from the kerb"></picture></td>
 </tr>
 </table>
 
-It is a simulation, not live traffic. It is tuned until main roads run at the speed [TomTom measured across Bengaluru in 2025](https://www.tomtom.com/traffic-index/city/bengaluru/):
-14.6 km/h in the morning rush and 13.2 km/h in the evening.
+It is a simulation, not live traffic. It is tuned towards the speed [TomTom measured across Bengaluru for each hour of 2025](https://www.tomtom.com/traffic-index/city/bengaluru/),
+from 13 km/h on a working evening to 31 km/h before dawn. How many vehicles are out at each hour follows [24-hour counts on nine Bengaluru roads](https://openjicareport.jica.go.jp/pdf/12235198_01.pdf), published in 2015.
 
 <br>
 
@@ -175,7 +177,7 @@ Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to
 - **It does not forecast floods.** The waterlogging map ranks places. It scored 12 places widely reported as flooding above a random spot 78% of the time.
 - **"On water land" is not a legal finding.** It means a footprint overlaps a mapped lake, lost lake or drain buffer.
 - **Shade, sky and roof sun come from the model.** They are as good as its heights, and buildings outside the circle are not counted. Wind is regional: it does not flow around these buildings.
-- **Traffic is simulated.** Nobody publishes vehicle counts for these streets. Vehicles follow the registered mix and the city-wide rush-hour speed, so read it for where queues form, not for numbers. Signal timings, parked cars and turning bans are not in it.
+- **Traffic is simulated.** Nobody publishes vehicle counts for these streets. Vehicles follow the registered mix, the city-wide speed for that hour and an hourly pattern counted on nine roads for a 2015 study, so read it for where queues form, not for numbers. Signal timings, parked cars and turning bans are not in it.
 - **There is no traffic noise or outdoor comfort layer.** We found no open data for Bengaluru good enough to draw them honestly.
 - **Facades are drawn, not photographed.** Shape and height are data. Windows are for scale and can be turned off.
 - **Drains, wards and the water maps cover the Greater Bengaluru area**, not the rural taluks.
