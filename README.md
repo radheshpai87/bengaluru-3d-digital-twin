@@ -159,7 +159,7 @@ LOGIN=you@example.com:password BASE=http://localhost:3000 node scripts/shots.mjs
 | Building heights | [Google Open Buildings 2.5D](https://sites.research.google/gr/open-buildings/temporal/), 2023 | Typical error 2.9 m, about 11 m for towers, checked against 13,480 buildings whose height or floor count is mapped |
 | Trees | [Meta and WRI canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) | Positions are detected. Species are not known |
 | Road directions, junctions, signals | OpenStreetMap, via Overture Maps | 35,696 one-way roads and 1,443 signals. Timings are assumed |
-| Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Deck heights are modelled from how the bridges connect |
+| Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Bridge heights are modelled: each one clears what it crosses, and the roads leading up to it climb. Road widths are typical for the kind of road unless mapped |
 | Drains, lakes, lost lakes, wards | MOD Foundation, via [bengaluru-water-map](https://github.com/soniadas123/bengaluru-water-map) | **No licence is stated.** Ask them before any commercial use |
 | Sewers (optional) | [BWSSB, via OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru), listed as public domain | Routes and pipe size. Depth is not published, so it is drawn at a typical one |
 | Ground | Copernicus GLO-30 | 30 m terrain with buildings smoothed out |
