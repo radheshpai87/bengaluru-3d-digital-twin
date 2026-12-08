@@ -61,7 +61,7 @@ export default function TopBar() {
   const save = async (n: string, id?: string) => { const state = s.snapshot(); if (!state) return; try { const { project } = await api<{ project: { id: string; name: string } }>(id ? `/api/projects/${id}` : "/api/projects", { method: id ? "PUT" : "POST", json: { name: n, state } }); s.set({ project }); setMenu(null); setNote("Saved"); } catch (e) { setNote((e as Error).message); } };
   const out = async () => { try { await api("/api/auth/logout", { json: {} }); location.assign("/"); } catch (e) { setNote((e as Error).message); } };
   return (
-    <header className="absolute inset-x-3 top-3 z-30" ref={box}>
+    <header className="absolute inset-x-3 top-3 z-[45]" ref={box}>
       <div className="sheet flex h-14 items-center gap-1.5 px-2 md:gap-2 md:px-3">
         {s.site ? <button type="button" onClick={s.closeSite} className="btn-quiet shrink-0 !px-2.5 text-ink"><ArrowLeft size={17} /><span className="hidden sm:inline">City map</span></button> : <Link href="/" aria-label="Naksha home" className="shrink-0 px-1.5"><span className="hidden md:block"><Logo /></span><span className="md:hidden"><Mark /></span></Link>}
         <span className="hidden h-6 w-px bg-line md:block" />
