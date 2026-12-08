@@ -7,7 +7,7 @@ type Json = Record<string, unknown>;
 interface Provider { label: string; env: string; authorize: string; token: string; scope: string; pkce: boolean; profile: string; /** Extra request for a verified address. */ emails?: string; params?: Record<string, string>; console: string; read: (p: Json, emails?: Json[]) => Profile }
 
 const s = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v).trim() : ""), email = (v: unknown, ok: unknown) => (ok === true || ok === "true" ? s(v).toLowerCase() || null : null);
-const person = (id: unknown, name: string, mail: string | null): Profile => { if (!s(id)) throw new Error("profile has no id"); return { id: s(id), name: (name || mail?.split("@")[0] || "Naksha user").slice(0, 80), email: mail }; };
+const person = (id: unknown, name: string, mail: string | null): Profile => { if (!s(id)) throw new Error("profile has no id"); return { id: s(id), name: (name || mail?.split("@")[0] || "Naksha 3D user").slice(0, 80), email: mail }; };
 
 export const PROVIDERS = {
   google: { label: "Google", env: "GOOGLE", console: "https://console.cloud.google.com/apis/credentials", authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token", profile: "https://openidconnect.googleapis.com/v1/userinfo", scope: "openid email profile", pkce: true, params: { prompt: "select_account" }, read: (p) => person(p.sub, s(p.name), email(p.email, p.email_verified)) },
@@ -28,5 +28,5 @@ export const safeNext = (n: unknown) => (typeof n === "string" && n.length < 600
 /** What the sign-in page says when a social sign-in comes back without a session. */
 export const OAUTH_ERRORS: Record<string, string> = {
   cancelled: "Sign-in was cancelled.", expired: "That sign-in took too long or was opened twice. Please try again.", failed: "The sign-in service did not answer properly. Please try again.",
-  exists: "An account with this email already exists. Sign in the way you did before, then connect this service from your account menu.", taken: "That login is already connected to another Naksha account.", off: "That sign-in option is not set up on this server.", paused: "This account has been paused. Contact the person who runs this site.", closed: "New accounts are closed for now. If you already have one, sign in the way you did before.", busy: "Too many attempts. Please wait a few minutes.",
+  exists: "An account with this email already exists. Sign in the way you did before, then connect this service from your account menu.", taken: "That login is already connected to another Naksha 3D account.", off: "That sign-in option is not set up on this server.", paused: "This account has been paused. Contact the person who runs this site.", closed: "New accounts are closed for now. If you already have one, sign in the way you did before.", busy: "Too many attempts. Please wait a few minutes.",
 };

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copy Naksha to a server and start it there:  ./scripts/deploy.sh <ssh-host> [port] [folder]
+# Copy Naksha 3D to a server and start it there:  ./scripts/deploy.sh <ssh-host> [port] [folder]
 # Run it again to update. It listens on the server's localhost only: point a tunnel or TLS proxy at that port to make it public.
 # Accounts, the database password and the copilot key already on the server are kept.
 set -eu

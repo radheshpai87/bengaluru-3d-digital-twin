@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start Naksha and its database in Docker. Safe to run again after an update.
+# Start Naksha 3D and its database in Docker. Safe to run again after an update.
 set -eu
 cd "$(dirname "$0")/.."
 # Versions before accounts were required kept these where anyone could download them.
@@ -14,4 +14,4 @@ if [ ! -f .env.docker ]; then
 fi
 docker compose --env-file .env.docker up -d --build --wait
 P=$( { grep -s "^PORT=" .env.docker || true; } | tail -1 | cut -d= -f2); U=$( { grep -s "^APP_URL=" .env.docker || true; } | tail -1 | cut -d= -f2-)
-echo "Naksha is running at http://localhost:${P:-3000}${U:+, and people reach it at $U}"
+echo "Naksha 3D is running at http://localhost:${P:-3000}${U:+, and people reach it at $U}"

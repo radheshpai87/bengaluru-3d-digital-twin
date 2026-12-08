@@ -80,7 +80,7 @@ export default function Studio({ user, notice, sewers, banner }: { user: User; n
   useEffect(() => { if (once.current) return; once.current = true; useStudio.getState().set({ user, sewers, error: notice, tab: innerWidth < 768 ? null : "layers" }); const q = new URLSearchParams(location.search), lon = Number(q.get("lon")), lat = Number(q.get("lat")), r = Number(q.get("r")); if (q.has("r") && lon && lat) void useStudio.getState().openSite(lon, lat, Math.max(100, Math.min(700, r || 350)), q.get("name")?.slice(0, 80) || "Selected site"); }, [user, notice, sewers]);
   useEffect(() => { const f = () => { if (document.visibilityState === "visible") api<{ user: User | null }>("/api/auth/me").then((r) => { if (r.user) useStudio.getState().set({ user: r.user }); else signInAgain(); }).catch(() => {}); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, []);
   return (
-    <main className="fixed inset-0 overflow-hidden bg-bg"><h1 className="sr-only">Naksha studio</h1>
+    <main className="fixed inset-0 overflow-hidden bg-bg"><h1 className="sr-only">Naksha 3D studio</h1>
       <CityMap hidden={!!s.site} />{s.site && <SiteView />}
       {!s.walking && <TopBar />}<Panel />{s.site && !s.walking && <ViewBar />}{s.walking && <WalkHud />}<Hint /><Zoom />
       <AnimatePresence>{!s.copilot && s.picked && <Inspector />}</AnimatePresence><AnimatePresence>{!s.copilot && !s.picked && s.plate && s.exploded && <PlateCard />}</AnimatePresence><AnimatePresence>{s.copilot && !s.walking && <Copilot />}</AnimatePresence>

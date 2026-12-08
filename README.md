@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/og.jpg" width="100%" alt="Naksha: Bengaluru, layer by layer. Walk it, pull it apart, plan on it.">
+<img src="public/og.jpg" width="100%" alt="Naksha 3D: Bengaluru, layer by layer. Walk it, pull it apart, plan on it.">
 
 <br><br>
 

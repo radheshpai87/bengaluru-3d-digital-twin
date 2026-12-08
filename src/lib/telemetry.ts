@@ -1,9 +1,9 @@
 /**
- * What Naksha counts. Only the names below can ever be stored, and only as a total for the day:
+ * What Naksha 3D counts. Only the names below can ever be stored, and only as a total for the day:
  * nothing typed, searched, drawn or opened, and nothing that says who did it. Shared by the browser and the server.
  */
 export const PAGES = ["/", "/studio", "/login", "/metro", "/metro/station", "/setback-calculator", "/about", "/privacy", "/terms", "other"] as const;
-export const SOURCES = { Google: /(^|\.)google\./, Bing: /(^|\.)bing\.com$/, DuckDuckGo: /(^|\.)duckduckgo\.com$/, GitHub: /(^|\.)github\.com$/, LinkedIn: /(^|\.)(linkedin\.com|lnkd\.in)$/, WhatsApp: /(^|\.)whatsapp\.com$/, "X": /^(t\.co|(.*\.)?(x|twitter)\.com)$/, Reddit: /(^|\.)reddit\.com$/, Facebook: /(^|\.)facebook\.com$/, Instagram: /(^|\.)instagram\.com$/, YouTube: /(^|\.)youtube\.com$/, "AI assistants": /(^|\.)(chatgpt\.com|openai\.com|claude\.ai|perplexity\.ai|gemini\.google\.com|copilot\.microsoft\.com)$/ } as const;
+export const SOURCES = { Google: /(^|\.)google\./, Bing: /(^|\.)bing\.com$/, DuckDuckGo: /(^|\.)duckduckgo\.com$/, GitHub: /(^|\.)github\.com$/, LinkedIn: /(^|\.)(linkedin\.com|lnkd\.in)$/, WhatsApp: /(^|\.)whatsapp\.com$/, "X": /^(t\.co|(.*\.)?(x|twitter)\.com)$/, Reddit: /(^|\.)reddit\.com$/, Facebook: /(^|\.)facebook\.com$/, Instagram: /(^|\.)instagram\.com$/, YouTube: /(^|\.)youtube\.com$/, "AI assistants": /(^|\.)(chatgpt\.com|openai\.com|perplexity\.ai|gemini\.google\.com|copilot\.microsoft\.com)$/ } as const;
 export const FEATURES = { site: "Opened a site", explode: "Exploded view", plate: "Studied one plate", walk: "Walked a street", traffic: "Ran the traffic", plot: "Placed a plot", sun: "Sun panel", water: "Water panel", copilot: "Opened the copilot", save: "Saved a project" } as const;
 export const EXPORTS = ["png", "svg", "dxf", "glb", "obj", "stl", "geojson"] as const;
 export type Feature = keyof typeof FEATURES;

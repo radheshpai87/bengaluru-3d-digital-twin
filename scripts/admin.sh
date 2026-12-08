@@ -1,12 +1,12 @@
 #!/bin/sh
-# Choose who can open the admin panel. Run it where Naksha runs:
+# Choose who can open the admin panel. Run it where Naksha 3D runs:
 #   ./scripts/admin.sh                        list the accounts
 #   ./scripts/admin.sh you@example.com        make this account an admin
 #   ./scripts/admin.sh you@example.com remove take it away again
 # An account without an email address can be named by its ID. There is no way to become an admin from the website.
 set -eu
 cd "$(dirname "$0")/.."
-[ -f .env.docker ] || { echo "Start Naksha first: ./scripts/docker-up.sh" >&2; exit 1; }
+[ -f .env.docker ] || { echo "Start Naksha 3D first: ./scripts/docker-up.sh" >&2; exit 1; }
 db() { docker compose --env-file .env.docker exec -T db psql -U naksha -d naksha -v ON_ERROR_STOP=1 "$@"; }
 LIST="SELECT u.id, u.name, coalesce(u.email, '(none)') AS email, concat_ws(', ', CASE WHEN u.password_hash IS NOT NULL THEN 'password' END, (SELECT string_agg(provider, ', ') FROM identities i WHERE i.user_id = u.id)) AS signs_in_with, u.created_at::date AS joined, u.role FROM users u"
 WHO=${1:-}; DO=${2:-add}

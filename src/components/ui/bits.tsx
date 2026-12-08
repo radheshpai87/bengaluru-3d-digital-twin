@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 
 export function Logo({ className = "" }: { className?: string }) {
-  return <span className={`inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight ${className}`}><Mark /><span>Naksha</span></span>;
+  return <span className={`inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight ${className}`}><Mark /><span>Naksha 3D</span></span>;
 }
 /** Three survey sheets, stacked: the product's exploded view in miniature. */
 export const Mark = ({ size = 26 }: { size?: number }) => (

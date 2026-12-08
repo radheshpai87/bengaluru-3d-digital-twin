@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 /** Public facts about the site, used by pages, the sitemap and structured data. APP_URL is the address people use. */
-export const NAME = "Naksha", TITLE = "Naksha: 3D map of Bengaluru for architects and planners", SOCIAL = "Naksha: Bengaluru in 3D, layer by layer";
+export const NAME = "Naksha 3D", TITLE = "Naksha 3D: Bengaluru city model for architects and planners", SOCIAL = "Naksha 3D: Bengaluru, layer by layer";
 export const ABOUT = "A 3D map of Bengaluru (Bangalore). Walk its streets, pull any place apart, and see what fits before you build.";
 export const REPO = "https://github.com/radheshpai87/bengaluru-3d-digital-twin", ISSUES = `${REPO}/issues`;
 export const base = () => new URL(process.env.APP_URL ?? "http://localhost:3000").origin;

@@ -14,7 +14,7 @@ export function Footer({ built }: { built?: string }) {
 /** Reading pages: a quiet header, a column of text and the shared footer. */
 export function Frame({ children, trail, wide }: { children: ReactNode; trail?: [string, string][]; wide?: boolean }) {
   return (
-    <><header className="border-b border-line"><div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 md:px-10"><Link href="/" aria-label="Naksha home"><Logo /></Link><div className="flex items-center gap-1"><ThemeToggle /><Link href="/studio" className="btn-primary">Open the map</Link></div></div></header>
+    <><header className="border-b border-line"><div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 md:px-10"><Link href="/" aria-label="Naksha 3D home"><Logo /></Link><div className="flex items-center gap-1"><ThemeToggle /><Link href="/studio" className="btn-primary">Open the map</Link></div></div></header>
       <main className={`mx-auto px-5 py-10 md:px-10 md:py-16 ${wide ? "max-w-7xl" : "max-w-3xl"}`}>{trail && <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted">{trail.map(([t, h]) => <span key={h} className="flex items-center gap-2"><Link href={h} className="link">{t}</Link><span aria-hidden>/</span></span>)}</nav>}{children}</main><Footer /></>
   );
 }

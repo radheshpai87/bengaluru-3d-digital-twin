@@ -29,7 +29,7 @@ export const Message = z.discriminatedUnion("role", [
 ]);
 export type Message = z.infer<typeof Message>;
 
-export const SYSTEM = `You are the copilot inside Naksha, a 3D model of Bengaluru Urban and Bengaluru North districts.
+export const SYSTEM = `You are the copilot inside Naksha 3D, a 3D model of Bengaluru Urban and Bengaluru North districts.
 Act through the tools, then answer in two to four plain sentences. No headings, no emoji.
 Only state figures that a tool returned in this conversation. Never work out, assume or guess a figure yourself, not even roughly. If you do not have one, call the tool that has it, or say you do not know.
 show_plate with a plate name answers questions about people (people), traffic (use show_traffic), floor area (density), floors, use, walking distance (walk), shops (business), schools, hospitals and stops (facility), slope, ground heat (heat), greenery (vegetation), drains, sewers and tunnels (under), shade (shadow), hours of sun (sunlight), solar on roofs (roofs), open sky (sky) and wind. Repeat its limits when they matter.

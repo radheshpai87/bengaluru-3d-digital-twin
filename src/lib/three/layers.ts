@@ -18,7 +18,7 @@ export const ANALYSIS = {
   people: { label: "People", group: "Places", from: "A rough estimate. The region\u2019s 2025 total, from the European Commission\u2019s GHS-POP, shared over the floor area of homes. Crowded neighbourhoods have less space per person, so they are undercounted." },
   contours: { label: "Contours", group: "Ground", from: "Copernicus GLO-30 terrain, a line every 5 m." },
   slope: { label: "Slope", group: "Ground", from: "Copernicus GLO-30 at about 37 m, so walls and cuttings do not show." },
-  flood: { label: "Waterlogging", group: "Ground", from: "Naksha's ranking for the rainfall set in the Water panel. It is not a flood forecast." },
+  flood: { label: "Waterlogging", group: "Ground", from: "Naksha 3D's ranking for the rainfall set in the Water panel. It is not a flood forecast." },
   heat: { label: "Ground heat", group: "Ground", from: "Landsat 8 and 9 surface temperature on clear mornings, March to May 2026. Ground and roofs, not air. True detail is about 100 m." },
   vegetation: { label: "Vegetation", group: "Ground", from: "Sentinel-2 greenness (NDVI), January to April 2026, at about 20 m." },
   shadow: { label: "Shadow now", group: "Sun and wind", from: "Buildings and trees in this site, for the date and time set in the Sun panel." },

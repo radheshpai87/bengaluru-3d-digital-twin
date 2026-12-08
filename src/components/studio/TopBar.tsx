@@ -65,7 +65,7 @@ export default function TopBar() {
   return (
     <header className="absolute inset-x-3 top-3 z-[45]" ref={box}>
       <div className="sheet flex h-14 items-center gap-1.5 px-2 md:gap-2 md:px-3">
-        {s.site ? <button type="button" onClick={s.closeSite} className="btn-quiet shrink-0 !px-2.5 text-ink"><ArrowLeft size={17} /><span className="hidden sm:inline">City map</span></button> : <Link href="/" aria-label="Naksha home" className="shrink-0 px-1.5"><span className="hidden md:block"><Logo /></span><span className="md:hidden"><Mark /></span></Link>}
+        {s.site ? <button type="button" onClick={s.closeSite} className="btn-quiet shrink-0 !px-2.5 text-ink"><ArrowLeft size={17} /><span className="hidden sm:inline">City map</span></button> : <Link href="/" aria-label="Naksha 3D home" className="shrink-0 px-1.5"><span className="hidden md:block"><Logo /></span><span className="md:hidden"><Mark /></span></Link>}
         <span className="hidden h-6 w-px bg-line md:block" />
         {s.site ? <p className="min-w-0 flex-1 truncate font-display font-bold">{s.project?.name ?? s.site.name}</p> : <SearchBox />}
         <div className="ml-auto flex shrink-0 items-center">

@@ -1,6 +1,6 @@
 # Conditional land intelligence and guards
 
-This extends the single Naksha agent and existing Groq/tool loop. It does not
+This extends the single Naksha 3D agent and existing Groq/tool loop. It does not
 introduce another chatbot, LangGraph or LangSmith. Normal conversation stays on
 the model path; site-specific planning questions activate evidence checks.
 

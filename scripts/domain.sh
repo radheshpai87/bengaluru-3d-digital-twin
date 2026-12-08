@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tell Naksha the public address people use, then restart it:  ./scripts/domain.sh naksha.example.com
+# Tell Naksha 3D the public address people use, then restart it:  ./scripts/domain.sh naksha.example.com
 # Needed for secure cookies, link previews, the sitemap and social sign-in.
 set -eu
 cd "$(dirname "$0")/.."
