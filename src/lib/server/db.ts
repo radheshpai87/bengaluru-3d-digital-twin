@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS projects (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS projects_user ON projects(user_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS chats (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  lines jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chats_project ON chats(project_id, updated_at DESC);
 CREATE TABLE IF NOT EXISTS api_cache (
   key text PRIMARY KEY,
   body jsonb NOT NULL,

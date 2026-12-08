@@ -33,7 +33,8 @@ export const Design = z.object({
   gateAt: z.number().min(-1).max(1).default(-1),
   gateWidth: z.number().min(2.4).max(9).default(3.5),
 });
-export const ProjectState = z.object({ site: Site, design: Design.nullable() });
+/** A project can start from a chat, before any site is open. */
+export const ProjectState = z.object({ site: Site.nullable(), design: Design.nullable() });
 export const ProjectInput = z.object({ name: z.string().trim().min(1, "Give the project a name").max(120), state: ProjectState });
 export type Site = z.infer<typeof Site>;
 export type Design = z.infer<typeof Design>;

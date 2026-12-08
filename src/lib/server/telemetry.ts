@@ -8,6 +8,7 @@ import { sql, TODAY } from "./db";
 const g = globalThis as { __nakshaCalls?: Map<string, number>; __nakshaOnline?: Map<string, number>; __nakshaRequest?: AsyncLocalStorage<{ user?: string }>; __nakshaCounts?: Map<string, number>; __nakshaFlush?: ReturnType<typeof setInterval> }, counts = (g.__nakshaCounts ??= new Map()), calls = (g.__nakshaCalls ??= new Map()), seen = (g.__nakshaOnline ??= new Map());
 export function count(event: string, detail = "", n = 1) { const k = `${event}\n${detail}`; counts.set(k, (counts.get(k) ?? 0) + n); soon(); }
 const soon = () => { if (!g.__nakshaFlush) { g.__nakshaFlush = setInterval(() => void flush(), 10_000); g.__nakshaFlush.unref?.(); } };
+export const took = (what: string, ms: number) => count(`t:${what}`, String(box(ms)));
 /** Which account a request belongs to. Filled in when the session is checked, read when the request ends. */
 export const request = (g.__nakshaRequest ??= new AsyncLocalStorage<{ user?: string }>());
 const KIND: [RegExp, string][] = [[/^\/tiles/, "map"], [/^\/api\/search/, "search"], [/^\/api\/(live|climate)/, "weather"], [/^\/api\/(projects|chats)/, "projects"], [/^\/api\/ai/, "copilot"]];

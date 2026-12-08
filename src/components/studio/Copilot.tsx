@@ -1,64 +1,43 @@
 "use client";
-import { ArrowUp, X } from "lucide-react";
+import { ArrowUp, Bookmark, Check, ChevronDown, Plus, Square, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { TOOLS, type Message, type ToolName } from "@/lib/copilot";
-import { busy, clock, roadsAt } from "@/lib/geo/hours";
-import { findPlot } from "@/lib/geo/placement";
-import { loadRisk, riskAt } from "@/lib/geo/risk";
-import { inRegion } from "@/lib/region";
-import { api, useStudio } from "@/lib/store";
+import { Mark } from "@/components/ui/bits";
+import { useChat } from "@/lib/chat";
+import { api } from "@/lib/store";
 import { useParts } from "@/lib/use-parts";
-import { ANALYSIS, pick, SETS, type AnalysisKey, type SetKey } from "@/lib/three/layers";
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), st = () => useStudio.getState();
-async function run(name: string, raw: string): Promise<unknown> {
-  const t = TOOLS[name as ToolName]; if (!t) return { error: "Unknown tool" };
-  let a: unknown; try { a = JSON.parse(raw || "{}"); } catch { return { error: "Arguments are not valid JSON" }; }
-  const p = t.p.safeParse(a); if (!p.success) return { error: p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
-  const v = p.data as Record<string, never>, s = st(), need = () => { if (!st().site) throw new Error("No site is open. Use open_site first."); return st().site!; };
-  switch (name as ToolName) {
-    case "search_place": return (await api<{ hits: unknown[] }>(`/api/search?deep=1&q=${encodeURIComponent(v.query)}`)).hits.slice(0, 6);
-    case "open_site": { if (!inRegion(v.lon, v.lat)) return { error: "Outside Bengaluru Urban and Bengaluru North" }; const r = await s.openSite(v.lon, v.lat, v.radius, v.name); return r ? { opened: r.name, buildings: r.buildings.length } : { error: st().error }; }
-    case "describe_site": { const m = need(), h = m.buildings.map((b) => b.h).sort((x, y) => x - y), k = await loadRisk().then((r) => riskAt(r, m.frame.lon, m.frame.lat)).catch(() => null); return { name: m.name, ward: m.ward, radius_m: m.radius, buildings: m.buildings.length, median_height_m: h[h.length >> 1], tallest_m: h[h.length - 1], heights_mapped: m.buildings.filter((b) => b.hs < 2).length, trees: m.trees.length, bus_stops: m.bus.length, metro_stations: m.stations.map((x) => x.name), ground_level_m: Math.round(m.elevation([0, 0])), open_patches: m.open.length, buildings_on_water_land: m.buildings.filter((b) => b.e).length, not_included: "people, heat, wind, sun, greenery, walking, shops and schools: call show_plate with that plate", waterlogging_percentile: k ? Math.round(k.score * 100) : "not covered" }; }
-    case "find_plot": { const r = findPlot(need(), v.width_ft * 0.3048, v.depth_ft * 0.3048); if (!r) return { error: "No open ground in this site fits that plot beside a road" }; const c = s.place(r)!; await wait(50); st().scene?.focus(r[0], 110); return { placed: true, area_m2: Math.round(c.area), findings: c.findings.map((f) => `${f.level}: ${f.title}. ${f.detail}`), problems: st().mass?.problems }; }
-    case "set_building": { if (!s.design) return { error: "No plot is placed. Use find_plot first." }; s.updateDesign({ ...(v.floors ? { floors: v.floors } : {}), ...(v.far ? { far: v.far } : {}), ...(v.road_width_m ? { roadWidth: v.road_width_m } : {}), ...(v.shape ? { shape: v.shape } : {}), ...(v.parking_under !== undefined ? { stilt: v.parking_under } : {}), ...(v.finish ? { finish: v.finish } : {}), ...(v.size_percent ? { size: v.size_percent / 100 } : {}), ...(v.wall_height_m !== undefined ? { wallHeight: v.wall_height_m } : {}), ...(v.gate_width_m ? { gateWidth: v.gate_width_m } : {}) }); const { mass: m, design: d, plan: q } = st(); return { shape: d!.shape, gate_to_street_m: q?.access ? Math.round(q.access.length) : "no clear way", main_road: q?.route ? `${q.route.road}, ${Math.round(q.route.length)} m` : "not inside this circle", parking_spaces_drawn: q?.bays.length, site_notes: q?.notes.map((n) => `${n.title}. ${n.detail}`), floors: d!.floors, height_m: m!.height, height_limit: m!.limit, floor_area_ratio: +m!.far.toFixed(2), entered_limit: m!.farLimit, built_up_m2: Math.round(m!.builtUp), problems: m!.problems }; }
-    case "set_view": { need(); s.set({ extras: { ...s.extras, ...(v.shadows !== undefined ? { shadows: v.shadows } : {}), ...(v.sun_path !== undefined ? { sunpath: v.sun_path } : {}) }, ...(v.color ? { color: v.color } : {}), ...(v.exploded !== undefined ? { exploded: v.exploded, plate: null } : {}) }); if (v.walk === true) s.scene?.startWalk(); if (v.walk === false) s.scene?.stopWalk(); return { ok: true }; }
-    case "show_plate": {
-      need(); const k = v.plate as AnalysisKey | undefined, set = v.set as SetKey | undefined, plates = { ...(set ? pick(SETS[set].keys) : s.plates), ...(k ? { [k]: true } : {}) }; s.set({ exploded: true, plates, plate: null, picked: null, placing: null }); if (!k) return { shown: set ?? "current plates" };
-      for (let i = 0; i < 60 && !st().info[k]; i++) await wait(200); st().set({ plate: k }); const r = st().info[k]; return r ? { plate: ANALYSIS[k].label, found: r.note ?? r.fact, legend: r.legend.map((x) => x[1]), source_and_limits: ANALYSIS[k].from } : { error: "Still being worked out" };
-    }
-    case "show_traffic": { need(); const m = v.hour === undefined ? s.minutes : Math.round(v.hour * 60), h = roadsAt(s.day, m), ok = () => Math.abs((st().trafficInfo?.stats.target ?? 0) - h.kmh) < 0.01; s.set({ exploded: false, plate: null, tab: "traffic", minutes: m, traffic: { ...s.traffic, on: v.on, rate: s.traffic.rate || 1 } }); if (!v.on) return { stopped: true }; for (let i = 0; i < 75 && !ok() && st().traffic.on; i++) await wait(200); const t = st().trafficInfo; return t && ok() ? { simulated: true, date: s.day, time: clock(m), how_busy: busy(h.share), vehicles: t.stats.vehicles, average_kmh_on_main_roads: +t.stats.kmh.toFixed(1), city_average_kmh_at_this_hour: +h.kmh.toFixed(1), percent_standing: Math.round(t.stats.jammed * 100), slowest_main_roads: t.worst.map(([n, x]) => `${n}: ${Math.round(x * 100)}% of free speed`), note: "Simulation tuned to TomTom's 2025 city average for this hour. Not live traffic, and not a count." } : { error: st().error ?? "Traffic did not start" }; }
-    case "set_time": s.set({ ...(v.date ? { day: v.date } : {}), ...(v.hour !== undefined ? { minutes: Math.round(v.hour * 60) } : {}) }); return { date: st().day, minutes: st().minutes };
-    case "show_water": if (s.site) s.closeSite(); s.set({ rain: v.rain_mm, tab: "water", layers: { ...s.layers, risk: v.map === "waterlogging", encroach: v.map === "encroachment", drains: true } }); return { shown: v.map, rain_mm: v.rain_mm };
-    case "ward_risk": { const { meta: m } = await loadRisk(), q = (v.ward as string | undefined)?.toLowerCase(); return q ? m.wards.filter((w) => w.ward.toLowerCase().includes(q)).slice(0, 4) : { worst_by_waterlogging: [...m.wards].sort((x, y) => (y.waterlogging ?? 0) - (x.waterlogging ?? 0)).slice(0, 8), city_totals: m.totals }; }
-  }
+const START = ["Open Vidhana Soudha and show its shadows at 5 pm", "Which wards collect the most water?", "What are the setbacks for a 30 by 40 ft plot?"], SITE = ["How hot and how green is it here?", "Find room for flats and add a basement", "Show me the evening rush"], PLOT = ["How many homes fit, and is there enough parking?", "Show me the basement", "Make it two floors taller"];
+const same = (a: string[], b: string[]) => a.map((x, i) => b[i] ?? x);
+
+/** Chats kept in the open project. */
+function Chats({ close }: { close: () => void }) {
+  const s = useParts(), c = useChat(), [list, set] = useState<{ id: string; title: string; updated_at: string }[] | null>(null), [err, setErr] = useState(""), p = s.project;
+  useEffect(() => { if (p) api<{ chats: NonNullable<typeof list> }>(`/api/chats?project=${p.id}`).then((r) => set(r.chats)).catch((e) => setErr((e as Error).message)); }, [p]);
+  const drop = async (id: string) => { try { await api(`/api/chats/${id}`, { method: "DELETE" }); set((l) => l?.filter((x) => x.id !== id) ?? null); if (c.saved?.id === id) c.forget(); } catch (e) { setErr((e as Error).message); } };
+  return (<div className="border-b border-line p-2"><button type="button" onClick={() => { c.fresh(); close(); }} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm font-semibold hover:bg-ink/5"><Plus size={15} />New chat</button>
+    {p ? <><p className="px-3 pb-1 pt-2 text-xs text-muted">Chats in {p.name}</p>{err && <p className="px-3 py-1 text-sm text-bad">{err}</p>}{list?.length === 0 && <p className="px-3 pb-2 text-sm text-muted">None saved yet.</p>}<ul className="thin-scroll max-h-52 overflow-auto">{list?.map((x) => <li key={x.id} className="flex items-center"><button type="button" onClick={() => { void c.load(x.id); close(); }} className={`min-w-0 flex-1 truncate rounded-md px-3 py-2 text-left text-sm hover:bg-ink/5 ${c.saved?.id === x.id ? "font-semibold" : ""}`}>{x.title}</button><button type="button" aria-label={`Delete the chat ${x.title}`} onClick={() => void drop(x.id)} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-bad/10 hover:text-bad"><Trash2 size={14} /></button></li>)}</ul></> : <p className="px-3 pb-2 pt-1 text-xs leading-relaxed text-muted">Open or save a project to keep several chats with it.</p>}</div>);
 }
-const DOING: Record<ToolName, string> = { search_place: "Looking it up", open_site: "Opening the site", describe_site: "Reading the site", find_plot: "Looking for open ground", set_building: "Changing the building", set_view: "Changing the view", show_plate: "Pulling the site apart", show_traffic: "Filling the streets", set_time: "Moving the sun", show_water: "Showing the water map", ward_risk: "Reading ward figures" };
-const IDEAS = ["Open Vidhana Soudha and show its shadows at 5 pm", "Which wards collect the most water?", "Find room for a 30 by 40 plot near Yelahanka"];
 
 export default function Copilot() {
-  const s = useParts(), [log, setLog] = useState<Message[]>([]), [text, setText] = useState(""), [busy, setBusy] = useState(""), [err, setErr] = useState(""), end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [log, busy]);
-  const send = async (q: string) => {
-    q = q.trim(); if (!q || busy) return; setText(""); setErr(""); setBusy("Thinking"); let m: Message[] = [...log, { role: "user", content: q }]; setLog(m);
-    try {
-      for (let i = 0; i < 8; i++) {
-        let w = m.slice(-30); while (w.length && w[0].role !== "user") w = w.slice(1);
-        const { message: a } = await api<{ message: Extract<Message, { role: "assistant" }> }>("/api/ai", { json: { messages: w, site: st().site?.name ?? null } }); m = [...m, a]; setLog(m); if (!a.tool_calls?.length) break;
-        for (const c of a.tool_calls) { setBusy(DOING[c.function.name as ToolName] ?? "Working"); let r: unknown; try { r = await run(c.function.name, c.function.arguments); } catch (e) { r = { error: (e as Error).message }; } m = [...m, { role: "tool", tool_call_id: c.id, content: JSON.stringify(r).slice(0, 6000) }]; } setLog(m); setBusy("Thinking");
-      }
-    } catch (e) { setErr((e as Error).message); } setBusy("");
-  };
+  const s = useParts(), c = useChat(), [text, setText] = useState(""), [menu, setMenu] = useState(false), [naming, setNaming] = useState<string | null>(null), end = useRef<HTMLDivElement>(null), box = useRef<HTMLTextAreaElement>(null), ideas = s.design ? same(SITE, PLOT) : s.site ? same(START, SITE) : START, name = c.models.find((m) => m.id === c.by)?.label;
+  const { greet } = c; useEffect(() => { greet(); if (innerWidth >= 768) box.current?.focus(); }, [greet]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [c.lines, c.doing, c.steps, c.note]);
+  const go = (q: string) => { setText(""); setMenu(false); void c.send(q); }, keep = () => { if (s.project) void c.save(); else setNaming(s.site?.name ?? ""); };
   return (
     <motion.aside initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ duration: 0.18 }} aria-label="Copilot" className="sheet absolute inset-x-3 bottom-20 z-40 flex h-[58dvh] flex-col md:inset-x-auto md:bottom-3 md:right-3 md:top-[5.25rem] md:h-auto md:w-[21rem]">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="font-bold">Copilot</h2><button type="button" aria-label="Close copilot" onClick={() => s.set({ copilot: false })} className="text-muted hover:text-ink"><X size={18} /></button></div>
-      <div className="thin-scroll flex-1 space-y-3 overflow-y-auto p-4 text-sm leading-relaxed" aria-live="polite">
-        {!log.length && <><p className="text-muted">Ask for a place, a plot, a time of day or a ward. I work the map for you.</p><ul className="space-y-2">{IDEAS.map((i) => <li key={i}><button type="button" onClick={() => void send(i)} className="w-full rounded-md border border-line px-3 py-2 text-left hover:border-ink/40">{i}</button></li>)}</ul></>}
-        {log.map((m, i) => m.role === "user" ? <p key={i} className="ml-8 w-fit justify-self-end rounded-md bg-ink px-3 py-2 text-bg">{m.content}</p> : m.role === "assistant" && m.content ? <p key={i} className="whitespace-pre-wrap">{m.content.replace(/\*\*/g, "").replace(/[\u202f\u2009\u00a0]/g, " ").replace(/\u2011/g, "-")}</p> : null)}
-        {busy && <p className="animate-pulse text-muted">{busy}…</p>}{err && <p role="alert" className="text-bad">{err}</p>}<div ref={end} />
+      <div className="flex items-center gap-1 border-b border-line py-2 pl-4 pr-2"><button type="button" aria-expanded={menu} onClick={() => setMenu(!menu)} className="flex min-w-0 items-center gap-1.5 rounded-md py-1 font-display font-bold"><span className="truncate">{c.saved?.title ?? "Copilot"}</span><ChevronDown size={15} className={`shrink-0 text-muted transition-transform ${menu ? "rotate-180" : ""}`} /></button>
+        <span className="flex-1" />{c.lines.length > 0 && (c.saved ? <span className="flex items-center gap-1 px-2 text-xs text-muted"><Check size={13} />Saved</span> : <button type="button" onClick={keep} className="btn-quiet h-8 !px-2 text-[13px]"><Bookmark size={14} />Save chat</button>)}<button type="button" aria-label="Close copilot" onClick={() => s.set({ copilot: false })} className="grid h-9 w-9 place-items-center rounded-md text-muted hover:text-ink"><X size={18} /></button></div>
+      {menu && <Chats close={() => setMenu(false)} />}
+      {naming !== null && <form className="border-b border-line p-3" onSubmit={(e) => { e.preventDefault(); void c.save(naming); setNaming(null); }}><label htmlFor="cn" className="text-sm font-semibold">Save this chat as a project</label><p className="mt-0.5 text-xs text-muted">The open site and building are saved with it.</p><div className="mt-2 flex gap-2"><input id="cn" autoFocus required maxLength={120} value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="Project name" className="field h-10" /><button className="btn-primary">Save</button><button type="button" onClick={() => setNaming(null)} aria-label="Do not save" className="btn-quiet !px-2"><X size={16} /></button></div></form>}
+      <div className="thin-scroll flex-1 space-y-3.5 overflow-y-auto p-4 text-sm leading-relaxed" aria-live="polite">
+        {c.hello && <div className="flex gap-2.5"><span className="mt-0.5 shrink-0"><Mark size={20} /></span><p className="text-[15px]">{c.hello}</p></div>}
+        {!c.lines.length && <ul className="space-y-1.5 pt-1">{ideas.map((i) => <li key={i}><button type="button" onClick={() => go(i)} className="w-full rounded-md border border-line px-3 py-2 text-left hover:border-ink/40">{i}</button></li>)}</ul>}
+        {c.lines.map((l, i) => l.who === "me" ? <p key={i} className="ml-8 w-fit max-w-full justify-self-end break-words rounded-md bg-ink px-3 py-2 text-bg">{l.text}</p> : <div key={i}>{l.did && <p className="mb-1 text-xs text-muted">{l.did.join(" · ")}</p>}<p className="whitespace-pre-wrap break-words">{l.text}</p></div>)}
+        {c.doing && <div role="status">{c.steps.length > 0 && <p className="mb-1 text-xs text-muted">{c.steps.join(" · ")}</p>}<p className="animate-pulse text-muted">{c.doing}…</p></div>}{c.error && <p role="alert" className="text-bad">{c.error}</p>}{c.note && <p className="text-xs text-muted">{c.note}</p>}<div ref={end} />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="flex gap-2 border-t border-line p-3"><input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} aria-label="Message" placeholder="Ask about Bengaluru" className="field" /><button aria-label="Send" disabled={!!busy || !text.trim()} className="btn-primary h-11 w-11 shrink-0 !px-0"><ArrowUp size={18} /></button></form>
+      <form onSubmit={(e) => { e.preventDefault(); go(text); }} className="border-t border-line p-3"><div className="flex items-end gap-2"><textarea ref={box} rows={1} value={text} onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px`; }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!c.doing) go(text); } }} maxLength={2000} aria-label="Message" placeholder="Ask, or tell me what to build" className="field h-11 min-h-11 resize-none py-2.5" />{c.doing ? <button type="button" onClick={c.stop} aria-label="Stop" className="btn-line h-11 w-11 shrink-0 !px-0"><Square size={15} fill="currentColor" /></button> : <button aria-label="Send" disabled={!text.trim()} className="btn-primary h-11 w-11 shrink-0 !px-0"><ArrowUp size={18} /></button>}</div>
+        {c.models.length > 0 && <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted"><label className="flex min-w-0 items-center gap-1.5"><span className="sr-only">AI model</span><select value={c.models.some((m) => m.id === c.model) ? c.model : ""} onChange={(e) => c.choose(e.target.value)} className="max-w-[12rem] truncate bg-transparent py-1 hover:text-ink"><option value="">Best model available</option>{c.models.map((m) => <option key={m.id} value={m.id}>{m.label}, {m.by}</option>)}</select></label>{name && <span className="truncate">Answered by {name}</span>}</div>}</form>
     </motion.aside>
   );
 }

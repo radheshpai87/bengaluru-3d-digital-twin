@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { admin, logged, signOutEverywhere } from "@/lib/server/auth";
-import { sql } from "@/lib/server/db";
+import { sql, TODAY } from "@/lib/server/db";
 import { body, HttpError, route } from "@/lib/server/http";
 import { origin } from "@/lib/server/oauth";
 
@@ -13,6 +13,11 @@ async function target(ctx: Ctx) {
   const [u] = await sql<{ id: string; role: string; password: boolean }>("SELECT id, role, password_hash IS NOT NULL AS password FROM users WHERE id = $1", [id.data]);
   if (!u) throw new HttpError(404, "No such account"); if (u.role === "admin") throw new HttpError(403, "Admin accounts can only be changed on the server."); return { by, u };
 }
+/** How often this account used each part of the app, day by day. Not what it asked for. */
+export const GET = route(async (_req, ctx: Ctx) => {
+  await admin(); const id = z.uuid().safeParse((await ctx.params).id); if (!id.success) throw new HttpError(404, "No such account");
+  const [daily, kinds] = await Promise.all([sql(`SELECT d::date::text AS day, coalesce(sum(c.n), 0)::int AS n FROM generate_series(${TODAY} - 29, ${TODAY}, interval '1 day') d LEFT JOIN user_calls c ON c.day = d::date AND c.user_id = $1 GROUP BY 1 ORDER BY 1`, [id.data]), sql(`SELECT kind, sum(n)::int AS n FROM user_calls WHERE user_id = $1 AND day > ${TODAY} - 30 GROUP BY 1 ORDER BY 2 DESC`, [id.data])]); return { daily, kinds };
+});
 const Act = z.object({ do: z.enum(["pause", "resume", "signout", "reset"]) });
 export const POST = route(async (req, ctx: Ctx) => {
   const { by, u } = await target(ctx), { do: act } = await body(req, Act);

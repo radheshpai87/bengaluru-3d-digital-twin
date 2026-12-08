@@ -16,6 +16,7 @@ export const POST = route(async (req) => {
   const ua = req.headers.get("user-agent") ?? "", ip = clientIp(req); if (!ua || BOT.test(ua) || req.headers.get("dnt") === "1" || req.headers.get("sec-gpc") === "1" || !calm(ip)) return new Response(null, { status: 204 });
   const { c = [], e } = await body(req, Input, 8000), good = c.filter(([k, d]) => Object.hasOwn(ALLOWED, k) && ALLOWED[k](d));
   for (const [k, d] of good) count(k, d);
+  if (good.some(([k]) => k === "view")) { const t = new Date(Date.now() + 330 * 60000); count("hour", `${t.getUTCDay()}-${t.getUTCHours()}`); } // weekday and hour in India, for the week chart
   if (good.some(([k]) => k === "view")) await visitor(ip, ua);
   if (e) { const x = new Error(e.m); x.stack = e.s; await fault("browser", e.p, x, `${BROWSER.find(([, r]) => r.test(ua))?.[0] ?? "Other"} on ${SYSTEM.find(([, r]) => r.test(ua))?.[0] ?? "other"}`); }
   return new Response(null, { status: 204 });

@@ -1,30 +1,26 @@
 import { z } from "zod";
-import { Message, SYSTEM, toolSchemas } from "@/lib/copilot";
-import { currentUser } from "@/lib/server/auth";
-import { settings } from "@/lib/server/settings";
-import { count } from "@/lib/server/telemetry";
+import { Message, SYSTEM, toolSchemas, View } from "@/lib/copilot";
+import { gate } from "@/lib/gate";
+import { MODELS } from "@/lib/models";
+import { member } from "@/lib/server/auth";
 import { body, HttpError, limit, route } from "@/lib/server/http";
+import { answer, Busy, ready } from "@/lib/server/llm";
+import { settings } from "@/lib/server/settings";
+import { called, count } from "@/lib/server/telemetry";
 
 export const dynamic = "force-dynamic";
-const Input = z.object({ messages: z.array(Message).min(1).max(40), site: z.string().max(100).transform((s) => s.replace(/[^\p{L}\p{N} .,'&()/-]/gu, " ")).nullish() });
+const Input = z.object({ messages: z.array(Message).min(1).max(40), view: View, model: z.enum(MODELS.map((m) => m.id) as [string, ...string[]]).nullish() });
 
-/** Relays one turn to Groq. Signed-in only, because every call costs quota. */
+/** Which models this server can use. Names only: no keys, and no word on which services are set up beyond that. */
+export const GET = route(async () => { await member(); const s = await settings(); return { on: s.copilot && ready().length > 0, models: s.copilot ? ready().map(({ id, label, by, note }) => ({ id, label, by, note })) : [] }; });
+
+/** One turn of the conversation. Signed-in only, because every call uses free quota that everyone shares. */
 export const POST = route(async (req) => {
-  const u = await currentUser();
-  if (!u) throw new HttpError(401, "Sign in to use the copilot.");
-  const key = process.env.GROQ_API_KEY;
-  if (!key) throw new HttpError(503, "The copilot is off on this server. Add GROQ_API_KEY to turn it on.");
-  if (!(await settings()).copilot) throw new HttpError(503, "The copilot is switched off for now.");
-  const { messages, site } = await body(req, Input, 120_000);
-  await limit(`ai:${u.id}`, 120, 3600);
-  if (messages.at(-1)?.role === "user") count("copilot", "Questions");
-  const ask = (model: string) => fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST", signal: AbortSignal.timeout(30_000), headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, temperature: 0.2, max_completion_tokens: 1200, messages: [{ role: "system", content: `${SYSTEM}\nNow: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" })}, India time. Leave the date alone unless the person names one.\n${site ? `A site is open now, named "${site}". Questions without a place are about it, so use the site tools directly and do not ask which place.` : "No site is open now."}` }, ...messages], tools: toolSchemas(), tool_choice: "auto" }),
-  }).catch(() => { count("copilot", "Failed"); throw new HttpError(502, "The copilot did not respond. Please try again."); });
-  let r = await ask(process.env.GROQ_MODEL ?? "openai/gpt-oss-120b");
-  if (r.status === 429) r = await ask("openai/gpt-oss-20b");
-  if (!r.ok) { count("copilot", r.status === 429 ? "Over the limit" : "Failed"); console.error("groq", r.status, (await r.text()).slice(0, 300)); throw new HttpError(r.status === 429 ? 429 : 502, r.status === 429 ? "The copilot is busy. Try again in a minute." : "The copilot could not answer. Please try again."); }
-  const m = ((await r.json()) as { choices: { message: { content: string | null; tool_calls?: unknown[] } }[] }).choices[0]?.message;
-  return { message: { role: "assistant", content: m?.content ?? null, ...(m?.tool_calls?.length ? { tool_calls: m.tool_calls } : {}) } };
+  const u = await member(), s = await settings(); if (!s.copilot) throw new HttpError(503, "The copilot is switched off for now."); if (!ready().length) throw new HttpError(503, "The copilot has no AI model on this server yet.");
+  const { messages, view, model } = await body(req, Input, 90_000), last = messages[messages.length - 1];
+  if (last.role === "user") { const g = gate(last.content); if (g) { count("copilot", "Answered without AI"); return { message: { role: "assistant", content: g.text }, by: null }; } await limit(`ai-day:${u.id}`, s.daily, 86400).catch(() => { throw new HttpError(429, `You have asked ${s.daily} questions today, which is the limit on these free models. It opens again tomorrow.`); }); count("copilot", "Questions"); }
+  await limit(`ai:${u.id}`, 240, 3600);
+  const now = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full", timeStyle: "short" }), system = `${SYSTEM}\nNOW: ${now}, India. Leave the date alone unless the person names one.\nON SCREEN: ${JSON.stringify(view)}`;
+  try { const r = await answer([{ role: "system", content: system }, ...messages], toolSchemas({ site: view.site, plot: view.plot }), model ?? null); called(u.id, "ai", r.calls); return { message: { role: "assistant", ...r.message }, by: r.model }; }
+  catch (e) { if (!(e instanceof Busy)) throw e; if (e.calls) called(u.id, "ai", e.calls); count("copilot", "All models busy"); throw new HttpError(429, e.seconds > 3600 ? "The free AI models have used up today’s allowance. Everything else on the map still works." : `The AI models are busy. Try again in ${e.seconds > 90 ? `${Math.ceil(e.seconds / 60)} minutes` : `${Math.max(5, Math.ceil(e.seconds))} seconds`}.`); }
 });

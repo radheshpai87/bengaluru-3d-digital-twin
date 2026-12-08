@@ -92,6 +92,7 @@ export const useStudio = create<State>((set, get) => ({
   clearDesign: () => set({ look: null, design: null, placement: null, mass: null, plan: null, placing: null, preview: null }),
   snapshot: () => { const { site: s, design: d } = get(); if (!s) return null; return { site: { lon: s.frame.lon, lat: s.frame.lat, radius: s.radius, name: s.name }, design: d ? (({ ring, ...rest }) => ({ corners: ring.map((p) => s.frame.to(p)), ...rest }))(d) : null }; },
   restore: async (p) => {
+    if (!p.site) return get().closeSite();
     const s = await get().openSite(p.site.lon, p.site.lat, p.site.radius, p.site.name); if (!s || !p.design) return;
     const f = new Frame(p.site.lon, p.site.lat), { corners, ...rest } = p.design, r = get().place(corners.map(([x, y]) => f.from(x, y)));
     if (r?.allowed) get().updateDesign(rest); else set({ error: "The saved plot no longer passes the placement check, so it was not restored." });
