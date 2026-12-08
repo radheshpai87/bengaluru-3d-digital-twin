@@ -8,7 +8,9 @@ import { Typed } from "@/components/landing/Typed";
 import { Footer } from "@/components/site/Frame";
 import { Picture, Shot } from "@/components/site/Shot";
 import { Logo } from "@/components/ui/bits";
+import { Brand } from "@/components/ui/brands";
 import { ThemeToggle } from "@/components/ui/theme";
+import { REPO } from "@/lib/site-info";
 import { LAYER_LABEL, LAYERS, type LayerKey } from "@/lib/three/layers";
 
 export interface Meta { built: string; overture: string; counts: Record<string, number>; heights: { median_abs_error_m: number; checked_against: number; by_source: Record<string, number> } }
@@ -24,9 +26,9 @@ function Nav({ signedIn }: { signedIn: boolean }) {
       <div className={`mx-auto flex h-14 max-w-7xl items-center justify-between rounded-sheet border px-3 transition-[background-color,border-color,box-shadow] duration-300 md:px-4 ${solid || open ? "border-line bg-panel shadow-sheet" : "border-transparent"}`}>
         <Link href="/" aria-label="Naksha 3D home"><Logo /></Link>
         <nav aria-label="Page sections" className="hidden items-center lg:flex">{NAV.map(([t, h]) => <a key={h} href={h} className="relative px-3.5 py-2 text-sm font-medium text-muted transition-colors hover:text-ink">{t}{at === h && <motion.span layoutId="nav" className="absolute inset-x-3.5 bottom-0.5 h-0.5 bg-accent" />}</a>)}</nav>
-        <div className="flex items-center gap-1"><ThemeToggle /><Link href={signedIn ? "/studio" : "/login"} className="btn-quiet hidden sm:inline-flex">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary hidden sm:inline-flex">Open the map</Link><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" className="grid h-10 w-10 place-items-center lg:hidden">{open ? <X size={20} /> : <Menu size={20} />}</button></div>
+        <div className="flex items-center gap-1"><ThemeToggle />{!signedIn && <a href={REPO} target="_blank" rel="noreferrer" aria-label="Star Naksha 3D on GitHub" className="btn-line mr-1 hidden whitespace-nowrap sm:inline-flex"><Brand id="github" size={16} />Star<span className="hidden xl:inline">on GitHub</span></a>}<Link href={signedIn ? "/studio" : "/login"} className="btn-quiet hidden sm:inline-flex">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary hidden sm:inline-flex">Open the map</Link><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu" className="grid h-10 w-10 place-items-center lg:hidden">{open ? <X size={20} /> : <Menu size={20} />}</button></div>
       </div>
-      <AnimatePresence>{open && <motion.nav initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="sheet mt-2 p-2 lg:hidden">{NAV.map(([t, h]) => <a key={h} href={h} onClick={() => setOpen(false)} className="block rounded-md px-3 py-3 font-medium">{t}</a>)}<Link href="/login" className="block rounded-md px-3 py-3 font-medium">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary mt-1 w-full">Open the map</Link></motion.nav>}</AnimatePresence>
+      <AnimatePresence>{open && <motion.nav initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="sheet mt-2 p-2 lg:hidden">{NAV.map(([t, h]) => <a key={h} href={h} onClick={() => setOpen(false)} className="block rounded-md px-3 py-3 font-medium">{t}</a>)}{!signedIn && <a href={REPO} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-md px-3 py-3 font-medium"><Brand id="github" size={17} />Star on GitHub</a>}<Link href="/login" className="block rounded-md px-3 py-3 font-medium">{signedIn ? "Your projects" : "Sign in"}</Link><Link href="/studio" className="btn-primary mt-1 w-full">Open the map</Link></motion.nav>}</AnimatePresence>
     </motion.header>
   );
 }
