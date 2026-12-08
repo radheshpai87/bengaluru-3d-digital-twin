@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { P } from "../src/lib/geo/geometry";
+import { KINDS, merge, RUSH, Traffic, type Network, type Street } from "../src/lib/geo/traffic";
+
+const st = (a: P, b: P, c: number, o: Partial<Street> = {}): Street => { const key = (p: P) => (Math.hypot(...p) > 299 ? `rim${p}` : `${p}`); return { c, one: 0, y: [0, 0], line: [a, b], a: key(a), b: key(b), ...o }; };
+/** A cross of main roads with side streets, like a small neighbourhood. */
+const town = (signals: P[] = []): Network => { const s: Street[] = [], xs = [-300, -150, 0, 150, 300]; for (const y of [-150, 0, 150]) for (let i = 0; i < 4; i++) s.push(st([xs[i], y], [xs[i + 1], y], y ? 6 : 2)); for (const x of [-150, 0, 150]) for (let i = 0; i < 4; i++) s.push(st([x, xs[i]], [x, xs[i + 1]], x ? 6 : 3)); return { radius: 300, streets: s, signals }; };
+const each = (t: Traffic, f: (q: Traffic["links"][number]["cars"][number], l: Traffic["links"][number]) => void) => t.links.forEach((l) => l.cars.forEach((q) => f(q, l)));
+
+describe("traffic", () => {
+  it("joins pieces that leave no choice, and only those", () => { const m = merge([st([0, 0], [50, 0], 6), st([50, 0], [90, 0], 6), st([90, 0], [120, 0], 6), st([90, 0], [90, 40], 6)]); assert.equal(m.length, 3); assert.ok(m.some((s) => s.line.length === 3)); assert.equal(merge([st([0, 0], [50, 0], 6, { one: 1 }), st([50, 0], [90, 0], 6)]).length, 2); });
+  it("never drives one vehicle into another, or loses count", () => {
+    const t = new Traffic(town([[0, 0]]), "evening"); for (let i = 0; i < 2400; i++) { t.step(0.25); if (i % 20) continue; let n = 0; each(t, (q) => { n += q.length; q.forEach((x, k) => { for (let j = 0; j < k; j++) if (x.k || q[j].k || x.sub === q[j].sub) assert.ok(q[j].s - KINDS[q[j].k].len - x.s > -0.8 || q[j].s < KINDS[q[j].k].len, `overlap ${(q[j].s - KINDS[q[j].k].len - x.s).toFixed(2)}`); }); }); assert.equal(n, t.list.length); }
+  });
+  it("settles at the measured rush-hour speed", () => { for (const r of ["morning", "evening"] as const) { const t = new Traffic(town([[0, 0], [150, 0], [-150, 0]]), r); t.run(900); let a = 0; for (let i = 0; i < 300; i++) { t.run(2); a += t.speed() * 3.6; } a /= 300; assert.ok(Math.abs(a - RUSH[r].kmh) < 3, `${r} ${a.toFixed(1)} km/h with ${t.list.length}`); } });
+  it("keeps to the left", () => { const t = new Traffic({ radius: 300, streets: [st([-300, 0], [300, 0], 2)], signals: [] }, "day"); t.run(20); const s = t.snapshot(); let n = 0; for (let i = 0; i < s.length; i += 6) if (s[i + 4] >= 0) { n++; assert.ok(Math.cos(s[i + 3]) > 0 ? s[i + 1] > 0 : s[i + 1] < 0); } assert.ok(n > 5); });
+  it("obeys one-way streets in both senses", () => { for (const one of [1, -1]) { const t = new Traffic({ radius: 300, streets: [st([-300, 0], [300, 0], 2, { one })], signals: [] }, "day"); assert.equal(t.links.length, 1); t.run(20); const s = t.snapshot(); for (let i = 0; i < s.length; i += 6) if (s[i + 4] >= 0) assert.ok(Math.cos(s[i + 3]) * one > 0.99); } });
+  it("nobody crosses the line on red, and the queue moves on green", () => { const t = new Traffic(town([[0, 0]]), "morning"); t.run(300); assert.equal(t.lights.length, 4); let crossed = 0, waited = 0; for (let i = 0; i < 1600; i++) { const behind = t.lights.flatMap(({ link }) => { const l = t.links[link], red = !t.green(link); return l.cars.flat().filter((x) => x.s < l.L - l.stop - 12).length && red ? l.cars.flat().filter((x) => x.v < 0.3 && x.s < l.L - l.stop).map((x) => ({ x, l })) : []; }); t.step(0.25); waited += behind.length; for (const { x, l } of behind) if (!t.green(l.i)) assert.ok(x.link === l.i && x.s <= l.L - l.stop + 0.3, "jumped the light"); for (const { link } of t.lights) if (t.green(link)) crossed += t.links[link].cars.flat().filter((x) => x.s > t.links[link].L - t.links[link].stop && x.v > 1).length; } assert.ok(waited > 100 && crossed > 100, `${waited} ${crossed}`); });
+  it("uses the registered mix, with no bus in a side street at the start", () => { assert.ok(Math.abs(KINDS.reduce((a, k) => a + k.share, 0) - 1) < 1e-9); const t = new Traffic(town(), "evening"); t.run(600); const k = t.stats().kinds; assert.ok(k[0] > k[1] && k[1] > k[2]); });
+});

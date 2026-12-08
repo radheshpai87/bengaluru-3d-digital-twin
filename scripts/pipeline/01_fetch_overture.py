@@ -11,6 +11,7 @@ LAYERS = {
         "id, building_id, height, num_floors, min_height, roof_shape"),
     "segments": ("transportation", "segment",
         "id, names.primary AS name, subtype, class, subclass, road_flags, rail_flags, level_rules, width_rules, road_surface"),
+    "network": ("transportation", "segment", "id, subtype, class, connectors, access_restrictions, level_rules"),
     "water": ("base", "water", "id, names.primary AS name, subtype, class, is_intermittent"),
     "land_use": ("base", "land_use", "id, names.primary AS name, subtype, class"),
     "land": ("base", "land", "id, names.primary AS name, subtype, class"),
@@ -34,5 +35,5 @@ for key in wanted:
       WHERE bbox.xmin < {EAST} AND bbox.xmax > {WEST} AND bbox.ymin < {NORTH} AND bbox.ymax > {SOUTH}
     ) TO '{out}.tmp' (FORMAT PARQUET, COMPRESSION ZSTD)""")
     (RAW / f"{key}.parquet.tmp").rename(out)
-    n = con.execute(f"SELECT count(*) FROM '{out}'").fetchone()[0]
+    n = con.execute(f"SELECT count(*) FROM '{out}'").fetchall()[0][0]
     print(f"{key}: {n:,} rows, {out.stat().st_size/1e6:.1f} MB, {time.time()-t:.0f}s", flush=True)

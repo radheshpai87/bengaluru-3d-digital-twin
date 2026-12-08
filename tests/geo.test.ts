@@ -97,7 +97,7 @@ describe("site analyses", () => {
 
 describe("exploded view", () => {
   it("spreads plates to fit the screen", () => { const t = 0.56; assert.equal(columns(1, 1000, 700, 1.6, t), 1); const wide = columns(28, 1000, 700, 1.6, t), tall = columns(28, 360, 700, 1.6, t); assert.ok(wide >= 4 && wide <= 6, String(wide)); assert.ok(tall >= 2 && tall < wide, String(tall)); });
-  it("has 28 plates with what is underground at the bottom, each with its source", () => { assert.equal(PLATES.length, 28); assert.equal(PLATES[0], "under"); assert.equal(PLATES[1], "land"); assert.equal(new Set(PLATES).size, 28); for (const k of ANALYSES) { assert.ok((GROUPS as readonly string[]).includes(ANALYSIS[k].group)); assert.ok(ANALYSIS[k].from.length > 20); } });
+  it("has 29 plates with what is underground at the bottom, each with its source", () => { assert.equal(PLATES.length, 29); assert.equal(PLATES[0], "under"); assert.equal(PLATES[1], "land"); assert.equal(new Set(PLATES).size, 29); for (const k of ANALYSES) { assert.ok((GROUPS as readonly string[]).includes(ANALYSIS[k].group)); assert.ok(ANALYSIS[k].from.length > 20); } });
 });
 
 describe("building shapes", () => {
