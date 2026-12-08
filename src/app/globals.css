@@ -36,6 +36,12 @@
   .link { @apply underline decoration-accent/50 underline-offset-4 hover:decoration-accent; }
 }
 
+/* Pictures fade in once they are whole. See SHOT_SCRIPT. */
+.shot { opacity: 0; transition: opacity .6s ease-out; }
+.shot[data-in] { opacity: 1; }
+.waiting { animation: waiting 1.8s ease-in-out infinite; }
+@keyframes waiting { 50% { opacity: .45; } }
+
 /* Lenis */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }

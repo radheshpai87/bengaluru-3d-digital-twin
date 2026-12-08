@@ -1,14 +1,13 @@
 "use client";
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { THEME_KEY as KEY } from "@/lib/theme-script";
 import type { Theme } from "@/lib/three/palette";
 
-const KEY = "naksha-theme", subs = new Set<() => void>();
+const subs = new Set<() => void>();
 const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 export function setTheme(t: Theme) { document.documentElement.dataset.theme = t; try { localStorage.setItem(KEY, t); } catch { /* private mode: the choice lasts for this page */ } subs.forEach((f) => f()); }
 export const useTheme = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, read, () => "light" as Theme);
-/** Runs before first paint so the page never flashes the wrong theme. */
-export const THEME_SCRIPT = `try{var t=localStorage.getItem("${KEY}");document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}catch(e){document.documentElement.dataset.theme="light"}`;
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const t = useTheme(), next = t === "dark" ? "light" : "dark";

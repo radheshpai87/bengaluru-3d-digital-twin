@@ -2,15 +2,16 @@
 import Lenis from "lenis";
 import { ArrowRight, Menu, X } from "lucide-react";
 import Link from "next/link";
-import { AnimatePresence, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { animate, AnimatePresence, motion, useInView, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Kinds from "@/components/landing/Kinds";
 import { Typed } from "@/components/landing/Typed";
 import { Footer } from "@/components/site/Frame";
-import { Picture, Shot } from "@/components/site/Shot";
+import { HERO, Picture, Shot } from "@/components/site/Shot";
 import { Logo } from "@/components/ui/bits";
 import { Brand } from "@/components/ui/brands";
-import { ThemeToggle } from "@/components/ui/theme";
+import { ThemeToggle, useTheme } from "@/components/ui/theme";
+import { fetchStudio, whenIdle } from "@/components/studio/ahead";
 import { REPO } from "@/lib/site-info";
 import { LAYER_LABEL, LAYERS, type LayerKey } from "@/lib/three/layers";
 
@@ -49,15 +50,17 @@ function PlateName({ k, i, p }: { k: LayerKey; i: number; p: MotionValue<number>
 }
 const BY = ["layer by layer.", "street by street.", "lake by lake.", "shadow by shadow.", "station by station.", "signal by signal.", "plot by plot."] as const;
 function Hero({ meta, signedIn }: { meta: Meta | null; signedIn: boolean }) {
-  const ref = useRef<HTMLElement>(null), calm = useReducedMotion(), { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] }), text = useTransform(p, [0.05, 0.2], [1, 0]), up = useTransform(p, [0.05, 0.2], [0, -50]), scale = useTransform(p, [0, 0.25, 0.8], [1, 0.86, 0.7]), go = useTransform(p, [0.02, 0.25], [0, 1]), x = useTransform(go, (v) => `calc(var(--slide) * ${v})`), y = useTransform(go, (v) => `calc(var(--rise) * ${v})`), late = useTransform(p, [0.66, 0.78], [0, 1]), whole = useTransform(p, [0.15, 0.24], [1, 0]), click = useTransform(p, (v) => (v > 0.12 ? "none" : "auto")), [layers, setLayers] = useState(false);
+  const ref = useRef<HTMLElement>(null), calm = useReducedMotion(), { scrollYProgress: p } = useScroll({ target: ref, offset: ["start start", "end end"] }), text = useTransform(p, [0.05, 0.2], [1, 0]), up = useTransform(p, [0.05, 0.2], [0, -50]), scale = useTransform(p, [0, 0.25, 0.8], [1, 0.86, 0.7]), go = useTransform(p, [0.02, 0.25], [0, 1]), x = useTransform(go, (v) => `calc(var(--slide) * ${v})`), y = useTransform(go, (v) => `calc(var(--rise) * ${v})`), late = useTransform(p, [0.66, 0.78], [0, 1]), have = useMotionValue(0), stack = useRef<HTMLDivElement>(null), whole = useTransform([p, have], ([v, h]: number[]) => 1 - h * Math.min(1, Math.max(0, (v - 0.15) / 0.09))), click = useTransform(p, (v) => (v > 0.12 ? "none" : "auto")), [layers, setLayers] = useState(false), theme = useTheme();
   // The whole model comes first. Its seven separate layers are fetched once the page is at rest, or as soon as someone scrolls.
   useEffect(() => { const go = () => setLayers(true); let t: ReturnType<typeof setTimeout> | undefined; const rest = () => { t = setTimeout(go, 1800); }; if (document.readyState === "complete") rest(); else addEventListener("load", rest, { once: true }); addEventListener("scroll", go, { once: true, passive: true }); return () => { clearTimeout(t); removeEventListener("load", rest); removeEventListener("scroll", go); }; }, []);
+  // The whole model only gives way to its layers once all seven are here, so nobody scrolls into a half-empty stack.
+  useEffect(() => { if (!layers) return; let on = true; have.set(0); const seen = [...(stack.current?.querySelectorAll<HTMLImageElement>("img.shot") ?? [])].filter((i) => getComputedStyle(i).display !== "none"); void Promise.allSettled(seen.map((i) => (i.complete ? i.decode() : new Promise((r) => { i.addEventListener("load", r, { once: true }); i.addEventListener("error", r, { once: true }); })))).then(() => { if (on) animate(have, 1, { duration: 0.4 }); }); return () => { on = false; }; }, [layers, theme, have]);
   return (
     <section ref={ref} id="model" className={calm ? "" : "h-[320vh]"}>
       <div className={`${calm ? "relative min-h-dvh" : "sticky top-0 h-dvh"} overflow-hidden`}>
         <div className="absolute inset-0 opacity-60 [background-image:linear-gradient(rgb(var(--line)/.6)_1px,transparent_1px),linear-gradient(90deg,rgb(var(--line)/.6)_1px,transparent_1px)] [background-size:80px_80px] [mask-image:radial-gradient(circle_at_65%_55%,#000,transparent_70%)]" aria-hidden />
         <div className="pointer-events-none absolute left-1/2 top-[--mid] hidden aspect-[16/10] w-[170vw] -translate-x-1/2 -translate-y-1/2 [--mid:max(68dvh,31rem+36vw)] [background:radial-gradient(closest-side,rgb(92_160_136/.20),rgb(92_160_136/.07)_55%,transparent)] dark:block md:left-[72%] md:w-[84vw] md:[--mid:50dvh]" aria-hidden />
-        <div className="absolute left-1/2 top-[--mid] aspect-[16/10] w-[150vw] -translate-x-1/2 -translate-y-1/2 [--mid:max(68dvh,31rem+36vw)] [--rise:calc(52dvh-var(--mid))] [--slide:0%] md:left-[72%] md:w-[66vw] md:[--mid:48dvh] md:[--slide:-18%] md:max-w-[1250px]"><motion.div style={calm ? undefined : { scale, x, y }} className="h-full w-full">{layers && LAYERS.map((k, i) => <Plate key={k} k={k} i={i} p={p} />)}{LAYERS.map((k, i) => <PlateName key={k} k={k} i={i} p={p} />)}<motion.div style={calm ? undefined : { opacity: whole }} className="absolute inset-0 z-10"><Shot name="layers/all" alt="Halasuru, Bengaluru, as a round 3D model with its lake, metro line and trees" priority sizes="(max-width: 768px) 70vw, 66vw" className="object-contain" /></motion.div></motion.div></div>
+        <div className="absolute left-1/2 top-[--mid] aspect-[16/10] w-[150vw] -translate-x-1/2 -translate-y-1/2 [--mid:max(68dvh,31rem+36vw)] [--rise:calc(52dvh-var(--mid))] [--slide:0%] md:left-[72%] md:w-[66vw] md:[--mid:48dvh] md:[--slide:-18%] md:max-w-[1250px]"><motion.div style={calm ? undefined : { scale, x, y }} className="group/hero h-full w-full"><div aria-hidden className="waiting absolute left-[16%] top-[27%] h-[54%] w-[67%] rounded-[50%] bg-ink/[.06] group-has-[.whole_img[data-in]]/hero:hidden" /><div ref={stack}>{layers && LAYERS.map((k, i) => <Plate key={k} k={k} i={i} p={p} />)}</div>{LAYERS.map((k, i) => <PlateName key={k} k={k} i={i} p={p} />)}<motion.div style={calm ? undefined : { opacity: whole }} className="whole absolute inset-0 z-10"><Shot name={HERO.name} alt="Halasuru, Bengaluru, as a round 3D model with its lake, metro line and trees" sizes={HERO.sizes} className="object-contain" /></motion.div></motion.div></div>
         <motion.div style={calm ? undefined : { opacity: text, y: up, pointerEvents: click }} className="relative mx-auto flex h-full max-w-7xl flex-col px-5 pt-28 md:justify-center md:px-10 md:pt-0">
           <motion.h1 initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, ease: [0.2, 0, 0, 1] }} aria-label="Bengaluru in 3D, layer by layer." className="text-[min(11vw,2.7rem)] md:text-[clamp(2.7rem,6.4vw,5.6rem)] font-extrabold leading-[0.93]"><span className="block md:max-w-[5.6em]">Bengaluru <br className="hidden md:block" />in 3D,</span> <Typed words={BY} className="mt-[0.18em] text-[0.6em] leading-[1.15] text-accent md:text-[0.52em]" /></motion.h1>
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7, delay: 0.12 }} className="mt-4 space-y-3 leading-relaxed text-muted md:mt-5 md:max-w-[min(27rem,34vw)] md:space-y-4 md:text-lg">
@@ -112,6 +115,7 @@ function Data({ meta }: { meta: Meta | null }) {
 }
 export default function Landing({ meta, signedIn }: { meta: Meta | null; signedIn: boolean }) {
   useEffect(() => { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; const l = new Lenis({ autoRaf: true, lerp: 0.11, anchors: { offset: 0 } }); return () => l.destroy(); }, []);
+  useEffect(() => { let off = () => {}; const on = (e: Event) => { if ((e.target as Element).closest?.('a[href^="/studio"]')) { fetchStudio(); stop(); } }, stop = () => { off(); removeEventListener("pointerover", on); removeEventListener("focusin", on); }; addEventListener("pointerover", on, { passive: true }); addEventListener("focusin", on); if (signedIn) off = whenIdle(fetchStudio, 3500); return stop; }, [signedIn]);
   return (
     <><a href="#model" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:bg-panel focus:p-3">Skip to content</a><Nav signedIn={signedIn} />
       <main className="overflow-x-clip"><Hero meta={meta} signedIn={signedIn} /><Walk /><SunDemo /><Water meta={meta} /><Kinds /><Rush /><More /><Data meta={meta} />
