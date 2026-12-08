@@ -44,7 +44,7 @@ export function svg(s: SiteModel, x: Extra) {
 /** GLB and STL come from three.js's own exporters, using the meshes on screen. STL is Z-up, in metres. */
 export async function model(kind: "glb" | "stl" | "obj") {
   const { useStudio } = await import("./store"), sc = useStudio.getState().scene; if (!sc) throw new Error("Open a site first");
-  const THREE = await import("three"), root = new THREE.Group(); const was = sc.groups.buildings.position.y; if (was) throw new Error("Close the exploded view first, so the model exports in place.");
+  const THREE = await import("three"), root = new THREE.Group(); if (sc.apart) throw new Error("Close the exploded view first, so the model exports in place.");
   sc.scene.traverseVisible((o) => {
     const m = o as import("three").Mesh; if (!m.isMesh || !o.userData.tag && !["transit"].some((k) => o.parent === sc.groups[k as "transit"])) return;
     const add = (g: import("three").BufferGeometry, mat: import("three").Matrix4 | null, c: import("three").Color) => { const q = new THREE.BufferGeometry(); q.setAttribute("position", g.getAttribute("position").clone()); q.setAttribute("normal", g.getAttribute("normal").clone()); if (g.index) q.setIndex(g.index.clone()); if (mat) q.applyMatrix4(mat); const n = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 })); n.name = String(o.userData.tag ?? "trim"); root.add(n); };

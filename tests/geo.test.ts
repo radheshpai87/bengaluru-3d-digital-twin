@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { area, Frame, inset, rectangle, type P, type Ring } from "../src/lib/geo/geometry";
 import { at, blocks, density, roofs, shade, skyView, slope, sunlight, surface, walk, type Input, type Sun } from "../src/lib/geo/analysis";
+import { ANALYSES, ANALYSIS, columns, GROUPS, PLATES } from "../src/lib/three/layers";
 import { placeGroup } from "../src/lib/geo/places";
 import { checkPlot, findPlot, massing } from "../src/lib/geo/placement";
 import { lakeBuffer2025, setbacks } from "../src/lib/geo/rules";
@@ -90,4 +91,9 @@ describe("site analyses", () => {
   it("walks along streets, not through blocks", () => { const w = walk({ radius: R, roads: [road([[0, 0], [60, 0], [60, 50], [0, 50]]), road([[-80, -30], [-80, 30]])] }), end = w.find((p) => p.b[0] === 0 && p.b[1] === 50)!; assert.ok(end.d > 145 && end.d < 175, String(end.d)); assert.equal(w.find((p) => p.a[0] === -80)!.d, Infinity); });
   it("reads a one in ten slope as 10%", () => { const z = new Float32Array(N * N).map((_, i) => at(N, R, Math.floor(i / N), i % N)[0] * 0.1), s = slope(z, N, 1); assert.ok(Math.abs(s[cell(10, 10)] - 10) < 0.01 && Math.abs(s[0] - 10) < 0.01); });
   it("groups places", () => assert.deepEqual(["dental_clinic", "specialty_school", "food_and_beverage_store", "electronics_store", "bank_or_credit_union", "lake", "bus_stop"].map((c) => placeGroup(c)?.id), ["health", "education", "food", "shop", "office", undefined, "transport"]));
+});
+
+describe("exploded view", () => {
+  it("keeps a short stack whole and spreads a long one to fit the screen", () => { const t = 0.56; assert.equal(columns(7, 1000, 700, 1.6, t), 1); const wide = columns(27, 1000, 700, 1.6, t), tall = columns(27, 360, 700, 1.6, t); assert.ok(wide >= 4 && wide <= 6, String(wide)); assert.ok(tall >= 2 && tall < wide, String(tall)); });
+  it("has 27 plates, each in a known group with its source", () => { assert.equal(PLATES.length, 27); for (const k of ANALYSES) { assert.ok((GROUPS as readonly string[]).includes(ANALYSIS[k].group)); assert.ok(ANALYSIS[k].from.length > 20); } });
 });

@@ -4,24 +4,25 @@ import { area, bbox, pointSeg, insidePoly, type P, type Ring } from "../geo/geom
 import { FLAG, type Building, type Deck, type SiteModel } from "../geo/site";
 import { istInstant, sunPosition, sunVector } from "../geo/sun";
 import { beam, buildingsMesh, crown, disc, extrude, flat, leafTexture, Mesher, relative, ribbon, skirt, type Ground } from "./geometry";
-import { LAYERS, LAYER_LABEL, type LayerKey } from "./layers";
+import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
+import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 
-export type { LayerKey };
+export type { LayerKey, PlateInfo, PlateKey };
 export type Extra = "shadows" | "sunpath" | "contours" | "open" | "lost" | "windows";
-export interface Label { key: string; text: string; sub?: string; kind: "layer" | "station" | "place"; x: number; y: number; visible: boolean }
-export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void }
+export interface Label { key: string; text: string; sub?: string; kind: "layer" | "under" | "station" | "place"; x: number; y: number; visible: boolean }
+export interface Events { pick?: (b: Building | null) => void; labels?: (l: Label[]) => void; walk?: (on: boolean) => void; ground?: (p: P | null, click: boolean) => void; heading?: (deg: number) => void; plate?: (k: PlateKey) => void; info?: (k: AnalysisKey, i: PlateInfo) => void }
 
 /** The stretches of a deck that lie inside the site. */
 const runs = (d: Deck, ok: (p: P) => boolean): Deck[] => { const out: Deck[] = []; let a = -1; for (let i = 0; i <= d.line.length; i++) { const on = i < d.line.length && ok(d.line[i]); if (on && a < 0) a = i; if (!on && a >= 0) { if (i - a > 1) out.push({ ...d, line: d.line.slice(a, i), z: d.z.slice(a, i) }); a = -1; } } return out; };
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-const EYE = 1.65, BODY = 0.35;
+const EYE = 1.65, BODY = 0.35, FOV = 38, FLAT = 13; // the exploded view uses a long lens, so every plate is drawn at the same angle and size
 
 export class SiteScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
-  readonly groups = Object.fromEntries(LAYERS.map((k) => [k, new THREE.Group()])) as Record<LayerKey, THREE.Group>;
+  readonly groups = Object.fromEntries(PLATES.map((k) => [k, new THREE.Group()])) as Record<PlateKey, THREE.Group>;
   readonly ground: Ground;
   private controls: OrbitControls;
   private sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -35,8 +36,10 @@ export class SiteScene {
   private uniforms = { uNight: { value: 0 }, uWindows: { value: 1 } };
   private grid = new Map<string, number[]>();
   private raf = 0; private dirty = true; private last = 0; private alive = true;
-  private explode = { now: 0, from: 0, to: 0, t0: 0 };
-  private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; done?: () => void } | null = null;
+  private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
+  private tracks: { k: PlateKey; p0: THREE.Vector3; p1: THREE.Vector3; s0: number; s1: number; delay: number }[] | null = null;
+  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60 }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private cols = 1; private wantPath = false;
+  private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; done?: () => void } | null = null;
   private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
   private sunDir = new THREE.Vector3(0.4, 0.8, 0.3); private visible: Record<LayerKey, boolean>; private selected = -1; private mode: ColorMode = "plain";
@@ -59,7 +62,7 @@ export class SiteScene {
     this.controls.addEventListener("change", () => this.touch());
     this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.set(4096, 4096); s.bias = -0.0004; s.normalBias = 0.35; s.radius = 2.5;
     const c = s.camera; c.left = c.bottom = -R * 1.05; c.right = c.top = R * 1.05; c.near = 10; c.far = R * 5;
-    this.dome.scale.setScalar(site.radius * 8); this.dome.renderOrder = -10; this.dome.visible = false; this.dome.frustumCulled = false; this.scene.add(this.dome, this.sun, this.sun.target, this.sky, this.design, this.hover, ...LAYERS.map((k) => this.groups[k]));
+    this.dome.scale.setScalar(site.radius * 8); this.dome.renderOrder = -10; this.dome.visible = false; this.dome.frustumCulled = false; this.scene.add(this.dome, this.sun, this.sun.target, this.sky, this.design, this.hover, ...PLATES.map((k) => this.groups[k]));
     this.build(); this.setTheme(theme); this.bind();
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.camera.position.copy(this.fit(this.home, 0)[0]); this.raf = requestAnimationFrame(this.tick);
   }
@@ -133,6 +136,8 @@ float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i)
     this.buildTrees();
     // exploded-view rims and guide lines
     const rim = (y: number) => { const pts = Array.from({ length: 129 }, (_, i) => new THREE.Vector3(Math.cos(i / 20.372) * R, y, Math.sin(i / 20.372) * R)); return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); };
+    this.plates = new Plates(s, g, this.b, () => this.makeExtra("sunpath"));
+    for (const k of ANALYSES) { const q = this.groups[k]; q.visible = false; const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 128 }, (_, i) => { const a = (i / 128) * 2 * Math.PI, p: P = [Math.cos(a) * R, Math.sin(a) * R]; return new THREE.Vector3(p[0], g(p), -p[1]); })), new THREE.LineBasicMaterial({ transparent: true, opacity: 0 })); l.userData.rim = true; q.add(l); this.rings.push(l); }
     LAYERS.forEach((k, i) => { if (!i) return; const l = rim(0), p = new THREE.Mesh(new THREE.CircleGeometry(R, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide })); p.position.y = -1; l.userData.rim = p.userData.plate = true; this.groups[k].add(l, p); this.rings.push(l, p); });
     const guide = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([0, 1, 2, 3].flatMap((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return [new THREE.Vector3(Math.cos(a) * R, 0, Math.sin(a) * R), new THREE.Vector3(Math.cos(a) * R, 1, Math.sin(a) * R)]; })), new THREE.LineDashedMaterial({ transparent: true, opacity: 0, dashSize: 0.012, gapSize: 0.012 })); guide.computeLineDistances(); guide.name = "guide"; this.scene.add(guide);
   }
@@ -202,7 +207,7 @@ if(vWall.x>=0.){
       if (o.userData.rim) (mesh.material as unknown as THREE.LineBasicMaterial).color.set(c.line); if (o.userData.plate) mesh.material.color.set(c.plate);
     });
     ((this.scene.getObjectByName("guide") as THREE.LineSegments).material as THREE.LineDashedMaterial).color.set(c.line);
-    this.colorBuildings(this.mode); this.light(); this.touch();
+    this.colorBuildings(this.mode); this.light(); this.fill(); this.touch();
   }
   private paintGreen(m: THREE.MeshStandardMaterial) {
     const N = 2048, R = this.site.radius, cv = document.createElement("canvas"); cv.width = cv.height = N; const x = cv.getContext("2d")!, at = (p: P) => [((p[0] + R) / R / 2) * N, (1 - (p[1] + R) / R / 2) * N] as const;
@@ -223,10 +228,11 @@ if(vWall.x>=0.){
     a.needsUpdate = true; this.touch();
   }
   select(id: number | null) { this.selected = id == null ? -1 : this.site.buildings.findIndex((b) => b.id === id); this.colorBuildings(this.mode); }
-  setLayer(k: LayerKey, on: boolean) { this.visible[k] = on; this.groups[k].visible = on; this.reshadow(); }
+  setLayer(k: LayerKey, on: boolean) { if (this.visible[k] === on) return; this.visible[k] = on; this.reveal(); if (this.explode.to) this.arrange(700); this.reshadow(); }
   setExtra(k: Extra, on: boolean) {
     if (k === "shadows") { this.sun.castShadow = on; this.reshadow(); this.light(); return; }
     if (k === "windows") { this.uniforms.uWindows.value = on ? 1 : 0; this.touch(); return; }
+    if (k === "sunpath") { this.wantPath = on; on = on && !this.explode.to; }
     if (on && !this.extras[k]) { const o = this.makeExtra(k); this.extras[k] = o; (k === "sunpath" ? this.scene : this.groups[k === "lost" ? "water" : "land"]).add(o); }
     if (this.extras[k]) this.extras[k]!.visible = on; this.touch();
   }
@@ -261,37 +267,81 @@ if(vWall.x>=0.){
   }
   preview(ring: Ring | null, ok: boolean) { this.clear(this.hover); if (ring && ring.length > 1) { const c = ok ? 0x1fae74 : 0xe2574c; this.hover.add(this.outline(ring, c, 0.8)); if (ring.length > 2) { const m = new Mesher(); flat(m, [ring], (p) => this.ground(p) + 0.5); this.hover.add(new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthTest: false }))); } } this.touch(); }
   private outline(r: Ring, color: number, w: number) { const m = new Mesher(); r.forEach((a, i) => { const b = r[(i + 1) % r.length]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.01) ribbon(m, [a, b], w, (p) => this.ground(p) + 0.6, true, 6); }); const x = new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ color, depthTest: false })); x.renderOrder = 20; return x; }
-  private clear(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x.dispose()); }); g.clear(); }
+  private clear(g: THREE.Object3D) { g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshBasicMaterial).map?.dispose(); x.dispose(); }); }); g.clear(); }
 
   // ---------------------------------------------------------------- camera
-  private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, done }; this.touch(); }
+  private go(pos: THREE.Vector3, target: THREE.Vector3, ms = 900, done?: () => void) { if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1; this.fly = { t0: performance.now(), ms, p0: this.camera.position.clone(), p1: pos, q0: this.controls.target.clone(), q1: target, f0: this.camera.fov, f1: this.walk ? this.camera.fov : this.explode.to ? FLAT : FOV, done }; this.touch(); }
   /** Where to stand so a round model of radius R and height H fills the free part of the screen. */
-  private fit(dir: THREE.Vector3, H: number) {
-    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = (38 * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - Math.abs(this.free.top) - 110) / h), fw = Math.max(0.3, (w - this.free.left - this.free.right - (H ? 190 : 40)) / w);
-    const tall = R * d.y + (H / 2) * Math.sqrt(1 - d.y * d.y), dist = Math.max(tall / (Math.tan(v) * fh), R / (Math.tan(v) * (w / h) * fw)) + R * 0.75, c = new THREE.Vector3(0, H / 2, 0); return [c.clone().addScaledVector(d, dist), c] as const;
+  private fit(dir: THREE.Vector3, H: number, half = this.site.radius, mid = new THREE.Vector3(0, H / 2, 0), side = H ? 190 : 40) {
+    const { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, v = ((this.explode.to ? FLAT : FOV) * Math.PI) / 360, d = dir.clone().normalize(), fh = Math.max(0.3, (h - Math.abs(this.free.top) - 110) / h), fw = Math.max(0.3, (w - this.free.left - this.free.right - side) / w);
+    const tall = R * d.y + (H / 2) * Math.sqrt(1 - d.y * d.y), dist = Math.max(tall / (Math.tan(v) * fh), half / (Math.tan(v) * (w / h) * fw)) + R * 0.75; return [mid.clone().addScaledVector(d, dist), mid] as const;
   }
   private home = new THREE.Vector3(0.5, 0.62, 0.8);
   view(k: "home" | "top" | "axon") { this.go(...this.fit(k === "top" ? new THREE.Vector3(0, 1, 0.001) : k === "axon" ? new THREE.Vector3(1, 0.82, 1) : this.home, 0)); }
   focus(p: P, d = 90) { const t = new THREE.Vector3(p[0], this.ground(p) + 4, -p[1]), v = this.camera.position.clone().sub(this.controls.target).normalize(); v.y = Math.max(0.55, v.y); this.go(t.clone().addScaledVector(v.normalize(), d), t); }
+  /** True from the moment plates leave the model until they are all back. Exports need the model in place. */
+  get apart() { return this.explode.to === 1 || this.explode.now > 0 || !!this.tracks; }
   setExplode(on: boolean) {
-    const to = on ? 1 : 0; if (this.explode.to === to) return; if (this.walk) this.stopWalk();
-    this.explode = { now: this.explode.now, from: this.explode.now, to, t0: performance.now() };
-    if (on) this.go(...this.fit(new THREE.Vector3(0.55, 0.5, 0.85), this.gap() * (LAYERS.length - 1)), 1500); else this.go(...this.fit(this.home, 0), 1300);
-    this.touch();
+    const to = on ? 1 : 0; if (this.explode.to === to) return; if (this.walk) this.stopWalk(); this.focused = null; this.explode.to = to;
+    if (on) for (const [k, v] of this.built) if (v === "failed") this.built.delete(k);
+    this.arrange(1700); if (!on) this.go(...this.fit(this.home, 0), 1700); this.setExtra("sunpath", this.wantPath); this.fill(); this.touch();
   }
-  private gap() { return this.site.radius * 0.36; }
+  /** Which analysis plates belong in the stack. */
+  setPlates(on: Record<AnalysisKey, boolean>) { if (ANALYSES.every((k) => this.on[k] === on[k])) return; this.on = { ...on }; if (this.focused && this.focused in ANALYSIS && !on[this.focused as AnalysisKey]) this.focused = null; if (this.explode.to) { this.arrange(1000); this.fill(); } }
+  setSettings(o: Settings) { this.opt = o; this.fill(); }
+  /** Study one plate on its own, or null to see them all again. */
+  study(k: PlateKey | null) { if (!this.explode.to || this.focused === k) return; if (this.tracks) { this.explode.t0 = -1e9; this.stepExplode(performance.now()); } this.focused = k; this.reveal(); if (k) this.go(...this.fit(new THREE.Vector3(0.35, 0.95, 0.62), 0, this.site.radius, this.groups[k].position.clone()), 900); else this.go(...this.spread(), 900); this.touch(); }
+  private shown() { return PLATES.filter((k) => (k in ANALYSIS ? this.on[k as AnalysisKey] : this.visible[k as LayerKey])); }
+  private reveal() { for (const k of PLATES) this.groups[k].visible = this.focused ? k === this.focused : k in ANALYSIS ? this.explode.to === 1 && this.on[k as AnalysisKey] : this.visible[k as LayerKey]; this.design.visible = !this.focused || this.focused === "buildings"; }
+  /** Plates far away need a deeper view, and a nearer near-plane would make surfaces flicker. */
+  private lens() { const R = this.site.radius, up = this.apart, k = up ? Math.tan((FOV * Math.PI) / 360) / Math.tan((this.camera.fov * Math.PI) / 360) : 1, d = this.camera.position.distanceTo(this.controls.target), near = up ? Math.max(1, (d - R * 9) * 0.6, d * 0.04) : 1, far = up ? d + R * 30 : R * 14; this.controls.maxDistance = R * (up ? 26 * k : 7); this.controls.minDistance = up ? R * 0.5 * k : 25; if (Math.abs(this.camera.near - near) > near * 0.02 || Math.abs(this.camera.far - far) > far * 0.02) { this.camera.near = near; this.camera.far = far; this.camera.updateProjectionMatrix(); } }
+  private static STACK = new THREE.Vector3(0.55, 0.5, 0.85); private static GRID = new THREE.Vector3(0.5, 0.6, 0.82);
+  private plan() {
+    const n = this.shown().length, { clientWidth: w, clientHeight: h } = this.el, R = this.site.radius, W = w - this.free.left - this.free.right - 60, H = h - Math.abs(this.free.top) - 130, tilt = Math.asin(SiteScene.GRID.y / SiteScene.GRID.length());
+    const cols = columns(n, W, H, 1.6, tilt), rows = Math.ceil(n / cols), dir = cols > 1 ? SiteScene.GRID : SiteScene.STACK, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize(); return { n, cols, rows, dir, right, gap: R * (cols > 1 ? 1.6 : 0.36), step: R * 2.3 };
+  }
+  private spread() { const q = this.plan(), R = this.site.radius, dome = this.on.sunpath ? R * 0.7 : 0, H = (q.rows - 1) * q.gap + dome, foot = q.cols > 1 ? R * 0.35 : 0; return this.fit(q.dir, H + foot, R + ((q.cols - 1) * q.step) / 2, q.right.clone().multiplyScalar(((q.cols - 1) * q.step) / 2).setY((H - foot) / 2), q.cols > 1 ? 50 : 190); }
+  /** Send every plate from where it is now to where it belongs. Model plates lift first, analyses are dealt out after them. */
+  private arrange(ms: number) {
+    const up = !!this.explode.to, q = this.plan(), list = this.shown(), still = matchMedia("(prefers-reduced-motion: reduce)").matches; this.cols = q.cols; const extra = list.filter((k) => k in ANALYSIS).length || 1;
+    this.tracks = PLATES.map((k) => {
+      const g = this.groups[k], a = k in ANALYSIS, i = list.indexOf(k), here = up && i >= 0, p1 = here ? q.right.clone().multiplyScalar(Math.floor(i / q.rows) * q.step).setY((i % q.rows) * q.gap) : new THREE.Vector3(); let s0 = a ? g.scale.x : 1;
+      if (a && here && (!g.visible || g.scale.x < 0.01)) { g.position.set(0, this.site.radius * 0.2, 0); s0 = 0.001; } if (a && !g.visible && !here) s0 = 0.001;
+      const order = a ? 0.2 + 0.3 * (ANALYSES.filter((x) => this.on[x]).indexOf(k as AnalysisKey) / extra) : 0.2 * (1 - LAYERS.indexOf(k as LayerKey) / (LAYERS.length - 1)); return { k, p0: g.position.clone(), p1, s0, s1: a ? (here ? 1 : 0.001) : 1, delay: up ? Math.max(0, order) : (0.5 - Math.max(0, order)) * 0.35 };
+    });
+    for (const t of this.tracks) { this.groups[t.k].scale.setScalar(t.s0); if (t.k in ANALYSIS) this.groups[t.k].visible = t.s0 > 0.01 || t.s1 > 0.01; else this.groups[t.k].visible = this.visible[t.k as LayerKey]; }
+    if (this.focused) this.focused = null; this.design.visible = true; this.explode = { ...this.explode, from: this.explode.now, t0: performance.now(), ms: still ? 1 : ms }; if (up) this.go(...this.spread(), ms); this.touch();
+  }
   private stepExplode(now: number) {
-    const x = this.explode, t = Math.min(1, (now - x.t0) / (matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1500)); const v = x.from + (x.to - x.from) * t; x.now = v; const n = LAYERS.length;
-    LAYERS.forEach((k, i) => { const d = ((n - 1 - i) / (n - 1)) * 0.32, u = ease(Math.max(0, Math.min(1, (v - d) / 0.68))); this.groups[k].position.y = u * i * this.gap(); }); // top plates lift first
-    this.sun.shadow.intensity = 1 - Math.min(1, v * 3); this.design.position.y = this.groups.buildings.position.y;
-    for (const r of this.rings) ((r as THREE.Mesh).material as THREE.Material & { opacity: number }).opacity = v * (r.userData.rim ? 0.55 : 0.16);
-    const g = this.scene.getObjectByName("guide") as THREE.LineSegments; g.scale.y = Math.max(0.001, this.groups.trees.position.y); (g.material as THREE.LineDashedMaterial).opacity = v * 0.45; g.visible = v > 0.01;
-    return t < 1;
+    const x = this.explode, t = Math.min(1, (now - x.t0) / x.ms), v = (x.now = x.from + (x.to - x.from) * t);
+    for (const { k, p0, p1, s0, s1, delay } of this.tracks ?? []) { const u = ease(Math.max(0, Math.min(1, (t - delay) / 0.5))), g = this.groups[k]; g.position.lerpVectors(p0, p1, u); g.scale.setScalar(s0 + (s1 - s0) * u); }
+    this.sun.shadow.intensity = 1 - Math.min(1, v * 3); this.design.position.copy(this.groups.buildings.position);
+    for (const r of this.rings) ((r as THREE.Mesh).material as THREE.Material & { opacity: number }).opacity = v * (r.userData.rim ? 0.55 : this.cols > 1 ? 0.75 : 0.16);
+    const g = this.scene.getObjectByName("guide") as THREE.LineSegments; g.visible = v > 0.01 && this.cols === 1; g.scale.y = Math.max(0.001, ...this.shown().map((k) => this.groups[k].position.y)); (g.material as THREE.LineDashedMaterial).opacity = v * 0.45;
+    if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); } return t < 1;
   }
+  // ---------------------------------------------------------------- analysis plates
+  private sig(k: AnalysisKey) { return [this.theme, ...(DEPENDS[k] ?? []).map((d) => this.opt[d])].join("|"); }
+  /** Draw whatever is missing or out of date, one picture at a time. Slow downloads get their own lane so they hold nothing up. */
+  private fill() { if (this.explode.to || this.ready) for (const lane of [["people", "flood", "heat", "vegetation"], ["roofs", "wind"], null]) void this.run(lane as AnalysisKey[] | null); }
+  private async run(lane: AnalysisKey[] | null) {
+    const id = lane?.[0] ?? "local", net = ["people", "flood", "heat", "vegetation", "roofs", "wind"], keys = lane ?? ANALYSES.filter((k) => !net.includes(k)); if (this.busy.has(id)) return; this.busy.add(id);
+    for (;;) {
+      await this.calm(); const k = keys.find((x) => this.on[x] && this.built.get(x) !== "failed" && this.built.get(x) !== this.sig(x)); if (!k || !this.alive) break; const sig = this.sig(k);
+      try { const { objects, info } = await this.plates.build(k, this.theme, this.opt); if (!this.alive) { objects.forEach((o) => this.clear(o)); return; } await this.calm(); if (!this.alive) return; this.swap(k, objects); this.built.set(k, sig); this.ev.info?.(k, info); }
+      catch (e) { if (!this.alive) return; this.built.set(k, "failed"); this.ev.info?.(k, { legend: [], fact: "", note: e instanceof Error ? e.message : "This plate could not be drawn." }); }
+      this.touch();
+    }
+    this.busy.delete(id);
+  }
+  /** Resolves when nothing is moving, so drawing a plate never costs a frame of an animation. Plates are drawn ahead of time while the site sits still. */
+  private async calm() { do await new Promise((r) => setTimeout(() => requestAnimationFrame(r), this.explode.to ? 8 : 60)); while (this.alive && (this.tracks || this.fly || this.walk || this.down || (!this.explode.to && this.quiet < 0.25))); }
+  private swap(k: AnalysisKey, add: THREE.Object3D[]) { const g = this.groups[k]; for (const o of g.children.filter((c) => !c.userData.rim)) { g.remove(o); this.clear(o); } g.add(...add); for (const o of add) o.traverse((x) => { const t = ((x as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined)?.map; if (t) this.renderer.initTexture(t); }); const v = g.visible; g.visible = true; this.renderer.compile(g, this.camera, this.scene); g.visible = v; }
+  private plateAt(cx: number, cy: number): PlateKey | null { const r = this.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, 1 - ((cy - r.top) / r.height) * 2), this.camera); const { origin: o, direction: d } = ray.ray; let best: PlateKey | null = null, m = Infinity; for (const k of this.shown()) { const p = this.groups[k].position, t = (p.y - o.y) / d.y; if (t > 0 && t < m && Math.hypot(o.x + d.x * t - p.x, o.z + d.z * t - p.z) < this.site.radius) { m = t; best = k; } } return best; }
 
   // ---------------------------------------------------------------- walking
   startWalk(at?: P) {
-    if (this.walk) return; if (this.explode.to) { this.explode = { now: 0, from: 0, to: 0, t0: 0 }; this.stepExplode(performance.now()); }
+    if (this.walk) return; if (this.apart) { this.focused = null; this.explode.to = 0; this.camera.position.sub(this.controls.target).multiplyScalar(Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((FOV * Math.PI) / 360)).add(this.controls.target); this.camera.fov = FOV; this.arrange(1); this.stepExplode(performance.now() + 10); this.setExtra("sunpath", this.wantPath); }
     const p = at && !this.blocked(at) ? at : this.streetNear([0, 0]), g = this.ground(p); this.controls.enabled = false;
     const r = this.site.roads.find((x) => x.line.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01)), i = r ? r.line.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) : 0, n = r ? r.line[i + 1] ?? r.line[i - 1] : ([p[0], p[1] + 1] as P), yaw = Math.atan2(-(n[0] - p[0]), n[1] - p[1]);
     const eye = new THREE.Vector3(p[0], g + EYE, -p[1]);
@@ -315,7 +365,7 @@ if(vWall.x>=0.){
     const c = this.renderer.domElement, o = { signal: this.abort.signal };
     c.addEventListener("pointerdown", (e) => { this.down = [e.clientX, e.clientY]; if (this.walk && e.pointerType === "mouse") c.requestPointerLock?.(); }, o);
     c.addEventListener("pointermove", (e) => { if (this.walk) { if (document.pointerLockElement === c || (e.buttons && e.pointerType !== "mouse")) this.look(e.movementX, e.movementY); } else if (this.ev.ground && !e.buttons) this.ev.ground(this.groundAt(e.clientX, e.clientY), false); }, o);
-    c.addEventListener("pointerup", (e) => { const d = this.down; this.down = null; if (!d || this.walk || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 5) return; if (this.picking) this.ev.pick?.(this.buildingAt(e.clientX, e.clientY)); else this.ev.ground?.(this.groundAt(e.clientX, e.clientY), true); }, o);
+    c.addEventListener("pointerup", (e) => { const d = this.down; this.down = null; if (!d || this.walk || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 5) return; if (this.explode.to && this.focused !== "buildings") { const k = this.focused ? null : this.plateAt(e.clientX, e.clientY); if (k) this.ev.plate?.(k); } else if (this.picking) this.ev.pick?.(this.buildingAt(e.clientX, e.clientY)); else this.ev.ground?.(this.groundAt(e.clientX, e.clientY), true); }, o);
     const typing = (e: KeyboardEvent) => (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable]");
     addEventListener("keydown", (e) => { if (!this.walk || typing(e)) return; const k = e.key.toLowerCase(); if (k === "escape" && !document.pointerLockElement) return this.stopWalk(); if (["w", "a", "s", "d", "shift"].includes(k) || k.startsWith("arrow")) { e.preventDefault(); this.key(k, true); } }, o);
     addEventListener("keyup", (e) => this.key(e.key.toLowerCase(), false), o); addEventListener("blur", () => this.walk?.keys.clear(), o);
@@ -325,27 +375,36 @@ if(vWall.x>=0.){
   touch() { this.dirty = true; }
   private free = { left: 0, top: 0, right: 0 };
   /** Pixels covered by panels on each side, so the model stays centred in what is left. */
-  setInsets(left: number, top: number, right = 0) { const first = !this.free.top; this.free = { left, top, right }; this.resize(); if (first) this.camera.position.copy(this.fit(this.home, 0)[0]); }
-  private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; const k = this.walk ? 0 : 0.5; this.camera.setViewOffset(w, h, -(this.free.left - this.free.right) * k, -this.free.top * k, w, h); this.camera.updateProjectionMatrix(); this.touch(); }
+  setInsets(left: number, top: number, right = 0) { const first = !this.free.top; this.free = { left, top, right }; if (first) { this.shift = [(left - right) / 2, top / 2]; this.resize(); } this.touch(); if (first) this.camera.position.copy(this.fit(this.home, 0)[0]); }
+  private resize() { const { clientWidth: w, clientHeight: h } = this.el; if (!w || !h) return; this.renderer.setSize(w, h); this.camera.aspect = w / h; this.offset(); this.touch(); }
+  private shift: [number, number] = [0, 0]; private quiet = 0; private ready = false;
+  private offset() { const { clientWidth: w, clientHeight: h } = this.el, k = this.walk ? 0 : 1; this.camera.setViewOffset(w, h, -this.shift[0] * k, -this.shift[1] * k, w, h); this.camera.updateProjectionMatrix(); }
   private tick = (now: number) => {
     if (!this.alive) return; this.raf = requestAnimationFrame(this.tick); const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016), gap = now - this.last; this.last = now; let busy = false;
-    if (this.explode.now !== this.explode.to) busy = this.stepExplode(now) || busy;
-    if (this.fly) { const f = this.fly, t = Math.min(1, (now - f.t0) / f.ms), e = ease(t); this.camera.position.lerpVectors(f.p0, f.p1, e); this.controls.target.lerpVectors(f.q0, f.q1, e); this.camera.lookAt(this.controls.target); busy = true; if (t === 1) { this.fly = null; f.done?.(); } }
+    if (this.tracks) { this.stepExplode(now); busy = true; }
+    if (this.fly) { const f = this.fly, t = Math.min(1, (now - f.t0) / f.ms), e = ease(t); this.controls.target.lerpVectors(f.q0, f.q1, e);
+      if (f.f0 === f.f1) this.camera.position.lerpVectors(f.p0, f.p1, e);
+      else { // change lens without the model seeming to jump
+        const a = f.p0.clone().sub(f.q0), b = f.p1.clone().sub(f.q1), T = (x: number) => Math.tan((x * Math.PI) / 360), fov = 2 * Math.atan(1 / THREE.MathUtils.lerp(1 / T(f.f0), 1 / T(f.f1), e)) * (180 / Math.PI), size = THREE.MathUtils.lerp(a.length() * T(f.f0), b.length() * T(f.f1), e); this.camera.position.copy(this.controls.target).addScaledVector(a.normalize().lerp(b.normalize(), e).normalize(), size / T(fov)); this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+      this.camera.lookAt(this.controls.target); busy = true; if (t === 1) { this.fly = null; f.done?.(); } }
     else if (this.walk) { this.stepWalk(dt); busy = this.walk.keys.size > 0 || busy; } else if (this.controls.enabled) this.controls.update();
-    if (!this.dirty && !busy) { this.slow = 0; return; } // nothing changed: draw nothing
+    const w = this.walk ? 0 : (this.free.left - this.free.right) / 2, y = this.walk ? 0 : this.free.top / 2; if (Math.abs(w - this.shift[0]) + Math.abs(y - this.shift[1]) > 0.5) { const k = this.walk ? 1 : Math.min(1, dt * 7); this.shift = [this.shift[0] + (w - this.shift[0]) * k, this.shift[1] + (y - this.shift[1]) * k]; this.offset(); busy = true; }
+    if (!this.walk && (this.dirty || busy)) this.lens();
+    if (!this.dirty && !busy) { this.slow = 0; this.quiet += dt; if (this.quiet > 1.2 && !this.ready) { this.ready = true; this.fill(); } return; } // nothing changed: draw nothing
+    this.quiet = 0;
     this.dirty = false; this.renderer.render(this.scene, this.camera); const i = this.renderer.info.render; this.stats = { fps: gap ? 1000 / gap : 0, calls: i.calls, triangles: i.triangles };
-    if (gap < 200) this.slow = this.slow * 0.9 + gap * 0.1; if (this.slow > 24 && this.ratio > 0.85) { this.ratio = Math.max(0.85, this.ratio * 0.85); this.renderer.setPixelRatio(this.ratio); this.resize(); this.slow = 12; } // trade pixels for frame rate
+    if (this.busy.size) this.slow = 0; else if (gap < 200) this.slow = this.slow * 0.9 + gap * 0.1; if (this.slow > 24 && this.ratio > 0.85) { this.ratio = Math.max(0.85, this.ratio * 0.85); this.renderer.setPixelRatio(this.ratio); this.resize(); this.slow = 12; } // trade pixels for frame rate
     this.emit();
   };
   private emit() {
     const d = new THREE.Vector3(); this.camera.getWorldDirection(d); this.ev.heading?.((Math.atan2(d.x, -d.z) * 180) / Math.PI); if (!this.ev.labels) return; const { clientWidth: w, clientHeight: h } = this.el, v = new THREE.Vector3(), out: Label[] = [], R = this.site.radius;
     const put = (key: string, text: string, kind: Label["kind"], x: number, y: number, z: number, vis: boolean, sub?: string) => { v.set(x, y, z).project(this.camera); out.push({ key, text, sub, kind, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h, visible: vis && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }); };
-    const a = Math.atan2(this.camera.position.z, this.camera.position.x) - Math.PI / 2; // keep plate names on the right-hand rim
-    LAYERS.forEach((k) => put(k, LAYER_LABEL[k], "layer", Math.cos(a) * R, this.groups[k].position.y, Math.sin(a) * R, this.explode.now > 0.6 && this.visible[k]));
+    const side = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize(), near = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().negate(), e = this.cols > 1 ? near : side; // names sit on the near rim in a grid, on the right-hand rim in a stack
+    for (const k of PLATES) { const p = this.groups[k].position; put(k, plateLabel(k), this.cols > 1 ? "under" : "layer", p.x + e.x * R, p.y, p.z + e.z * R, this.explode.now > 0.6 && !this.focused && this.groups[k].visible && this.groups[k].scale.x > 0.6); }
     for (const s of this.site.stations) put("s" + s.name, s.name, "station", s.at[0], this.ground(s.at) + 20 + this.groups.transit.position.y, -s.at[1], !this.walk && this.visible.transit && this.explode.now < 0.05, "Namma Metro"); this.ev.labels(out);
   }
   /** Average frame time while orbiting: used by the performance check, not by the app. */
   async measure(frames = 120) { const a = this.camera.position.clone(), t: number[] = []; for (let i = 0; i < frames; i++) { const q = a.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (i / frames) * Math.PI * 2); this.camera.position.copy(q); this.camera.lookAt(0, 0, 0); this.touch(); await new Promise<void>((r) => requestAnimationFrame((n) => { t.push(n); r(); })); } this.camera.position.copy(a); this.touch(); const d = t.slice(1).map((x, i) => x - t[i]).sort((x, y) => x - y); return { avg: d.reduce((x, y) => x + y, 0) / d.length, p95: d[Math.floor(d.length * 0.95)], ratio: this.ratio, ...this.stats }; }
   png() { this.renderer.render(this.scene, this.camera); return new Promise<Blob>((ok, no) => this.renderer.domElement.toBlob((b) => (b ? ok(b) : no(new Error("Could not create the image"))), "image/png")); }
-  dispose() { this.alive = false; cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
+  dispose() { this.alive = false; this.plates.dispose(); cancelAnimationFrame(this.raf); this.abort.abort(); this.ro.disconnect(); this.controls.dispose(); if (document.pointerLockElement) document.exitPointerLock(); this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); if (m.material) (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => { (x as THREE.MeshStandardMaterial).map?.dispose(); x.dispose(); }); }); this.sun.shadow.map?.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer.domElement.remove(); }
 }
