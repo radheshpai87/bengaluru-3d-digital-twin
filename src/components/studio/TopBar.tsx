@@ -8,6 +8,7 @@ import { Brand } from "@/components/ui/brands";
 import { ThemeToggle } from "@/components/ui/theme";
 import { PROVIDERS, type ProviderId } from "@/lib/oauth";
 import type { ProjectState } from "@/lib/project";
+import { forgetTiles } from "@/lib/geo/range";
 import { api, useStudio } from "@/lib/store";
 import { useParts } from "@/lib/use-parts";
 import { used } from "@/lib/track";
@@ -53,7 +54,7 @@ function Account({ out }: { out: () => void }) {
       {!!p?.enabled.length && <><h3 className="mt-4 text-sm font-bold">Ways to sign in</h3><ul className="mt-1">{p.enabled.map((id) => <li key={id} className="flex h-10 items-center gap-2.5 text-sm"><Brand id={id} size={16} /><span className="flex-1">{PROVIDERS[id].label}</span>{p.connected.includes(id) ? <span className="flex items-center gap-1 text-muted"><Check size={14} />Connected</span> : <a href={`/api/auth/oauth/${id}?link=1&next=/studio`} className="link font-semibold">Connect</a>}</li>)}</ul></>}
       {u.admin && <Link href="/admin" className="btn-line mt-4 w-full"><Gauge size={16} />Admin panel</Link>}
       <button type="button" onClick={out} className={`btn-line w-full ${u.admin ? "mt-2" : "mt-4"}`}><LogOut size={16} />Sign out</button>
-      {ask ? <div className="mt-3 rounded-md bg-bad/10 p-3 text-sm" role="alertdialog" aria-label="Delete account"><p>This removes your account and every saved project. It cannot be undone.</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => api("/api/auth/me", { method: "DELETE" }).then(() => location.assign("/")).catch((e) => setErr((e as Error).message))} className="h-9 flex-1 rounded-md bg-bad px-3 font-semibold text-panel">Delete it</button><button type="button" onClick={() => setAsk(false)} className="btn-line h-9 flex-1">Keep it</button></div>{err && <p className="mt-2 text-bad">{err}</p>}</div> : <div className="mt-3 flex justify-between text-[13px] text-muted">{u.admin ? <span /> : <button type="button" onClick={() => setAsk(true)} className="hover:text-bad">Delete account</button>}<Link href="/privacy" className="hover:text-ink">Privacy</Link></div>}</div>
+      {ask ? <div className="mt-3 rounded-md bg-bad/10 p-3 text-sm" role="alertdialog" aria-label="Delete account"><p>This removes your account and every saved project. It cannot be undone.</p><div className="mt-3 flex gap-2"><button type="button" onClick={() => api("/api/auth/me", { method: "DELETE" }).then(forgetTiles).then(() => location.assign("/")).catch((e) => setErr((e as Error).message))} className="h-9 flex-1 rounded-md bg-bad px-3 font-semibold text-panel">Delete it</button><button type="button" onClick={() => setAsk(false)} className="btn-line h-9 flex-1">Keep it</button></div>{err && <p className="mt-2 text-bad">{err}</p>}</div> : <div className="mt-3 flex justify-between text-[13px] text-muted">{u.admin ? <span /> : <button type="button" onClick={() => setAsk(true)} className="hover:text-bad">Delete account</button>}<Link href="/privacy" className="hover:text-ink">Privacy</Link></div>}</div>
   );
 }
 
@@ -62,7 +63,7 @@ export default function TopBar() {
   useEffect(() => { const f = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setMenu(null); }; addEventListener("pointerdown", f); return () => removeEventListener("pointerdown", f); }, []);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 3500); return () => clearTimeout(t); }, [note]);
   const save = async (n: string, id?: string) => { const state = s.snapshot(); if (!state) return; try { const { project } = await api<{ project: { id: string; name: string } }>(id ? `/api/projects/${id}` : "/api/projects", { method: id ? "PUT" : "POST", json: { name: n, state } }); s.set({ project }); used("save"); setMenu(null); setNote("Saved"); } catch (e) { setNote((e as Error).message); } };
-  const out = async () => { try { await api("/api/auth/logout", { json: {} }); location.assign("/"); } catch (e) { setNote((e as Error).message); } };
+  const out = async () => { try { await api("/api/auth/logout", { json: {} }); await forgetTiles(); location.assign("/"); } catch (e) { setNote((e as Error).message); } };
   return (
     <header className="absolute inset-x-3 top-3 z-[45]" ref={box}>
       <div className="sheet flex h-14 items-center gap-1.5 px-2 md:gap-2 md:px-3">

@@ -12,8 +12,8 @@ export const cityTiles = () => archive(TILES);
 const Z = 15, MERC = 20037508.342789244;
 type Props = Record<string, string | number | undefined>;
 
-export async function loadTile(x: number, y: number, signal?: AbortSignal) {
-  const t = await cityTiles().getZxy(Z, x, y, signal);
+export async function loadTile(x: number, y: number, signal?: AbortSignal, z = Z) {
+  const t = await cityTiles().getZxy(z, x, y, signal);
   return t ? new VectorTile(new PbfReader(new Uint8Array(t.data))) : null;
 }
 export function tileRange(f: Frame, r: number) {
