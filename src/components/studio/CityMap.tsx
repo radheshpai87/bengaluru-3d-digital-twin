@@ -13,6 +13,7 @@ import { BOUNDS, CENTER, inRegion } from "@/lib/region";
 import { useStudio } from "@/lib/store";
 import { boot } from "@/lib/boot";
 import { useParts } from "@/lib/use-parts";
+import { CityDecks } from "@/lib/three/CityDecks";
 import { CityTrees } from "@/lib/three/CityTrees";
 
 let ready = false;
@@ -39,9 +40,9 @@ export default function CityMap({ hidden }: { hidden: boolean }) {
     map.on("error", (e) => { const { tile, sourceId } = e as unknown as { tile?: { tileID?: { canonical: { z: number; x: number; y: number } } }; sourceId?: string }, at = tile?.tileID?.canonical; if (at && sourceId) { lost.set(`${sourceId}/${at.z}/${at.x}/${at.y}`, { source: sourceId, at: { z: at.z, x: at.x, y: at.y } }); again ??= setTimeout(retry, Math.min(20000, 2000 * 1.6 ** tries++)); } });
     map.on("idle", () => { if (!again) tries = 0; });
     map.on("error", (e) => { if (/bengaluru\.pmtiles|wrong magic|404/i.test(String(e.error?.message))) setProblem("The city data has not been built on this server yet. See “Build the city data” in the README."); });
-    let trees: CityTrees | null = null; const whole = () => { if (!trees?.ready()) return; map.off("idle", whole); boot.done(); }; map.on("idle", whole); // streets, buildings and trees are all there
+    let trees: CityTrees | null = null, decks: CityDecks | null = null; const whole = () => { if (!trees?.ready() || !decks?.ready()) return; map.off("idle", whole); boot.done(); }; map.on("idle", whole); // streets, buildings and trees are all there
     map.on("style.load", () => {
-      trees = new CityTrees(document.documentElement.dataset.theme === "dark" ? "dark" : "light", () => boot.get().up); map.addLayer(trees, "bus"); map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
+      trees = new CityTrees(document.documentElement.dataset.theme === "dark" ? "dark" : "light", () => boot.get().up); decks = new CityDecks(document.documentElement.dataset.theme === "dark" ? "dark" : "light"); map.addLayer(decks, "bus"); map.addLayer(trees, "bus"); map.addSource("pick", { type: "geojson", data: EMPTY }); map.addLayer({ id: "pick-fill", type: "fill", source: "pick", paint: { "fill-color": "#e0457b", "fill-opacity": 0.14 } }); map.addLayer({ id: "pick-line", type: "line", source: "pick", paint: { "line-color": "#e0457b", "line-width": 2.5 } }); setStyleAt(Date.now());
     });
     const show = (p: maplibregl.LngLat) => (map.getSource("pick") as GeoJSONSource | undefined)?.setData(circle(p.lng, p.lat, useStudio.getState().radius));
     map.on("mousemove", (e) => { const s = useStudio.getState(); if (s.choosing) show(e.lngLat); });
