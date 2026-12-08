@@ -8,7 +8,6 @@ import type { Building, SiteModel } from "./geo/site";
 import { loadSite } from "./geo/tiles";
 import { CITY_DEFAULT, type CityLayer } from "./map-style";
 import type { Finish, ProjectState } from "./project";
-import type { Rush } from "./geo/traffic";
 import type { TrafficInfo } from "./three/cars";
 import type { SiteScene, Extra, LayerKey, PlateInfo, PlateKey } from "./three/SiteScene";
 import { LAYERS, pick, SETS, type AnalysisKey, type Layout } from "./three/layers";
@@ -20,7 +19,7 @@ export type Tab = "traffic" | "layers" | "water" | "site" | "build" | "sun" | "e
 export interface User { id: string; name: string; email: string | null }
 export interface Picked { kind: "building"; name?: string; h: number; hs: number; e: number; use: string; useMapped: boolean; lon: number; lat: number; id: number; area?: number }
 
-const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+export const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
 export const nowMinutes = () => { const d = new Date(Date.now() + 330 * 60000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 
 interface State {
@@ -32,7 +31,7 @@ interface State {
   /** Analysis plates in the exploded view, what each one found, and the one being studied. */
   plates: Record<AnalysisKey, boolean>; info: Partial<Record<AnalysisKey, PlateInfo>>; plate: PlateKey | null; layout: Layout; spacing: number; sewers: boolean;
   /** Simulated traffic: running, which hour, how fast time passes (0 is paused), streets coloured by speed, and the latest figures. */
-  traffic: { on: boolean; rush: Rush; rate: number; flow: boolean }; trafficInfo: TrafficInfo | null;
+  traffic: { on: boolean; rate: number; flow: boolean }; trafficInfo: TrafficInfo | null;
   day: string; minutes: number; picked: Picked | null;
   placing: Placing; preview: Placement | null; design: Design | null; placement: Placement | null; mass: Massing | null; plan: SitePlan | null;
   project: { id: string; name: string } | null; copilot: boolean;
@@ -56,7 +55,7 @@ export const useStudio = create<State>((set, get) => ({
   user: undefined, tab: "layers", layers: { ...CITY_DEFAULT }, color: "plain", rain: 60, choosing: false, radius: 350,
   site: null, loading: null, error: null, scene: null,
   siteLayers: Object.fromEntries(LAYERS.map((k) => [k, true])) as Record<LayerKey, boolean>,
-  extras: { shadows: true, sunpath: false, contours: false, open: false, lost: false, windows: true }, exploded: false, walking: false, plates: pick(SETS.all.keys), info: {}, plate: null, layout: "tower", spacing: 1, sewers: false, traffic: { on: false, rush: "evening", rate: 1, flow: true }, trafficInfo: null,
+  extras: { shadows: true, sunpath: false, contours: false, open: false, lost: false, windows: true }, exploded: false, walking: false, plates: pick(SETS.all.keys), info: {}, plate: null, layout: "tower", spacing: 1, sewers: false, traffic: { on: false, rate: 1, flow: true }, trafficInfo: null,
   day: today(), minutes: Math.min(1020, Math.max(480, nowMinutes())), picked: null,
   placing: null, preview: null, design: null, placement: null, mass: null, plan: null, project: null, copilot: false,
   set: (p) => set(p),

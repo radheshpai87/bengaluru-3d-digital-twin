@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Mark, Row, Swatch } from "@/components/ui/bits";
+import { clock } from "@/lib/geo/hours";
 import { FLAG, HEIGHT_SOURCE } from "@/lib/geo/site";
 import { daylight } from "@/lib/geo/sun";
 import { api, signInAgain, useStudio, type User } from "@/lib/store";
@@ -11,7 +12,7 @@ import { ANALYSIS, PLATES, plateLabel, type AnalysisKey, type LayerKey } from "@
 import { USE } from "@/lib/three/palette";
 import CityMap, { cityMap } from "./CityMap";
 import Copilot from "./Copilot";
-import Panel, { clock } from "./Panel";
+import Panel from "./Panel";
 import TopBar from "./TopBar";
 
 const SiteView = dynamic(() => import("./SiteView"), { ssr: false });
@@ -44,16 +45,17 @@ function PlateCard() {
     </motion.aside>
   );
 }
+/** One clock for the sun and the traffic. Playing runs through the daylight, or slowly through day and night while traffic is out. */
 function SunBar() {
-  const s = useStudio(), [play, setPlay] = useState(false), f = s.site!.frame, d = daylight(s.day, f.lat, f.lon);
-  useEffect(() => { if (!play) return; let r = 0, last = performance.now(), acc = useStudio.getState().minutes; const t = (n: number) => { acc += ((n - last) / 1000) * 60; last = n; if (acc > d.set + 20) acc = d.rise - 20; useStudio.getState().set({ minutes: Math.round(acc) }); r = requestAnimationFrame(t); }; r = requestAnimationFrame(t); return () => cancelAnimationFrame(r); }, [play, d.rise, d.set]);
-  return <div className="sheet pointer-events-auto flex items-center gap-3 px-3 py-2"><button type="button" onClick={() => setPlay(!play)} aria-label={play ? "Pause the day" : "Play the day"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent">{play ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}</button><input type="range" aria-label="Time of day" min={300} max={1200} value={s.minutes} onChange={(e) => { setPlay(false); s.set({ minutes: +e.target.value }); }} style={{ "--v": `${((s.minutes - 300) / 900) * 100}%` } as React.CSSProperties} /><span className="num w-[4.6rem] shrink-0 text-right text-sm font-semibold">{clock(s.minutes)}</span></div>;
+  const s = useStudio(), cars = s.traffic.on, [play, setPlay] = useState(false), f = s.site!.frame, d = daylight(s.day, f.lat, f.lon);
+  useEffect(() => { if (!play) return; let r = 0, last = performance.now(), acc = useStudio.getState().minutes; const t = (n: number) => { acc += ((n - last) / 1000) * (cars ? 15 : 60); last = n; if (cars) acc %= 1440; else if (acc > d.set + 20) acc = d.rise - 20; useStudio.getState().set({ minutes: Math.floor(acc) }); r = requestAnimationFrame(t); }; r = requestAnimationFrame(t); return () => cancelAnimationFrame(r); }, [play, cars, d.rise, d.set]);
+  return <div className="sheet pointer-events-auto flex items-center gap-3 px-3 py-2"><button type="button" onClick={() => setPlay(!play)} aria-label={play ? "Pause the day" : "Play the day"} className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-on-accent">{play ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}</button><input type="range" aria-label="Time of day" aria-valuetext={clock(s.minutes)} min={0} max={1439} value={s.minutes} onChange={(e) => { setPlay(false); s.set({ minutes: +e.target.value }); }} style={{ "--v": `${(s.minutes / 1439) * 100}%` } as React.CSSProperties} /><span className="num w-[4.6rem] shrink-0 text-right text-sm font-semibold">{clock(s.minutes)}</span></div>;
 }
 function ViewBar() {
   const s = useStudio(), B = ({ on, label, icon, go }: { on: boolean; label: string; icon: React.ReactNode; go: () => void }) => <button type="button" aria-pressed={on} onClick={go} className={`flex h-10 items-center gap-2 rounded-md px-3 text-sm font-semibold transition-colors ${on ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}>{icon}{label}</button>;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-[5.5rem] z-10 flex flex-col items-center gap-2 md:bottom-3 md:left-[26rem]">
-      {(s.exploded ? s.tab === "sun" || ["shadow", "sunpath"].includes(s.plate ?? "") : s.tab === "sun" || s.extras.sunpath) && <div className="w-full max-w-md"><SunBar /></div>}
+      {(s.exploded ? s.tab === "sun" || ["shadow", "sunpath", "traffic"].includes(s.plate ?? "") : s.tab === "sun" || s.tab === "traffic" || s.traffic.on || s.extras.sunpath) && <div className="w-full max-w-md"><SunBar /></div>}
       <div className="flex flex-col-reverse items-center gap-2 lg:flex-row"><div className="sheet pointer-events-auto flex p-1"><B on={!s.exploded} label="Model" icon={<Boxes size={17} />} go={() => s.set({ exploded: false, plate: null })} /><B on={s.exploded} label="Explode" icon={<Layers2 size={17} />} go={() => s.set({ exploded: !s.exploded, plate: null, picked: null, placing: null, ...(!s.exploded && innerWidth >= 768 ? { tab: "layers" as const } : {}) })} /><B on={false} label="Walk" icon={<Footprints size={17} />} go={() => { s.set({ exploded: false, plate: null, placing: null, picked: null }); s.scene?.startWalk(); }} /></div>
         {s.exploded && <div className="sheet pointer-events-auto flex p-1" role="group" aria-label="How to show the plates"><B on={!s.plate && s.layout === "tower"} label="Tower" icon={<Layers2 size={17} />} go={() => s.set({ layout: "tower", plate: null })} /><B on={!s.plate && s.layout === "grid"} label="Side by side" icon={<LayoutGrid size={17} />} go={() => s.set({ layout: "grid", plate: null })} /><B on={!!s.plate} label="One by one" icon={<Disc size={17} />} go={() => { if (!s.plate) s.set({ plate: shownPlates()[0] ?? null, picked: null }); }} /></div>}</div>
     </div>

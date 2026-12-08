@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "@/components/ui/theme";
 import { rectangle, type P, type Ring } from "@/lib/geo/geometry";
+import { clock } from "@/lib/geo/hours";
 import { checkPlot } from "@/lib/geo/placement";
 import { useStudio } from "@/lib/store";
 import { SiteScene, type Extra, type Label, type LayerKey, type PlateKey } from "@/lib/three/SiteScene";
@@ -32,7 +33,7 @@ export default function SiteView() {
   useEffect(() => { if (scene) for (const k in s.siteLayers) scene.setLayer(k as LayerKey, s.siteLayers[k as LayerKey]); }, [scene, s.siteLayers]);
   useEffect(() => { if (scene) for (const k in s.extras) scene.setExtra(k as Extra, s.extras[k as Extra]); }, [scene, s.extras]);
   useEffect(() => { scene?.setTime(s.day, s.minutes); }, [scene, s.day, s.minutes, s.extras.sunpath]);
-  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain, sewers: s.sewers, rush: s.traffic.rush }); }, [scene, s.day, s.minutes, s.rain, s.sewers, s.traffic.rush]);
+  useEffect(() => { scene?.setSettings({ day: s.day, minutes: s.minutes, rain: s.rain, sewers: s.sewers, hour: clock(Math.floor(s.minutes / 60) * 60).replace(":00", "") }); }, [scene, s.day, s.minutes, s.rain, s.sewers]);
   useEffect(() => { scene?.setTraffic(s.traffic); }, [scene, s.traffic]);
   useEffect(() => { scene?.setLayout(s.layout, s.spacing); }, [scene, s.layout, s.spacing]);
   useEffect(() => { scene?.setPlates(s.plates); }, [scene, s.plates]);

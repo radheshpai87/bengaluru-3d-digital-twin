@@ -8,7 +8,6 @@ import { PLACE_GROUPS, placeGroup } from "../geo/places";
 import { concern, CONCERN, loadRisk, riskAt } from "../geo/risk";
 import type { Place, SiteModel } from "../geo/site";
 import { daylight, istInstant, sunPosition } from "../geo/sun";
-import { RUSH, type Rush } from "../geo/traffic";
 import { FLOW, flowColor, type TrafficView } from "./cars";
 import { buildingsMesh, disc, Mesher, skirt, tube, type Ground } from "./geometry";
 import type { AnalysisKey } from "./layers";
@@ -16,9 +15,9 @@ import { HEIGHT_RAMP, HEIGHT_STOPS, USE, type Theme } from "./palette";
 
 /** What the interface shows beside a plate. `note` replaces the picture when there is no data here. */
 export interface PlateInfo { legend: [color: string, label: string][]; fact: string; note?: string }
-export interface Settings { day: string; minutes: number; rain: number; /** The server has sewer lines. */ sewers: boolean; rush: Rush }
+export interface Settings { day: string; minutes: number; rain: number; /** The server has sewer lines. */ sewers: boolean; /** The traffic plate is drawn again when this changes. */ hour: string }
 /** Which settings change which plates, so moving the sun redraws three pictures and not twenty. */
-export const DEPENDS: Partial<Record<AnalysisKey, (keyof Settings)[]>> = { shadow: ["day", "minutes"], sunlight: ["day"], sunpath: ["day", "minutes"], flood: ["rain"], traffic: ["rush"] };
+export const DEPENDS: Partial<Record<AnalysisKey, (keyof Settings)[]>> = { shadow: ["day", "minutes"], sunlight: ["day"], sunpath: ["day", "minutes"], flood: ["rain"], traffic: ["hour"] };
 
 type Bin = [from: number, color: string, label: string];
 const bin = (b: Bin[], v: number) => (Number.isNaN(v) ? null : (b.findLast((x) => v >= x[0]) ?? b[0])[1]), key = (b: Bin[]) => b.map(([, c, l]) => [c, l] as [string, string]);
@@ -140,7 +139,7 @@ export class Plates {
       }
       case "traffic": {
         const v = this.traffic(); await v.ready; const i = v.info!, q = N / R / 2, w = [13, 12, 10.5, 8.5, 6.5, 4.5, 4.2, 4, 3, 3.5];
-        return one(this.sheet(t, (x) => { this.solids(x, ink.solid); x.lineCap = x.lineJoin = "round"; [...v.streets.keys()].sort((a, b) => v.streets[b].c - v.streets[a].c).forEach((k) => { const c = flowColor(v.flow![k]), s = v.streets[k]; if (!c) return; x.strokeStyle = c; x.globalAlpha = s.c > 4 ? 0.55 : 1; x.lineWidth = Math.max(4, w[s.c] * q); x.beginPath(); s.line.forEach((p, j) => (j ? x.lineTo(...this.px(p)) : x.moveTo(...this.px(p)))); x.stroke(); }); x.globalAlpha = 1; }), FLOW.map(([, c, l]) => [c, l]), `${RUSH[o.rush].label}: about ${nf(Math.round(i.stats.vehicles / 10) * 10)} vehicles, with ${nf(i.stats.jammed * 100)}% of them standing.${i.worst[0] && i.worst[0][1] < 0.6 ? ` Slowest here: ${i.worst.slice(0, 2).map((z) => z[0]).join(" and ")}.` : ""}`);
+        return one(this.sheet(t, (x) => { this.solids(x, ink.solid); x.lineCap = x.lineJoin = "round"; [...v.streets.keys()].sort((a, b) => v.streets[b].c - v.streets[a].c).forEach((k) => { const c = flowColor(v.flow![k]), s = v.streets[k]; if (!c) return; x.strokeStyle = c; x.globalAlpha = s.c > 4 ? 0.55 : 1; x.lineWidth = Math.max(4, w[s.c] * q); x.beginPath(); s.line.forEach((p, j) => (j ? x.lineTo(...this.px(p)) : x.moveTo(...this.px(p)))); x.stroke(); }); x.globalAlpha = 1; }), FLOW.map(([, c, l]) => [c, l]), `At ${o.hour}: about ${nf(Math.round(i.stats.vehicles / 10) * 10)} vehicles, with ${nf(i.stats.jammed * 100)}% of them standing.${i.worst[0] && i.worst[0][1] < 0.6 ? ` Slowest here: ${i.worst.slice(0, 2).map((z) => z[0]).join(" and ")}.` : ""}`);
       }
       case "people": {
         const [{ floorPerPerson: q }, { m, far }] = await Promise.all([this.getMeasured(), this.ask({ job: "homes" })]); if (!(q > 0)) return none("The population figure is missing on this server."); const ha = [...far].map((f) => (f * 1e4) / q), v = ha.filter((x) => !Number.isNaN(x)), all = (v.reduce((a, x) => a + x, 0) / Math.max(1, v.length)) * ((Math.PI * R * R) / 1e4);

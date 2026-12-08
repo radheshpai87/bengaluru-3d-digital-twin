@@ -1,16 +1,11 @@
 import type { P } from "./geometry";
+import type { Hour } from "./hours";
 
 /**
  * Traffic inside one site circle, vehicle by vehicle. The streets, one-way rules and signals are mapped; the vehicles are simulated.
  * Each driver keeps a distance from the one ahead (the Intelligent Driver Model), stops at red, and waits when the next street is full.
- * Nobody publishes counts for these streets, so the pace and number of vehicles are tuned until the main roads run at TomTom's measured city speed.
+ * Nobody publishes counts for these streets, so the pace and number of vehicles are tuned until the main roads run at the city speed TomTom measured for that hour.
  */
-export const RUSH = {
-  morning: { label: "Morning peak", kmh: 14.6 }, evening: { label: "Evening peak", kmh: 13.2 }, day: { label: "All-day average", kmh: 16.6 },
-} as const;
-export type Rush = keyof typeof RUSH;
-export const TOMTOM = "https://www.tomtom.com/traffic-index/city/bengaluru/";
-
 /** Registered vehicles in Bengaluru, 2026: 86 lakh two-wheelers, 27.7 lakh cars and cabs, 3.8 lakh autos. Buses are added at 1%. */
 export const KINDS = [
   { id: "bike", label: "Two-wheelers", share: 0.724, len: 1.9, accel: 2.2, pace: 1.1 }, { id: "car", label: "Cars and cabs", share: 0.234, len: 4.1, accel: 1.5, pace: 1 },
@@ -25,9 +20,9 @@ export interface Network { radius: number; streets: Street[]; signals: P[] }
 interface Link { i: number; street: number; c: number; pts: P[]; y: number[]; cum: number[]; L: number; lanes: number; half: number; mid: number; from: number; to: number; back: number; stop: number; v0: number; cars: Vehicle[][]; seen: number; ema: number }
 interface Node { in: number[]; out: number[]; edge: boolean; signal: number; hold: number; since: number; until: number; wide: number }
 interface Vehicle { k: number; id: number; link: number; lane: number; sub: number; s: number; v: number; next: number; nlane: number; wait: number; prev: number; pace: number; seed: number; jump: boolean; gap: number }
-export interface Stats { vehicles: number; kinds: number[]; kmh: number; jammed: number; minutes: number; removed: number }
+export interface Stats { vehicles: number; kinds: number[]; kmh: number; jammed: number; minutes: number; removed: number; /** The measured speed it is steering towards. */ target: number }
 
-const CYCLE = 120, LOST = 4, ROOM = 1.2;
+const LOST = 4, ROOM = 1.2;
 const rng = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const len = (p: P[]) => p.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
 
@@ -40,9 +35,9 @@ export function merge(streets: Street[]): Street[] {
 
 export class Traffic {
   readonly links: Link[] = []; readonly streets: Street[]; readonly lights: { at: P; link: number; y: number }[] = []; time = 0; list: Vehicle[] = [];
-  private nodes: Node[] = []; private axis: number[] = []; private demand = 1; private pace = 0.8; private slow = 0; private target: number; private rand: () => number; private ids = 0; private free: number[] = []; private doors: number[] = []; private removed = 0; private cap: number; private main: boolean;
-  constructor(readonly net: Network, rush: Rush, o: { cap?: number; seed?: number } = {}) {
-    this.rand = rng(o.seed ?? 7); this.cap = o.cap ?? 2600; this.target = RUSH[rush].kmh / 3.6; this.streets = merge(net.streets);
+  private nodes: Node[] = []; private axis: number[] = []; private demand = 1; private pace = 0.8; private slow = 0; private target = 4; private share = 1; private cycle = 120; private rand: () => number; private ids = 0; private free: number[] = []; private doors: number[] = []; private removed = 0; private cap: number; private main: boolean;
+  constructor(readonly net: Network, hour: Hour, o: { cap?: number; seed?: number } = {}) {
+    this.rand = rng(o.seed ?? 7); this.cap = o.cap ?? 2600; this.aim(hour); this.streets = merge(net.streets);
     const id = new Map<string, number>(), node = (k: string) => { let i = id.get(k); if (i === undefined) { id.set(k, (i = this.nodes.length)); this.nodes.push({ in: [], out: [], edge: k.startsWith("rim"), signal: -1, hold: -1, since: 0, until: 0, wide: 0 }); } return i; }, spot: P[] = [];
     this.streets.forEach((s, k) => {
       const a = node(s.a), b = node(s.b), w = WIDTH[s.c], both = s.one === 0, half = both ? w / 2 : w, lanes = Math.max(1, Math.floor(half / 2.9)); spot[a] = s.line[0]; spot[b] = s.line[s.line.length - 1]; for (const n of [a, b]) this.nodes[n].wide = Math.max(this.nodes[n].wide, w);
@@ -56,13 +51,18 @@ export class Traffic {
     for (const l of this.links) { const n = this.nodes[l.to]; l.stop = n.edge || n.in.length + n.out.length < 3 ? 0 : Math.min(l.L * 0.4, n.wide * 0.5 + 1.5); if (this.lit(l)) { const p = this.place(l, l.L - l.stop, l.half / 2 + l.mid + 0.8); this.lights.push({ at: [p[0], p[1]], link: l.i, y: p[2] }); } if (this.nodes[l.from].edge) this.doors.push(l.i); }
     this.main = this.links.some((l) => l.c <= MAIN); this.seed();
   }
-  setRush(r: Rush) { this.target = RUSH[r].kmh / 3.6; }
+  /** Signals turn over faster on empty roads. Real timings are not published, so both lengths are typical ones. */
+  private aim(h: Hour) { this.target = h.kmh / 3.6; this.share = h.share; this.cycle = 60 + 60 * Math.min(1, h.share * 1.5); }
+  /** Another hour: thin the streets out or fill them up to match, at once. */
+  setHour(h: Hour) { this.aim(h); const want = this.need(), n = this.list.length; if (n > want * 1.08 + 5) while (this.list.length > want) this.drop(this.list[Math.floor(this.rand() * this.list.length)]); else if (n < want * 0.92 - 5) this.seed(); }
+  /** Positions changed while nobody was looking: do not glide from the old ones. */
+  cut() { for (const x of this.list) x.jump = true; }
   private lit(l: Link) { const a = this.nodes[l.to].signal; return a >= 0 && this.nodes[l.from].signal !== a && l.L > 8; }
   private heading(l: Link, s: number) { const i = this.seg(l, s), a = l.pts[i], b = l.pts[i + 1]; return Math.atan2(b[1] - a[1], b[0] - a[0]); }
   private seg(l: Link, s: number) { let i = 0; while (i + 2 < l.cum.length && l.cum[i + 1] < s) i++; return i; }
   /** Point on a link, `left` metres to the left of its middle line: [east, north, height, heading]. */
   private place(l: Link, s: number, left: number): [number, number, number, number] { const i = this.seg(l, s), a = l.pts[i], b = l.pts[i + 1], d = l.cum[i + 1] - l.cum[i] || 1, t = (s - l.cum[i]) / d, ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d; return [a[0] + (b[0] - a[0]) * t - uy * left, a[1] + (b[1] - a[1]) * t + ux * left, l.y[i] + (l.y[i + 1] - l.y[i]) * Math.max(0, Math.min(1, t)), Math.atan2(uy, ux)]; }
-  green(i: number) { const l = this.links[i], g = this.nodes[l.to].signal; if (g < 0) return true; const t = (this.time + g * 37) % CYCLE, d = Math.abs(Math.sin(this.heading(l, l.L) - this.axis[g])) > 0.707, split = CYCLE * 0.55; return d ? t > split + LOST && t < CYCLE - LOST : t < split - LOST + LOST / 2; }
+  green(i: number) { const l = this.links[i], g = this.nodes[l.to].signal; if (g < 0) return true; const CYCLE = this.cycle, t = (this.time + g * 37) % CYCLE, d = Math.abs(Math.sin(this.heading(l, l.L) - this.axis[g])) > 0.707, split = CYCLE * 0.55; return d ? t > split + LOST && t < CYCLE - LOST : t < split - LOST + LOST / 2; }
 
   // ---------------------------------------------------------------- drivers
   private pickKind(c: number) { const r = this.rand(); let a = 0; for (let k = 0; k < KINDS.length; k++) { a += KINDS[k].share; if (r < a) return k === 3 && c > MAIN ? 1 : k; } return 0; }
@@ -70,8 +70,9 @@ export class Traffic {
   private crowd(l: Link) { let a = 0; for (const q of l.cars) for (const v of q) a += v.k ? KINDS[v.k].len + 2 : 1.9; return a / (l.L * l.lanes); }
   private make(l: Link, lane: number, s: number, v: number) { const k = this.pickKind(l.c), id = this.free.pop() ?? this.ids++, x: Vehicle = { k, id, link: l.i, lane, sub: this.rand() < 0.5 ? 0 : 1, s, v, next: -1, nlane: 0, wait: 0, prev: -1, pace: KINDS[k].pace * (0.88 + this.rand() * 0.24), seed: this.rand(), jump: true, gap: 99 }; this.plan(x, l); this.list.push(x); const q = l.cars[lane]; let i = q.length; while (i > 0 && q[i - 1].s < s) i--; q.splice(i, 0, x); return x; }
   private plan(x: Vehicle, l: Link) { x.next = this.nodes[l.to].edge ? -1 : this.choose(l); if (x.next >= 0) { const n = this.links[x.next]; let b = 0, m = Infinity; n.cars.forEach((q, i) => { const c = q.length + Math.abs(i / n.lanes - x.lane / l.lanes) * 2; if (c < m) { m = c; b = i; } }); x.nlane = b; } }
-  private want(l: Link) { return (l.L * l.lanes * BASE[l.c] * (l.c <= MAIN ? this.demand : Math.min(1.6, this.demand))) / 1000; }
-  private seed() { for (const l of this.links) for (let n = this.want(l); n > 0 && this.list.length < this.cap; n--) { if (n < 1 && this.rand() > n) break; const lane = Math.floor(this.rand() * l.lanes), s = this.rand() * Math.max(0, l.L - l.stop - 1); if (l.cars[lane].every((v) => Math.abs(v.s - s) > 13)) this.make(l, lane, s, l.v0 * 0.4); } }
+  private want(l: Link) { return (l.L * l.lanes * BASE[l.c] * (l.c <= MAIN ? this.demand : Math.min(1.6, this.demand)) * this.share) / 1000; }
+  private need() { return Math.min(this.cap, this.links.reduce((a, l) => a + this.want(l), 0)); }
+  private seed() { for (const l of this.links) for (let n = this.want(l) - l.cars.reduce((a, q) => a + q.length, 0); n > 0 && this.list.length < this.cap; n--) { if (n < 1 && this.rand() > n) break; const lane = Math.floor(this.rand() * l.lanes), s = this.rand() * Math.max(0, l.L - l.stop - 1); if (l.cars[lane].every((v) => Math.abs(v.s - s) > 13)) this.make(l, lane, s, l.v0 * 0.4); } }
   private drop(x: Vehicle) { const q = this.links[x.link].cars[x.lane], i = q.indexOf(x); if (i >= 0) q.splice(i, 1); const j = this.list.indexOf(x); if (j >= 0) { this.list[j] = this.list[this.list.length - 1]; this.list.pop(); } this.free.push(x.id); }
   /** Two-wheelers ride two to a lane. Everything else needs the whole lane. */
   private meets(a: Vehicle, b: Vehicle) { return a.k !== 0 || b.k !== 0 || a.sub === b.sub; }
@@ -108,13 +109,13 @@ export class Traffic {
   /** Let vehicles in at the edge, and steer their number until main roads run at the measured speed. */
   private feed(dt: number) {
     this.clock += dt; if (this.clock > 8) { this.clock = 0; const v = this.speed(); this.slow = this.slow ? this.slow * 0.8 + v * 0.2 : v; if (this.main && v > 0) { const e = Math.max(-0.5, Math.min(0.5, 1 - this.slow / this.target)); this.pace = Math.max(0.45, Math.min(1, this.pace * (1 + 0.12 * e))); if (this.pace >= 1 && e > 0) this.demand = Math.max(0.2, this.demand * (1 - 0.035 * e)); else if (this.pace <= 0.62 && e < 0) this.demand = Math.min(3, this.demand * (1 - 0.08 * e)); else if (this.pace > 0.9 && this.demand > 0.5) this.demand *= 0.994; } }
-    let need = Math.min(this.cap, this.links.reduce((a, l) => a + this.want(l), 0)) - this.list.length; if (!this.doors.length) return; const w = this.doors.map((i) => PULL[this.links[i].c] * this.links[i].lanes), W = w.reduce((a, b) => a + b, 0);
+    let need = this.need() - this.list.length; if (!this.doors.length) return; const w = this.doors.map((i) => PULL[this.links[i].c] * this.links[i].lanes), W = w.reduce((a, b) => a + b, 0);
     for (let t = 0; t < 12 && need > 0; t++) { let r = this.rand() * W, i = 0; while (i + 1 < w.length && (r -= w[i]) > 0) i++; const l = this.links[this.doors[i]], k = Math.floor(this.rand() * l.lanes), z = l.cars[k][l.cars[k].length - 1]; if (z && z.s - KINDS[z.k].len < 4) continue; this.make(l, k, 0, Math.min(l.v0 * 0.6, z ? z.v + 1 : 99)); need--; }
   }
   /** Distance covered per second by everyone on main roads, which is how travel time per kilometre is measured. */
   speed() { let a = 0, n = 0; for (const x of this.list) if (!this.main || this.links[x.link].c <= MAIN) { a += x.v; n++; } return n ? a / n : 0; }
   run(seconds: number, dt = 0.25) { for (let t = 0; t < seconds; t += dt) this.step(dt); }
-  stats(): Stats { const kinds = [0, 0, 0, 0]; let still = 0; for (const x of this.list) { kinds[x.k]++; if (x.v < 1.4) still++; } return { vehicles: this.list.length, kinds, kmh: this.speed() * 3.6, jammed: this.list.length ? still / this.list.length : 0, minutes: this.time / 60, removed: this.removed }; }
+  stats(): Stats { const kinds = [0, 0, 0, 0]; let still = 0; for (const x of this.list) { kinds[x.k]++; if (x.v < 1.4) still++; } return { vehicles: this.list.length, kinds, kmh: this.speed() * 3.6, jammed: this.list.length ? still / this.list.length : 0, minutes: this.time / 60, removed: this.removed, target: this.target * 3.6 }; }
   /** Speed on each street now, as a share of its free speed; the slower direction counts. NaN where nobody has driven. */
   flow(): Float32Array { const o = new Float32Array(this.streets.length).fill(NaN); for (const l of this.links) if (l.seen > 0) { const r = Math.min(1, l.ema / (l.v0 * 0.9)); o[l.street] = Number.isNaN(o[l.street]) ? r : Math.min(o[l.street], r); } return o; }
   facing(i: number) { const l = this.links[i]; return this.heading(l, l.L); }

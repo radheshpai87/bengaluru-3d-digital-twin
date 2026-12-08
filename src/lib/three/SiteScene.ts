@@ -7,7 +7,7 @@ import { beam, buildingsMesh, crown, disc, flat, leafTexture, Mesher, relative, 
 import { ANALYSES, ANALYSIS, columns, LAYERS, pick, plateLabel, PLATES, type AnalysisKey, type LayerKey, type Layout, type PlateKey } from "./layers";
 import { FLAG_COLORS, GREEN_LIT, HEIGHT_RAMP, HEIGHT_STOPS, SCENE, SOURCE_COLORS, USE, type ColorMode, type Theme } from "./palette";
 import { TrafficView, type TrafficInfo } from "./cars";
-import type { Rush } from "../geo/traffic";
+import { roadsAt } from "../geo/hours";
 import { drawProposal, type Proposal } from "./design";
 import { DEPENDS, Plates, type PlateInfo, type Settings } from "./plates";
 
@@ -41,7 +41,7 @@ export class SiteScene {
   private raf = 0; private dirty = true; private last = 0; private alive = true;
   private explode = { now: 0, from: 0, to: 0, t0: 0, ms: 1 };
   private tracks: { k: PlateKey; p0: THREE.Vector3; p1: THREE.Vector3; s0: number; s1: number; delay: number }[] | null = null;
-  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60, sewers: false, rush: "evening" }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
+  private plates!: Plates; private on = pick([]); private opt: Settings = { day: "2026-01-01", minutes: 600, rain: 60, sewers: false, hour: "6 pm" }; private built = new Map<AnalysisKey, string>(); private busy = new Set<string>(); private focused: PlateKey | null = null; private spreadOut = false; private layout: Layout = "tower"; private spacing = 1; private wantPath = false;
   private fly: { t0: number; ms: number; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Vector3; q1: THREE.Vector3; f0: number; f1: number; done?: () => void } | null = null;
   private walk: { yaw: number; pitch: number; keys: Set<string>; bob: number } | null = null;
   private slow = 0; private ratio: number; private ro: ResizeObserver; private down: [number, number] | null = null;
@@ -253,7 +253,7 @@ if(vWall.x>=0.){
   setTime(day: string, minutes: number) {
     const p = sunPosition(istInstant(day, minutes), this.site.frame.lat, this.site.frame.lon); this.sunDir.set(...sunVector(p));
     const g = this.extras.sunpath; if (g) { const b = g.getObjectByName("ball")!, r = g.getObjectByName("ray") as THREE.Line; b.position.copy(this.sunDir).multiplyScalar(this.site.radius * 1.12); r.geometry.setFromPoints([new THREE.Vector3(), b.position]); b.visible = r.visible = p.altitude > 0; }
-    this.light(); this.reshadow(); return (p.altitude * 180) / Math.PI;
+    this.hour = roadsAt(day, minutes); this.jam?.setHour(this.hour); this.light(); this.reshadow(); return (p.altitude * 180) / Math.PI;
   }
   private light() {
     const up = this.sunDir.y, day = THREE.MathUtils.smoothstep(up, -0.06, 0.22), R = this.site.radius, dark = this.theme === "dark", c = SCENE[this.theme];
@@ -330,9 +330,9 @@ if(vWall.x>=0.){
     if (t === 1) { this.tracks = null; x.now = x.to; this.reveal(); this.park(); } return t < 1;
   }
   // ---------------------------------------------------------------- traffic
-  private jam: TrafficView | null = null; private drive = { on: false, rush: "evening" as Rush, rate: 1, flow: true }; private flowAt = 0;
-  private cars() { if (!this.jam) { this.jam = new TrafficView(this.site, this.ground, (i) => { this.ev.traffic?.(i); const n = performance.now(); if (this.explode.to && this.on.traffic && this.drive.on && n - this.flowAt > 6000) { this.flowAt = n; this.built.delete("traffic"); this.fill(); } this.touch(); }, (e) => this.ev.traffic?.(null, e), this.drive.rush); this.jam.group.userData.stay = true; this.jam.set({ rate: this.drive.on ? this.drive.rate : 0 }); this.jam.showFlow(this.drive.flow); this.park(); } return this.jam; }
-  setTraffic(d: { on: boolean; rush: Rush; rate: number; flow: boolean }) { const was = this.drive; this.drive = d; if (!this.jam) { if (d.on) this.cars(); return; } if (d.rush !== was.rush) this.jam.set({ rush: d.rush }); if (d.on !== was.on || d.rate !== was.rate) this.jam.set({ rate: d.on ? d.rate : 0 }); this.park(); this.touch(); }
+  private jam: TrafficView | null = null; private drive = { on: false, rate: 1, flow: true }; private hour = roadsAt("2026-01-05", 1110); private flowAt = 0;
+  private cars() { if (!this.jam) { this.jam = new TrafficView(this.site, this.ground, (i) => { this.ev.traffic?.(i); const n = performance.now(); if (this.explode.to && this.on.traffic && this.drive.on && n - this.flowAt > 6000) { this.flowAt = n; this.built.delete("traffic"); this.fill(); } this.touch(); }, (e) => this.ev.traffic?.(null, e), this.hour, this.uniforms.uNight); this.jam.group.userData.stay = true; this.jam.setRate(this.drive.on ? this.drive.rate : 0); this.jam.showFlow(this.drive.flow); this.park(); } return this.jam; }
+  setTraffic(d: { on: boolean; rate: number; flow: boolean }) { const was = this.drive; this.drive = d; if (!this.jam) { if (d.on) this.cars(); return; } if (d.on !== was.on || d.rate !== was.rate) this.jam.setRate(d.on ? d.rate : 0); this.park(); this.touch(); }
   /** On the streets of the model, or on its own plate once the model is apart. */
   private park() { const v = this.jam; if (!v) return; const up = this.explode.to === 1; (up ? this.groups.traffic : this.scene).add(v.group); v.group.visible = up ? this.on.traffic : this.drive.on && !this.apart; v.size = up ? 1.5 : 1; v.showFlow(!up && this.drive.flow && !this.walk); v.redraw(); }
   // ---------------------------------------------------------------- analysis plates

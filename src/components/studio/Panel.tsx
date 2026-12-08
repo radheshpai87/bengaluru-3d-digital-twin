@@ -9,12 +9,13 @@ import { area } from "@/lib/geo/geometry";
 import { findPlot, type Finding } from "@/lib/geo/placement";
 import { concern, CONCERN, riskAt, useRisk } from "@/lib/geo/risk";
 import { SOURCES } from "@/lib/geo/rules";
-import { KINDS, RUSH, TOMTOM, type Rush } from "@/lib/geo/traffic";
+import { busy, clock, COUNTS, roadsAt, TOMTOM } from "@/lib/geo/hours";
+import { KINDS } from "@/lib/geo/traffic";
 import { SHAPES, thumb, type Shape } from "@/lib/geo/shapes";
 import { daylight } from "@/lib/geo/sun";
 import { CITY_LAYERS, type CityLayer } from "@/lib/map-style";
 import { FINISHES } from "@/lib/project";
-import { api, nowMinutes, useStudio, type Tab } from "@/lib/store";
+import { api, nowMinutes, today, useStudio, type Tab } from "@/lib/store";
 import { ANALYSES, ANALYSIS, GROUPS, LAYER_LABEL, LAYERS, pick, SETS, type SetKey } from "@/lib/three/layers";
 import { FLOW } from "@/lib/three/cars-key";
 import { FLAG_COLORS, HEIGHT_RAMP, HEIGHT_STOPS, SOURCE_COLORS, USE } from "@/lib/three/palette";
@@ -26,7 +27,6 @@ const TABS: { id: Tab; label: string; icon: typeof Layers; site?: boolean }[] = 
   { id: "build", label: "Build", icon: Building2, site: true }, { id: "traffic", label: "Traffic", icon: Car, site: true }, { id: "sun", label: "Sun", icon: Sun, site: true }, { id: "export", label: "Export", icon: Download, site: true },
 ];
 const nf = (n: number, d = 0) => n.toLocaleString("en-IN", { maximumFractionDigits: d, minimumFractionDigits: d });
-export const clock = (m: number) => `${((Math.floor(m / 60) + 11) % 12) + 1}:${String(m % 60).padStart(2, "0")} ${m >= 720 ? "pm" : "am"}`;
 
 interface Live { weather: Record<string, number>; air: Record<string, number> | null; rainToday: number; rainTomorrow: number; hourly: { t: string; mm: number; p: number }[]; at: string }
 function useGet<T>(url: string | null) { const [d, set] = useState<{ v?: T; e?: string }>({}); useEffect(() => { if (!url) return; let on = true; set({}); api<T>(url).then((v) => on && set({ v })).catch((e) => on && set({ e: e.message })); return () => { on = false; }; }, [url]); return d; }
@@ -145,18 +145,20 @@ function BuildTab() {
       <Section title="Verify with the government"><Note>Naksha cannot read ownership, encumbrance or khata records. Look them up on the official portals.</Note><ul className="mt-2 space-y-1.5 text-sm">{[["Bhoomi: RTC and mutation records", "https://landrecords.karnataka.gov.in/"], ["Kaveri: encumbrance certificate", "https://kaveri.karnataka.gov.in/"], ["e-Aasthi: khata", "https://bbmpeaasthi.karnataka.gov.in/"], ["Karnataka One: citizen services", "https://www.karnatakaone.gov.in/"]].map(([t, u]) => <li key={u}><a className="link" href={u} target="_blank" rel="noreferrer">{t}</a></li>)}</ul></Section></>}
   </>);
 }
+const HOURS = [["Morning rush", 630], ["Afternoon", 840], ["Evening rush", 1110], ["11 pm", 1380], ["3 am", 180]] as const;
 function TrafficTab() {
-  const s = useStudio(), t = s.traffic, i = s.trafficInfo, flown = useRef(!!i), put = (p: Partial<typeof t>) => s.set({ traffic: { ...t, ...p } });
+  const s = useStudio(), t = s.traffic, now = roadsAt(s.day, s.minutes), date = new Date(`${s.day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", timeZone: "UTC" }), i = s.trafficInfo, flown = useRef(!!i), put = (p: Partial<typeof t>) => s.set({ traffic: { ...t, ...p } });
   useEffect(() => { if (!t.on) flown.current = false; else if (i?.spot && !flown.current) { flown.current = true; const q = useStudio.getState(); if (!q.exploded && !q.walking) q.scene?.focus(i.spot.at, 130); } }, [t.on, i]);
   return (<>
-    <Section title="Rush hour in this circle"><Note>Watch how peak traffic would fill these streets. It also runs on the Traffic plate in the exploded view.</Note>
-      <div className="mt-3"><Choice label="Time of day" value={t.rush} onChange={(v) => put({ rush: v })} options={(Object.keys(RUSH) as Rush[]).map((v) => ({ v, label: RUSH[v].label }))} /></div>
+    <Section title="Traffic in this circle"><Note>The streets fill up and empty with the clock. Choose a time, or drag the slider below the model.</Note>
+      <div className="mt-3 flex flex-wrap gap-1.5">{[["Now", -1] as const, ...HOURS].map(([l, m]) => <button key={l} type="button" aria-pressed={s.minutes === m} onClick={() => s.set(m < 0 ? { day: today(), minutes: nowMinutes() } : { minutes: m })} className={`h-8 rounded-md border px-3 text-[13px] font-medium ${s.minutes === m ? "border-ink bg-ink text-bg" : "border-line text-muted hover:text-ink"}`}>{l}</button>)}</div>
+      <p className="mt-3 text-sm"><span className="font-semibold">{date}, {clock(s.minutes)}.</span> <span className="text-muted">{busy(now.share)}</span></p>
       <button type="button" onClick={() => put({ on: !t.on, rate: t.rate || 1 })} className={`mt-3 w-full ${t.on ? "btn-line" : "btn-primary"}`}>{t.on ? <><X size={16} />Clear the streets</> : <><Car size={16} />Start the traffic</>}</button></Section>
     {t.on && !i && <Section title="Filling the streets"><Note>Reading the road network and letting the first queues build…</Note></Section>}
     {t.on && i && <><Section title="Busiest junction now">{i.spot ? <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { s.set({ exploded: false, plate: null }); s.scene?.focus(i.spot!.at, 130); }} className="btn-line"><Crosshair size={16} />Fly there</button><button type="button" onClick={() => { s.set({ exploded: false, plate: null, picked: null }); s.scene?.startWalk(i.spot!.at, i.spot!.look); }} className="btn-line"><Footprints size={16} />Stand there</button></div> : <Note>No main road crosses this circle, so there is no queue to visit.</Note>}</Section><Section title="Speed of time"><div className="flex items-center gap-1.5"><button type="button" aria-label={t.rate ? "Pause the traffic" : "Run the traffic"} onClick={() => put({ rate: t.rate ? 0 : 1 })} className="grid h-8 w-10 place-items-center rounded-md border border-line hover:border-ink/40">{t.rate ? <Pause size={15} /> : <Play size={15} />}</button><Choice label="Speed of time" value={String(t.rate)} onChange={(v) => put({ rate: +v })} options={[1, 2, 5].map((v) => ({ v: String(v), label: v === 1 ? "Real time" : `${v}×` }))} /></div><div className="mt-2"><Switch label="Colour streets by speed" on={t.flow} onChange={(v) => put({ flow: v })} /></div><ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1.5">{FLOW.map(([, c, l]) => <Swatch key={l} color={c}>{l}</Swatch>)}</ul></Section>
-      <Section title="Now"><dl><Row k="Vehicles" v={nf(i.stats.vehicles)} />{KINDS.map((k, n) => <Row key={k.id} k={k.label} v={nf(i.stats.kinds[n])} />)}<Row k="Average on main roads" v={`${nf(i.stats.kmh, 1)} km/h`} /><Row k="Measured for the city" v={`${RUSH[t.rush].kmh} km/h`} /><Row k="Standing still" v={`${nf(i.stats.jammed * 100)}%`} /><Row k="Mapped signals" v={nf(i.signals)} /></dl></Section>
+      <Section title="Now"><dl><Row k="Vehicles" v={nf(i.stats.vehicles)} />{KINDS.map((k, n) => <Row key={k.id} k={k.label} v={nf(i.stats.kinds[n])} />)}<Row k="Average on main roads" v={`${nf(i.stats.kmh, 1)} km/h`} /><Row k="City average at this hour" v={`${nf(now.kmh, 1)} km/h`} /><Row k="Standing still" v={`${nf(i.stats.jammed * 100)}%`} /><Row k="Mapped signals" v={nf(i.signals)} /></dl></Section>
       {i.worst.length > 0 && <Section title="Slowest main roads here"><ol>{i.worst.map(([n, v]) => <li key={n} className="flex items-baseline justify-between gap-3 border-b border-line/60 py-1.5 text-sm last:border-0"><span className="truncate">{n}</span><span className="num shrink-0 text-muted">{nf(v * 100)}% of free speed</span></li>)}</ol></Section>}</>}
-    <Section title="How far to trust this"><Note>This is a simulation, not live traffic. Streets, one-way rules and signals are mapped. Nobody publishes vehicle counts for these streets, so the mix follows Bengaluru’s registered vehicles, and the traffic is tuned until main roads run at the speed <a className="link" href={TOMTOM} target="_blank" rel="noreferrer">TomTom measured across the city in 2025</a>. Use it to see where queues form. Signal timings, parked cars, people crossing and turning bans are not in it, and a village will be freer than shown.</Note></Section>
+    <Section title="How far to trust this"><Note>This is a simulation, not live traffic. Streets, one-way rules and signals are mapped. Nobody publishes vehicle counts for these streets, so the mix follows Bengaluru’s registered vehicles, and the traffic is tuned towards the <a className="link" href={TOMTOM} target="_blank" rel="noreferrer">city speed TomTom measured for each hour in 2025</a>. How many are out at each hour follows <a className="link" href={COUNTS} target="_blank" rel="noreferrer">24-hour counts on nine Bengaluru roads</a>, made on a weekday for a 2015 study. Use it to see where queues form. Signal timings, parked cars, people crossing and turning bans are not in it, and a village will be freer than shown.</Note></Section>
   </>);
 }
 function SunTab() {

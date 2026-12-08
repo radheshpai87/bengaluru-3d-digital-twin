@@ -14,7 +14,7 @@ export const ANALYSIS = {
   business: { label: "Business", group: "Places", from: "Overture Places. Small shops are often missing." },
   facility: { label: "Facilities", group: "Places", from: "Overture Places, BMTC stops and Namma Metro stations." },
   walk: { label: "Walking time", group: "Places", from: "Along mapped streets from the middle of the site, at 4.8 km/h. Streets outside the circle are not used." },
-  traffic: { label: "Traffic", group: "Places", from: "A simulation on mapped streets, one-way rules and signals. Nobody publishes counts for these streets, so vehicles follow the registered mix and are tuned until main roads run at TomTom\u2019s 2025 rush-hour speed for the city. Read it for where queues form, not for exact numbers." },
+  traffic: { label: "Traffic", group: "Places", from: "A simulation on mapped streets, one-way rules and signals. Nobody publishes counts for these streets, so vehicles follow the registered mix and are tuned until main roads run at the city speed TomTom measured for that hour in 2025. How many are out at each hour follows 24-hour counts on nine Bengaluru roads. Read it for where queues form, not for exact numbers." },
   people: { label: "People", group: "Places", from: "A rough estimate. The region\u2019s 2025 total, from the European Commission\u2019s GHS-POP, shared over the floor area of homes. Crowded neighbourhoods have less space per person, so they are undercounted." },
   contours: { label: "Contours", group: "Ground", from: "Copernicus GLO-30 terrain, a line every 5 m." },
   slope: { label: "Slope", group: "Ground", from: "Copernicus GLO-30 at about 37 m, so walls and cuttings do not show." },
