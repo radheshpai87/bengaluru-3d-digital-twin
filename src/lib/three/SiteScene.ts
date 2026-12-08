@@ -322,10 +322,10 @@ if(vWall.x>=0.){
   }
   // ---------------------------------------------------------------- analysis plates
   private sig(k: AnalysisKey) { return [this.theme, ...(DEPENDS[k] ?? []).map((d) => this.opt[d])].join("|"); }
-  /** Draw whatever is missing or out of date, one picture at a time. Slow downloads get their own lane so they hold nothing up. */
+  /** Draw whatever is missing or out of date, one picture at a time, the slowest (open sky) last. Slow downloads get their own lane so they hold nothing up. */
   private fill() { if (this.explode.to || this.ready) for (const lane of [["people", "flood", "heat", "vegetation"], ["roofs", "wind"], null]) void this.run(lane as AnalysisKey[] | null); }
   private async run(lane: AnalysisKey[] | null) {
-    const id = lane?.[0] ?? "local", net = ["people", "flood", "heat", "vegetation", "roofs", "wind"], keys = lane ?? ANALYSES.filter((k) => !net.includes(k)); if (this.busy.has(id)) return; this.busy.add(id);
+    const id = lane?.[0] ?? "local", net = ["people", "flood", "heat", "vegetation", "roofs", "wind"], keys = lane ?? [...ANALYSES.filter((k) => !net.includes(k) && k !== "sky"), "sky" as const]; if (this.busy.has(id)) return; this.busy.add(id);
     for (;;) {
       await this.calm(); const k = keys.find((x) => this.on[x] && this.built.get(x) !== "failed" && this.built.get(x) !== this.sig(x)); if (!k || !this.alive) break; const sig = this.sig(k);
       try { const { objects, info } = await this.plates.build(k, this.theme, this.opt); if (!this.alive) { objects.forEach((o) => this.clear(o)); return; } await this.calm(); if (!this.alive) return; this.swap(k, objects); this.built.set(k, sig); this.ev.info?.(k, info); }
