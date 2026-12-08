@@ -23,21 +23,21 @@ Walk a street, watch its shadows, see where water collects, and test a plot befo
 ## 🥞 Pull any place apart
 
 Pick a circle anywhere in Bengaluru Urban or Bengaluru North (formerly Bangalore Rural). One button lifts it into a tower
-of 28 plates: what lies underground, the model's own 7 layers, and 20 more that read the site. See them as a tower, side by side or one by one.
+of 29 plates: what lies underground, the model's own 7 layers, and 21 more that read the site. See them as a tower, side by side or one by one.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/explode-dark.webp"><img src="public/shots/explode-light.webp" alt="Halasuru lifted into a tower of 28 plates" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/explode-dark.webp"><img src="public/shots/explode-light.webp" alt="Halasuru lifted into a tower of 29 plates" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/plates-dark.webp"><img src="public/shots/plates-light.webp" alt="The same 28 plates side by side" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/plates-dark.webp"><img src="public/shots/plates-light.webp" alt="The same 29 plates side by side" width="100%"></picture>
 
 <details>
-<summary><b>All 28 plates</b></summary>
+<summary><b>All 29 plates</b></summary>
 
 | Group | Plates |
 | --- | --- |
 | **Underground** | Stormwater drains, metro tunnels, and BWSSB sewers once you add their files |
 | **Model** | Ground, parks and land use, lakes and drains, roads, metro and flyovers, buildings, trees |
 | **Buildings** | City blocks, building use, building height, floors, floor area |
-| **Places** | Business, facilities, walking time, people |
+| **Places** | Business, facilities, walking time, traffic, people |
 | **Ground** | Contours, slope, waterlogging, ground heat, vegetation |
 | **Sun and wind** | Shadow now, hours of sun, open sky, roof sun, wind, sun path |
 
@@ -65,13 +65,30 @@ Each one has its colour key, what it found at this site, and where the figures c
 
 <br>
 
+## 🛵 Fill it with rush hour
+
+Start the traffic and the circle fills with two-wheelers, cars, autos and buses. They keep left, follow mapped one-way rules,
+queue at mapped signals and use the flyovers. The streets colour by speed, and you can stand at the busiest junction.
+
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/traffic-dark.webp"><img src="public/shots/traffic-light.webp" alt="Evening peak simulated around MG Road"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="public/shots/signal-dark.webp"><img src="public/shots/signal-light.webp" alt="A queue at a signal, seen from the kerb"></picture></td>
+</tr>
+</table>
+
+It is a simulation, not live traffic. It is tuned until main roads run at the speed [TomTom measured across Bengaluru in 2025](https://www.tomtom.com/traffic-index/city/bengaluru/):
+14.6 km/h in the morning rush and 13.2 km/h in the evening.
+
+<br>
+
 ## 🧰 Everything else
 
 | | |
 | --- | --- |
 | ☀️ **Sun and shadows**<br>Any date and hour, with the sun's true path over Bengaluru. Play a whole day. | 🏗️ **Building rules**<br>Setbacks, height and floor area for your plot, with the source of each limit. A plot cannot land on a building, road, lake, drain buffer, park or flyover. |
 | 🌊 **Lakes and drains**<br>A heatmap of buildings on lakes and drain buffers, 111 lost lakes, and all 369 wards ranked. | 🌦️ **Climate**<br>Live weather and air quality, a three-year wind rose and monthly rain for the spot you chose. |
-| 🤖 **Copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through ten checked actions. | 📦 **Exports**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
+| 🤖 **Copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." It works the map through eleven checked actions. | 📦 **Exports**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
 | 🔐 **Accounts**<br>Email, or Google, Microsoft, GitHub, LinkedIn, Facebook and Discord once you add their keys. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
 
 <br>
@@ -132,6 +149,7 @@ LOGIN=you@example.com:password BASE=http://localhost:3000 node scripts/shots.mjs
 | Building shapes | [Overture Maps](https://overturemaps.org): OpenStreetMap, Google, Microsoft | 20.5 lakh in the two districts |
 | Building heights | [Google Open Buildings 2.5D](https://sites.research.google/gr/open-buildings/temporal/), 2023 | Typical error 2.9 m, about 11 m for towers, checked against 13,480 buildings whose height or floor count is mapped |
 | Trees | [Meta and WRI canopy height](https://registry.opendata.aws/dataforgood-fb-forests/) | Positions are detected. Species are not known |
+| Road directions, junctions, signals | OpenStreetMap, via Overture Maps | 35,696 one-way roads and 1,443 signals. Timings are assumed |
 | Metro, roads, flyovers | OpenStreetMap | Routes are mapped. Deck heights are modelled from how the bridges connect |
 | Drains, lakes, lost lakes, wards | MOD Foundation, via [bengaluru-water-map](https://github.com/soniadas123/bengaluru-water-map) | **No licence is stated.** Ask them before any commercial use |
 | Sewers (optional) | [BWSSB, via OpenCity](https://data.opencity.in/dataset/bwssb-sewerage-line-maps-for-bengaluru), listed as public domain | Routes and pipe size. Depth is not published, so it is drawn at a typical one |
@@ -155,7 +173,8 @@ Planning rules are cited in [`rules.ts`](src/lib/geo/rules.ts) and shown next to
 - **It does not forecast floods.** The waterlogging map ranks places. It scored 12 places widely reported as flooding above a random spot 78% of the time.
 - **"On water land" is not a legal finding.** It means a footprint overlaps a mapped lake, lost lake or drain buffer.
 - **Shade, sky and roof sun come from the model.** They are as good as its heights, and buildings outside the circle are not counted. Wind is regional: it does not flow around these buildings.
-- **There is no live traffic, traffic noise or outdoor comfort layer.** We found no open data for Bengaluru good enough to draw them honestly.
+- **Traffic is simulated.** Nobody publishes vehicle counts for these streets. Vehicles follow the registered mix and the city-wide rush-hour speed, so read it for where queues form, not for numbers. Signal timings, parked cars and turning bans are not in it.
+- **There is no traffic noise or outdoor comfort layer.** We found no open data for Bengaluru good enough to draw them honestly.
 - **Facades are drawn, not photographed.** Shape and height are data. Windows are for scale and can be turned off.
 - **Drains, wards and the water maps cover the Greater Bengaluru area**, not the rural taluks.
 
@@ -172,6 +191,7 @@ flowchart TB
     M[MapLibre city map] --> S[Site model] --> V[Three.js scene]
     S --> K[Placement check] & X[Exports] & A[Analysis worker]
     A --> V
+    S --> Q[Traffic worker] --> V
   end
   subgraph server [Docker]
     N[Next.js] --> D[(PostgreSQL<br>private network)]
@@ -180,12 +200,12 @@ flowchart TB
   T --> N
   browser <-- session --> N
   classDef a fill:#e8efe8,stroke:#187048,color:#12201a
-  class P,T,M,S,V,K,X,A,N,D,W,O a
+  class P,T,M,S,V,K,X,A,Q,N,D,W,O a
 ```
 
 **Fast by design.** The browser only loads the tiles on screen and the map cannot leave the region. The 3D scene merges
 each layer into one mesh, draws nothing while still, and lowers its resolution before it drops a frame. A 700 m circle
-of Chickpet, 4,349 buildings, holds 60 frames a second on integrated Intel graphics at 1440 × 900.
+of Chickpet, 4,349 buildings, holds 60 frames a second on integrated Intel graphics at 1440 × 900, and so does Silk Board with 1,800 moving vehicles.
 
 **The database holds people's things only**: accounts, sessions, projects and a short cache of weather replies. Map data
 is read-only, so it stays in plain files, outside the public folder, and is read in small pieces by signed-in people.
