@@ -13,5 +13,5 @@ export const metadata: Metadata = { title: "Studio", robots: { index: false, fol
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [user, q, { notice: banner }] = await Promise.all([currentUser(), searchParams, settings()]), p = new URLSearchParams(Object.entries(q).flatMap(([k, v]) => (typeof v === "string" && k !== "error" ? [[k, v]] : []))).toString();
   if (!user) redirect(`/login?next=${encodeURIComponent(p ? `/studio?${p}` : "/studio")}`);
-  return <Studio banner={banner} user={user} sewers={existsSync(path.join(TILES, "pipes.pmtiles"))} notice={typeof q.error === "string" && Object.hasOwn(OAUTH_ERRORS, q.error) ? OAUTH_ERRORS[q.error] : null} />;
+  return <Studio banner={banner} user={{ name: user.name, email: user.email, ...(user.admin ? { admin: true } : {}) }} sewers={existsSync(path.join(TILES, "pipes.pmtiles"))} notice={typeof q.error === "string" && Object.hasOwn(OAUTH_ERRORS, q.error) ? OAUTH_ERRORS[q.error] : null} />;
 }

@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 interface Weather { current: Record<string, number>; hourly: { time: string[]; precipitation: number[]; precipitation_probability: number[] }; daily: { precipitation_sum: number[]; sunrise: string[]; sunset: string[] } }
 interface Air { current: Record<string, number> }
 
+const bare = ({ time: _t, interval: _i, ...rest }: Record<string, number>) => { void _t; void _i; return rest; };
 /** Current weather, 48 h rain outlook and air quality from Open-Meteo, shared per ~5 km cell for 10 minutes. */
 export const GET = route(async (req) => {
   await member();
@@ -20,10 +21,9 @@ export const GET = route(async (req) => {
       upstream<Air>(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=us_aqi,pm2_5,pm10&timezone=Asia%2FKolkata`, undefined, "air quality service").catch(() => null),
     ]);
     return {
-      at: new Date().toISOString(), weather: w.current, air: air?.current ?? null, sunrise: w.daily.sunrise[0], sunset: w.daily.sunset[0],
+      at: new Date().toISOString(), weather: bare(w.current), air: air ? bare(air.current) : null, sunrise: w.daily.sunrise[0], sunset: w.daily.sunset[0],
       rainToday: w.daily.precipitation_sum[0], rainTomorrow: w.daily.precipitation_sum[1],
       hourly: w.hourly.time.map((t, i) => ({ t, mm: w.hourly.precipitation[i], p: w.hourly.precipitation_probability[i] })),
-      source: "Open-Meteo",
     };
   });
 });

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 const Input = z.object({ messages: z.array(Message).min(1).max(40), view: View, model: z.enum(MODELS.map((m) => m.id) as [string, ...string[]]).nullish() });
 
 /** Which models this server can use. Names only: no keys, and no word on which services are set up beyond that. */
-export const GET = route(async () => { await member(); const s = await settings(); return { on: s.copilot && ready().length > 0, models: s.copilot ? ready().map(({ id, label, by, note }) => ({ id, label, by, note })) : [] }; });
+export const GET = route(async () => { await member(); const s = await settings(); return { models: s.copilot ? ready().map(({ id, label, by }) => ({ id, label, by })) : [] }; });
 
 /** One turn of the conversation. Signed-in only, because every call uses free quota that everyone shares. */
 export const POST = route(async (req) => {

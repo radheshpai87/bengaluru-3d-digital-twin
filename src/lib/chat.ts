@@ -10,7 +10,7 @@ import { welcome } from "./welcome";
 
 /** The conversation. Kept outside the panel, so closing the panel or opening another site does not lose it. */
 interface Chat {
-  hello: string; lines: Line[]; /** What the model is shown: the last few turns in full. */ memory: Message[]; doing: string; steps: string[]; error: string; by: string | null; model: string; models: { id: string; label: string; by: string; note: string }[];
+  hello: string; lines: Line[]; /** What the model is shown: the last few turns in full. */ memory: Message[]; doing: string; steps: string[]; error: string; by: string | null; model: string; models: { id: string; label: string; by: string }[];
   /** Set once the person has chosen to save. From then on it is kept up to date. */ saved: { id: string; project: string; title: string } | null; note: string;
   greet: () => void; send: (q: string) => Promise<void>; stop: () => void; fresh: () => void; save: (name?: string) => Promise<void>; load: (id: string) => Promise<void>; forget: () => void; choose: (m: string) => void;
 }

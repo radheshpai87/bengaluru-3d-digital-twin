@@ -17,7 +17,7 @@ import type { ColorMode } from "./three/palette";
 export interface Design extends Form, Boundary { ring: Ring; floorHeight: number; roadWidth: number; far: number; finish: Finish; kind: KindId; across: number; deep: number; gap: number; basements: number; /** Built-up size of one home, in square metres. */ home: number }
 export type Placing = { kind: "rect"; w: number; d: number; angle: number } | { kind: "draw"; pts: Ring } | null;
 export type Tab = "traffic" | "layers" | "water" | "site" | "build" | "sun" | "export";
-export interface User { id: string; name: string; email: string | null; admin?: boolean }
+export interface User { name: string; email: string | null; admin?: boolean }
 export interface Picked { kind: "building"; name?: string; h: number; hs: number; e: number; use: string; useMapped: boolean; lon: number; lat: number; id: number; area?: number }
 
 /** Shown from the moment the data is in until the first picture is ready. */

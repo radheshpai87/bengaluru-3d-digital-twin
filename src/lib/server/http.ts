@@ -8,16 +8,18 @@ export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+/** Answers can hold someone's own data, so no browser, proxy or CDN may keep a copy. */
+const PRIVATE = { "Cache-Control": "private, no-store" };
 /** Wraps a route so expected errors become clean JSON and unexpected ones never leak details. */
 export function route<A extends unknown[]>(fn: (req: Request, ...a: A) => Promise<unknown>) {
   const run = async (req: Request, ...a: A) => {
     try {
       if (!["GET", "HEAD"].includes(req.method)) sameOrigin(req);
       const out = await fn(req, ...a);
-      return out instanceof Response ? out : NextResponse.json(out ?? { ok: true });
+      return out instanceof Response ? out : NextResponse.json(out ?? { ok: true }, { headers: PRIVATE });
     } catch (e) {
       if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
-      if (e instanceof ZodError) return NextResponse.json({ error: e.issues[0]?.message ?? "Invalid request" }, { status: 400 });
+      if (e instanceof ZodError) return NextResponse.json({ error: e.issues[0] && !["invalid_type", "invalid_union", "invalid_value", "unrecognized_keys", "invalid_key"].includes(e.issues[0].code) && !/^(Too (small|big)|Invalid)/.test(e.issues[0].message) ? e.issues[0].message : "Some details are missing or not valid." }, { status: 400 });
       if (req.signal.aborted || (e as { code?: string })?.code === "ECONNRESET") return new Response(null, { status: 499 }); // they left before the request arrived: not an error of ours
       console.error(req.method, new URL(req.url).pathname, e);
       fault("server", `${req.method} ${new URL(req.url).pathname}`, e);
@@ -30,11 +32,11 @@ export function route<A extends unknown[]>(fn: (req: Request, ...a: A) => Promis
 /** Runs a request, then counts how long it took and whose it was. */
 export const timed = (req: Request, f: () => Promise<Response>) => { const who: { user?: string } = {}; return request.run(who, async () => { const t = performance.now(), res = await f(); answered(new URL(req.url).pathname, res.status, performance.now() - t, who.user); return res; }); };
 
-/** Blocks cross-site form posts (CSRF) on top of SameSite cookies. */
+/** Blocks cross-site form posts (CSRF) on top of SameSite cookies. The address to compare with is our own setting, never a header the sender can write. */
+const HOME = process.env.APP_URL && URL.canParse(process.env.APP_URL) ? new URL(process.env.APP_URL).host : null;
 function sameOrigin(req: Request) {
   const origin = req.headers.get("origin");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  if (!origin || !URL.canParse(origin) || new URL(origin).host !== host) throw new HttpError(403, "Request blocked: wrong origin");
+  if (!origin || !URL.canParse(origin) || new URL(origin).host !== (HOME ?? req.headers.get("host"))) throw new HttpError(403, "Request blocked: wrong origin");
 }
 
 export async function body<T>(req: Request, schema: ZodType<T>, maxBytes = 200_000): Promise<T> {

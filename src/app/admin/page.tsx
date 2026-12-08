@@ -8,5 +8,5 @@ export const metadata: Metadata = { title: "Admin", robots: { index: false, foll
 export const dynamic = "force-dynamic";
 export default async function Page() {
   const a = await adminState(); if (!a) notFound(); // to everyone else, signed in or not, this page does not exist
-  return a.fresh ? <Admin me={a.user} /> : <Again />;
+  return a.fresh ? <Admin me={{ name: a.user.name, email: a.user.email }} /> : <Again />;
 }

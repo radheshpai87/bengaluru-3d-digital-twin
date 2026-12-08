@@ -21,5 +21,4 @@ export const POST = route(async (req) => {
     [name, email, await hashPassword(password)]);
   if (!rows[0]) throw new HttpError(409, "An account with this email already exists. Try signing in.");
   count("signup"); await createSession(rows[0].id, "Password");
-  return { user: { id: rows[0].id, name, email, admin: false } };
 });
