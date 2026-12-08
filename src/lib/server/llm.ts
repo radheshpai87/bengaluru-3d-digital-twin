@@ -16,7 +16,9 @@ function pause(h: Headers, text: string) { const s = Number(h.get("retry-after")
 
 export async function answer(messages: unknown[], tools: unknown[], wish: string | null): Promise<{ message: Answer; model: string; calls: number }> {
   const main = (await settings()).model, rank = (m: Model) => (m.id === wish ? -2 : m.id === main ? -1 : MODELS.indexOf(m)), all = ready().sort((a, b) => rank(a) - rank(b)), now = Date.now(); let calls = 0;
-  const open = all.filter((m) => (resting.get(m.id)?.until ?? 0) <= now);
+  // The first choice gives clearly better answers, so a short wait for it beats a quick answer from a weaker one.
+  const first = all[0] && resting.get(all[0].id), left = first ? first.until - now : 0; if (left > 0 && left <= 14_000) await new Promise((r) => setTimeout(r, left + 150));
+  const open = all.filter((m) => (resting.get(m.id)?.until ?? 0) <= Date.now());
   for (const m of open.slice(0, 5)) {
     calls++; const t = performance.now(); let r: Response;
     try { r = await fetch(`${m.url}/chat/completions`, { method: "POST", signal: AbortSignal.timeout(28_000), headers: { Authorization: `Bearer ${process.env[m.key]!.trim()}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: m.model, temperature: 0.2, max_tokens: 1000, messages, tools, tool_choice: "auto", ...m.extra }) }); }
