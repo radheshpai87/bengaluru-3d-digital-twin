@@ -111,6 +111,7 @@ from 13 km/h on a working evening to 31 km/h before dawn. How many vehicles are 
 | 🤖 **Copilot**<br>"Open Vidhana Soudha and show its shadows at 5 pm." An agent that works the whole app: it opens places, reads the data, designs buildings and saves your projects. It only talks about Bengaluru. | 📦 **Exports**<br>PNG, to-scale SVG, layered 3D DXF, GLB, OBJ, STL and GeoJSON. |
 | 🚇 **Open pages**<br>Station areas for 87 Namma Metro stops and a setback calculator, free to read without an account. | 📱 **On your phone**<br>The map, the tower and the walk all work on a small screen. |
 | 🔐 **Accounts**<br>Email, or Google, Microsoft, GitHub, LinkedIn, Facebook and Discord once you add their keys. | 🌗 **Light and dark**<br>Both are designed, including the 3D scene. Works on phones and respects reduced motion. |
+| 🗣️ **ಕನ್ನಡ and മലയാളം**<br>Every screen in Kannada or Malayalam, from the language menu. Place and street names stay as they are on the map, and the copilot answers in the language you chose. | ✍️ **Better translations welcome**<br>All of it lives in [`i18n/strings.tsv`](i18n/strings.tsv) and [`i18n/patterns.tsv`](i18n/patterns.tsv), English beside each language. Fix a line, run `npm run i18n`, and open a pull request. |
 
 <br>
 
