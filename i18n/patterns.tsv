@@ -1,0 +1,342 @@
+en	kn	ml
+# {n#} is a number (or time) kept as it is; {x} is any text kept as it is; {x:t} is translated too. In the translations write {n}, without the #.
+# Dates and times
+{d#} January {y#}	ಜನವರಿ {d}, {y}	{y} ജനുവരി {d}
+{d#} January	ಜನವರಿ {d}	ജനുവരി {d}
+January {y#}	ಜನವರಿ {y}	{y} ജനുവരി
+{d#} Jan {y#}	ಜನ {d}, {y}	{y} ജനു {d}
+{d#} Jan	ಜನ {d}	ജനു {d}
+{d#} February {y#}	ಫೆಬ್ರವರಿ {d}, {y}	{y} ഫെബ്രുവരി {d}
+{d#} February	ಫೆಬ್ರವರಿ {d}	ഫെബ്രുവരി {d}
+February {y#}	ಫೆಬ್ರವರಿ {y}	{y} ഫെബ്രുവരി
+{d#} Feb {y#}	ಫೆಬ್ರ {d}, {y}	{y} ഫെബ്രു {d}
+{d#} Feb	ಫೆಬ್ರ {d}	ഫെബ്രു {d}
+{d#} March {y#}	ಮಾರ್ಚ್ {d}, {y}	{y} മാർച്ച് {d}
+{d#} March	ಮಾರ್ಚ್ {d}	മാർച്ച് {d}
+March {y#}	ಮಾರ್ಚ್ {y}	{y} മാർച്ച്
+{d#} Mar {y#}	ಮಾರ್ಚ್ {d}, {y}	{y} മാർ {d}
+{d#} Mar	ಮಾರ್ಚ್ {d}	മാർ {d}
+{d#} April {y#}	ಏಪ್ರಿಲ್ {d}, {y}	{y} ഏപ്രിൽ {d}
+{d#} April	ಏಪ್ರಿಲ್ {d}	ഏപ്രിൽ {d}
+April {y#}	ಏಪ್ರಿಲ್ {y}	{y} ഏപ്രിൽ
+{d#} Apr {y#}	ಏಪ್ರಿ {d}, {y}	{y} ഏപ്രി {d}
+{d#} Apr	ಏಪ್ರಿ {d}	ഏപ്രി {d}
+{d#} May {y#}	ಮೇ {d}, {y}	{y} മേയ് {d}
+{d#} May	ಮೇ {d}	മേയ് {d}
+May {y#}	ಮೇ {y}	{y} മേയ്
+{d#} June {y#}	ಜೂನ್ {d}, {y}	{y} ജൂൺ {d}
+{d#} June	ಜೂನ್ {d}	ജൂൺ {d}
+June {y#}	ಜೂನ್ {y}	{y} ജൂൺ
+{d#} Jun {y#}	ಜೂನ್ {d}, {y}	{y} ജൂൺ {d}
+{d#} Jun	ಜೂನ್ {d}	ജൂൺ {d}
+{d#} July {y#}	ಜುಲೈ {d}, {y}	{y} ജൂലൈ {d}
+{d#} July	ಜುಲೈ {d}	ജൂലൈ {d}
+July {y#}	ಜುಲೈ {y}	{y} ജൂലൈ
+{d#} Jul {y#}	ಜುಲೈ {d}, {y}	{y} ജൂലൈ {d}
+{d#} Jul	ಜುಲೈ {d}	ജൂലൈ {d}
+{d#} August {y#}	ಆಗಸ್ಟ್ {d}, {y}	{y} ഓഗസ്റ്റ് {d}
+{d#} August	ಆಗಸ್ಟ್ {d}	ഓഗസ്റ്റ് {d}
+August {y#}	ಆಗಸ್ಟ್ {y}	{y} ഓഗസ്റ്റ്
+{d#} Aug {y#}	ಆಗ {d}, {y}	{y} ഓഗ {d}
+{d#} Aug	ಆಗ {d}	ഓഗ {d}
+{d#} September {y#}	ಸೆಪ್ಟೆಂಬರ್ {d}, {y}	{y} സെപ്റ്റംബർ {d}
+{d#} September	ಸೆಪ್ಟೆಂಬರ್ {d}	സെപ്റ്റംബർ {d}
+September {y#}	ಸೆಪ್ಟೆಂಬರ್ {y}	{y} സെപ്റ്റംബർ
+{d#} Sep {y#}	ಸೆಪ್ಟೆಂ {d}, {y}	{y} സെപ്റ്റം {d}
+{d#} Sep	ಸೆಪ್ಟೆಂ {d}	സെപ്റ്റം {d}
+{d#} October {y#}	ಅಕ್ಟೋಬರ್ {d}, {y}	{y} ഒക്ടോബർ {d}
+{d#} October	ಅಕ್ಟೋಬರ್ {d}	ഒക്ടോബർ {d}
+October {y#}	ಅಕ್ಟೋಬರ್ {y}	{y} ഒക്ടോബർ
+{d#} Oct {y#}	ಅಕ್ಟೋ {d}, {y}	{y} ഒക്ടോ {d}
+{d#} Oct	ಅಕ್ಟೋ {d}	ഒക്ടോ {d}
+{d#} November {y#}	ನವೆಂಬರ್ {d}, {y}	{y} നവംബർ {d}
+{d#} November	ನವೆಂಬರ್ {d}	നവംബർ {d}
+November {y#}	ನವೆಂಬರ್ {y}	{y} നവംബർ
+{d#} Nov {y#}	ನವೆಂ {d}, {y}	{y} നവം {d}
+{d#} Nov	ನವೆಂ {d}	നവം {d}
+{d#} December {y#}	ಡಿಸೆಂಬರ್ {d}, {y}	{y} ഡിസംബർ {d}
+{d#} December	ಡಿಸೆಂಬರ್ {d}	ഡിസംബർ {d}
+December {y#}	ಡಿಸೆಂಬರ್ {y}	{y} ഡിസംബർ
+{d#} Dec {y#}	ಡಿಸೆಂ {d}, {y}	{y} ഡിസം {d}
+{d#} Dec	ಡಿಸೆಂ {d}	ഡിസം {d}
+# Times
+{t#} am	{t} ಪೂರ್ವಾಹ್ನ	{t} AM
+{t#} pm	{t} ಅಪರಾಹ್ನ	{t} PM
+{t#}am	{t} ಪೂ.	{t} AM
+{t#}pm	{t} ಅ.	{t} PM
+{d:t}, {t#} am.	{d}, {t} ಪೂರ್ವಾಹ್ನ.	{d}, {t} AM.
+{d:t}, {t#} pm.	{d}, {t} ಅಪರಾಹ್ನ.	{d}, {t} PM.
+{h#} h {m#} min	{h} ಗಂ {m} ನಿ	{h} മ {m} മി
+{h#} hours {m#} minutes	{h} ಗಂಟೆ {m} ನಿಮಿಷ	{h} മണിക്കൂർ {m} മിനിറ്റ്
+# Units
+{n#} m	{n} ಮೀ	{n} മീ.
+{n#} km	{n} ಕಿ.ಮೀ	{n} കി.മീ.
+{n#} m²	{n} ಚ.ಮೀ	{n} ച.മീ.
+{n#} sq ft	{n} ಚ.ಅಡಿ	{n} ച.അടി
+{a#} m² · {b#} sq ft	{a} ಚ.ಮೀ · {b} ಚ.ಅಡಿ	{a} ച.മീ. · {b} ച.അടി
+{a#} ft · {b#} m	{a} ಅಡಿ · {b} ಮೀ	{a} അടി · {b} മീ.
+{a#} × {b#} ft	{a} × {b} ಅಡಿ	{a} × {b} അടി
+{a#} × {b#} m	{a} × {b} ಮೀ	{a} × {b} മീ.
+{n#} sq ft, fits well	{n} ಚ.ಅಡಿ, ಸೂಕ್ತ ಗಾತ್ರ	{n} ച.അടി, അനുയോജ്യം
+{n#} mm	{n} ಮಿ.ಮೀ	{n} മി.മീ.
+{n#} mm a year	ವರ್ಷಕ್ಕೆ {n} ಮಿ.ಮೀ	വർഷം {n} മി.മീ.
+{n#} °C	{n} °ಸೆ	{n} °സെ
+{a#}–{b#} °C	{a}–{b} °ಸೆ	{a}–{b} °സെ
+{n#} m/s	{n} ಮೀ/ಸೆ	{n} മീ/സെ
+{a#}–{b#} m/s	{a}–{b} ಮೀ/ಸೆ	{a}–{b} മീ/സെ
+{n#}+ m/s	{n}+ ಮೀ/ಸೆ	{n}+ മീ/സെ
+{n#} km/h	{n} ಕಿ.ಮೀ/ಗಂ	{n} കി.മീ/മ
+{n#} m above sea level	ಸಮುದ್ರ ಮಟ್ಟದಿಂದ {n} ಮೀ ಎತ್ತರ	സമുദ്രനിരപ്പിൽ നിന്ന് {n} മീ. ഉയരത്തിൽ
+{n#} m or less	{n} ಮೀ ಅಥವಾ ಕಡಿಮೆ	{n} മീ. അല്ലെങ്കിൽ കുറവ്
+{n#}% of hours	{n}% ಗಂಟೆಗಳು	{n}% മണിക്കൂറുകൾ
+{n#}% green	{n}% ಹಸಿರು	{n}% പച്ചപ്പ്
+{n#} floor area	{n} ಮಹಡಿ ವಿಸ್ತೀರ್ಣ	{n} തറ വിസ്തീർണം
+# Floors and counts
+G+{n#}	G+{n}	G+{n}
+S+{n#}	S+{n}	S+{n}
+1 floor	1 ಮಹಡಿ	1 നില
+{n#} floors	{n} ಮಹಡಿಗಳು	{n} നിലകൾ
+About {n#}	ಸುಮಾರು {n}	ഏകദേശം {n}
+{a#} of {b#}	{b} ರಲ್ಲಿ {a}	{b}-ൽ {a}
+{a#} m of {b#} m	{a} ಮೀ, ಮಿತಿ {b} ಮೀ	{a} മീ., പരിധി {b} മീ.
+{a#} m² ({p#}%)	{a} ಚ.ಮೀ ({p}%)	{a} ച.മീ. ({p}%)
+{a#}, {b#} m	{a}, {b} ಮೀ	{a}, {b} മീ.
+1 thing needs changing	1 ಬದಲಾವಣೆ ಬೇಕು	1 കാര്യം മാറ്റണം
+{n#} things need changing	{n} ಬದಲಾವಣೆಗಳು ಬೇಕು	{n} കാര്യങ്ങൾ മാറ്റണം
+drawn, {n#} required	ಚಿತ್ರಿಸಲಾಗಿದೆ, ಅಗತ್ಯ {n}	വരച്ചത്, ആവശ്യം {n}
+{n#} more needed. {a:t}, {b:t}	ಇನ್ನೂ {n} ಬೇಕು. {a}, {b}	ഇനിയും {n} വേണം. {a}, {b}
+{n#} shown	{n} ತೋರಿಸಲಾಗಿದೆ	{n} കാണിക്കുന്നു
+{n#} on {f#} floor	{f} ಮಹಡಿಯಲ್ಲಿ {n}	{f} നിലയിൽ {n}
+{n#} on {f#} floors	{f} ಮಹಡಿಗಳಲ್ಲಿ {n}	{f} നിലകളിലായി {n}
+{n#}% along	{n}% ದೂರದಲ್ಲಿ	{n}% ദൂരത്തിൽ
+{n#} m to {road}	{road} ಗೆ {n} ಮೀ	{road}-ലേക്ക് {n} മീ.
+{road}, at the gate	{road}, ಗೇಟಿನ ಬಳಿಯೇ	{road}, ഗേറ്റിനരികിൽ തന്നെ
+{n#} m to an unnamed {k:t} road	ಹೆಸರಿಲ್ಲದ {k} ರಸ್ತೆಗೆ {n} ಮೀ	പേരില്ലാത്ത ഒരു {k} റോഡിലേക്ക് {n} മീ.
+Unnamed street {n#}	ಹೆಸರಿಲ್ಲದ ಬೀದಿ {n}	പേരില്ലാത്ത തെരുവ് {n}
+Side {n#}	ಬದಿ {n}	വശം {n}
+B{n#}	B{n}	B{n}
+# Studio patterns
+About the plate {x:t}	ಪದರದ ಬಗ್ಗೆ: {x}	പാളിയെക്കുറിച്ച്: {x}
+Average monthly rainfall, highest in {m:t} at {n#} mm.	ಸರಾಸರಿ ಮಾಸಿಕ ಮಳೆ, {m} ತಿಂಗಳಲ್ಲಿ ಅತಿ ಹೆಚ್ಚು, {n} ಮಿ.ಮೀ.	ശരാശരി പ്രതിമാസ മഴ, ഏറ്റവും കൂടുതൽ {m} മാസത്തിൽ, {n} മി.മീ.
+Wind rose. Most wind comes from the {d:t}, {n#}% of hours.	ಗಾಳಿ ದಿಕ್ಸೂಚಿ. ಹೆಚ್ಚಿನ ಗಾಳಿ {d} ದಿಕ್ಕಿನಿಂದ ಬೀಸುತ್ತದೆ, {n}% ಗಂಟೆಗಳಲ್ಲಿ.	കാറ്റിന്റെ ദിശാചിത്രം. കൂടുതൽ കാറ്റും {d} ദിശയിൽ നിന്നാണ്, {n}% മണിക്കൂറുകളിൽ.
+Contours, every {n#} m	ಎತ್ತರದ ರೇಖೆಗಳು, ಪ್ರತಿ {n} ಮೀ ಗೆ	കോണ്ടൂർ രേഖകൾ, ഓരോ {n} മീ.
+{n#} heights are mapped. The rest are satellite estimates, typically within 3 m for low buildings and 11 m for towers.	{n} ಎತ್ತರಗಳು ನಕ್ಷೆಯಲ್ಲಿವೆ. ಉಳಿದವು ಉಪಗ್ರಹ ಅಂದಾಜುಗಳು, ಸಾಮಾನ್ಯವಾಗಿ ತಗ್ಗು ಕಟ್ಟಡಗಳಿಗೆ 3 ಮೀ ಮತ್ತು ಗೋಪುರಗಳಿಗೆ 11 ಮೀ ಒಳಗಿನ ವ್ಯತ್ಯಾಸ.	{n} ഉയരങ്ങൾ മാപ്പിലുണ്ട്. ബാക്കി ഉപഗ്രഹ അനുമാനങ്ങളാണ്, സാധാരണയായി താഴ്ന്ന കെട്ടിടങ്ങൾക്ക് 3 മീ., ടവറുകൾക്ക് 11 മീ. വരെ വ്യത്യാസം.
+3D model of {x}	{x} ನ 3D ಮಾದರಿ	{x}-ന്റെ 3D മോഡൽ
+Forecast for the next {n#} hours:	ಮುಂದಿನ {n} ಗಂಟೆಗಳ ಮುನ್ಸೂಚನೆ:	അടുത്ത {n} മണിക്കൂറിലെ പ്രവചനം:
+Against {n#} places widely reported as flooding, it scored them above a random spot {p#}% of the time.	ಪ್ರವಾಹಕ್ಕೆ ತುತ್ತಾಗುತ್ತವೆ ಎಂದು ವ್ಯಾಪಕವಾಗಿ ವರದಿಯಾದ {n} ಸ್ಥಳಗಳನ್ನು ಯಾದೃಚ್ಛಿಕ ಸ್ಥಳಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಅಂಕದೊಂದಿಗೆ ಗುರುತಿಸಿದ್ದು {p}% ಬಾರಿ.	വെള്ളപ്പൊക്കമുണ്ടാകുന്നതായി വ്യാപകമായി റിപ്പോർട്ട് ചെയ്യപ്പെട്ട {n} സ്ഥലങ്ങൾക്ക്, ക്രമരഹിതമായ ഒരു സ്ഥലത്തേക്കാൾ ഉയർന്ന സ്കോർ നൽകിയത് {p}% തവണ.
+Average susceptibility, {a#} to {b#}.	ಸರಾಸರಿ ಸಂವೇದನಾಶೀಲತೆ, {a} ರಿಂದ {b}.	ശരാശരി സാധ്യത, {a} മുതൽ {b} വരെ.
+# Build patterns
+Shape: {x:t}	ಆಕಾರ: {x}	ആകൃതി: {x}
+Kind: {x:t}	ಬಗೆ: {x}	തരം: {x}
+{n#} sq ft	{n} ಚ.ಅಡಿ	{n} ച.അടി
+{a#} m from {b}. Both versions of the rule rule this out: {c#} m for a lake this size, or 30 m.	{b} ನಿಂದ {a} ಮೀ. ನಿಯಮದ ಎರಡೂ ಆವೃತ್ತಿಗಳು ಇದನ್ನು ನಿಷೇಧಿಸುತ್ತವೆ: ಈ ಗಾತ್ರದ ಕೆರೆಗೆ {c} ಮೀ, ಅಥವಾ 30 ಮೀ.	{b}-ൽ നിന്ന് {a} മീ. ചട്ടത്തിന്റെ രണ്ട് പതിപ്പുകളും ഇത് വിലക്കുന്നു: ഈ വലിപ്പമുള്ള തടാകത്തിന് {c} മീ., അല്ലെങ്കിൽ 30 മീ.
+{a#} m from {b}. The 2014 Act bars building within 30 m. The 2025 amendment reduces that to {c#} m for this size. Confirm which applies.	{b} ನಿಂದ {a} ಮೀ. 2014ರ ಕಾಯ್ದೆ 30 ಮೀ ಒಳಗೆ ನಿರ್ಮಾಣ ನಿಷೇಧಿಸುತ್ತದೆ. 2025ರ ತಿದ್ದುಪಡಿ ಈ ಗಾತ್ರಕ್ಕೆ ಅದನ್ನು {c} ಮೀ ಗೆ ಇಳಿಸುತ್ತದೆ. ಯಾವುದು ಅನ್ವಯಿಸುತ್ತದೆ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.	{b}-ൽ നിന്ന് {a} മീ. 2014-ലെ നിയമം 30 മീ.ക്കുള്ളിൽ നിർമ്മാണം വിലക്കുന്നു. 2025-ലെ ഭേദഗതി ഈ വലിപ്പത്തിന് അത് {c} മീ. ആയി കുറയ്ക്കുന്നു. ഏതാണ് ബാധകമെന്ന് ഉറപ്പുവരുത്തുക.
+{a#} m from a {b:t}. The reduced buffer is {c#} m.	{b} ನಿಂದ {a} ಮೀ. ಕಡಿಮೆಗೊಳಿಸಿದ ಮೀಸಲು ವಲಯ {c} ಮೀ.	{b}-ൽ നിന്ന് {a} മീ. കുറച്ച ബഫർ {c} മീ. ആണ്.
+{a#} m from a {b:t}. The earlier buffer was {c#} m; confirm on the ward drain map.	{b} ನಿಂದ {a} ಮೀ. ಹಿಂದಿನ ಮೀಸಲು ವಲಯ {c} ಮೀ ಇತ್ತು; ವಾರ್ಡ್ ಚರಂಡಿ ನಕ್ಷೆಯಲ್ಲಿ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.	{b}-ൽ നിന്ന് {a} മീ. മുമ്പത്തെ ബഫർ {c} മീ. ആയിരുന്നു; വാർഡ് ഓട മാപ്പിൽ ഉറപ്പുവരുത്തുക.
+{k:t} stormwater drain	{k} ಮಳೆನೀರು ಚರಂಡಿ	{k} മഴവെള്ള ഓട
+{k:t} stormwater drain {name}	{k} ಮಳೆನೀರು ಚರಂಡಿ {name}	{k} മഴവെള്ള ഓട {name}
+{n#} m from the viaduct. Ask BMRCL what clearance and approval it needs.	ವಯಡಕ್ಟ್‌ನಿಂದ {n} ಮೀ. ಎಷ್ಟು ಅಂತರ ಮತ್ತು ಯಾವ ಅನುಮೋದನೆ ಬೇಕು ಎಂದು BMRCL ಅನ್ನು ಕೇಳಿ.	വയഡക്റ്റിൽ നിന്ന് {n} മീ. എത്ര അകലവും എന്ത് അനുമതിയും വേണമെന്ന് BMRCL-നോട് ചോദിക്കുക.
+{n#} m from track. Building near railway land needs the railway's consent; confirm the distance with South Western Railway.	ಹಳಿಯಿಂದ {n} ಮೀ. ರೈಲ್ವೆ ಭೂಮಿಯ ಬಳಿ ನಿರ್ಮಿಸಲು ರೈಲ್ವೆಯ ಒಪ್ಪಿಗೆ ಬೇಕು; ದೂರವನ್ನು ನೈಋತ್ಯ ರೈಲ್ವೆಯೊಂದಿಗೆ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.	പാളത്തിൽ നിന്ന് {n} മീ. റെയിൽവേ ഭൂമിക്കടുത്ത് നിർമ്മിക്കാൻ റെയിൽവേയുടെ സമ്മതം വേണം; ദൂരം സൗത്ത് വെസ്റ്റേൺ റെയിൽവേയുമായി ഉറപ്പുവരുത്തുക.
+{x:t} passes over the plot.	{x} ನಿವೇಶನದ ಮೇಲೆ ಹಾದುಹೋಗುತ್ತದೆ.	{x} പ്ലോട്ടിന് മുകളിലൂടെ കടന്നുപോകുന്നു.
+{l:t} Line runs underground here. Deep foundations and basements need BMRCL's agreement.	ಇಲ್ಲಿ {l} ಮಾರ್ಗ ನೆಲದಡಿಯಲ್ಲಿ ಹಾದುಹೋಗುತ್ತದೆ. ಆಳವಾದ ಅಡಿಪಾಯ ಮತ್ತು ನೆಲಮಾಳಿಗೆಗಳಿಗೆ BMRCL ಒಪ್ಪಿಗೆ ಬೇಕು.	{l} ലൈൻ ഇവിടെ ഭൂമിക്കടിയിലൂടെ പോകുന്നു. ആഴത്തിലുള്ള അടിത്തറകൾക്കും ബേസ്മെന്റുകൾക്കും BMRCL-ന്റെ സമ്മതം വേണം.
+{l:t} Line tunnel	{l} ಮಾರ್ಗದ ಸುರಂಗ	{l} ലൈൻ തുരങ്കം
+The plot touches {x:t}.	ನಿವೇಶನವು {x} ಅನ್ನು ಸ್ಪರ್ಶಿಸುತ್ತದೆ.	പ്ലോട്ട് {x}-നെ തൊടുന്നു.
+The plot is on {x:t}.	ನಿವೇಶನವು {x} ಮೇಲಿದೆ.	പ്ലോട്ട് {x}-ലാണ്.
+The plot is on {name}, {x:t}.	ನಿವೇಶನವು {name}, {x} ಮೇಲಿದೆ.	പ്ലോട്ട് {name}, {x}-ലാണ്.
+{x} was mapped here. Expect waterlogging and check the land's revenue classification.	ಇಲ್ಲಿ {x} ನಕ್ಷೆಯಲ್ಲಿ ದಾಖಲಾಗಿತ್ತು. ನೀರು ನಿಲ್ಲುವುದನ್ನು ನಿರೀಕ್ಷಿಸಿ ಮತ್ತು ಭೂಮಿಯ ಕಂದಾಯ ವರ್ಗೀಕರಣವನ್ನು ಪರಿಶೀಲಿಸಿ.	ഇവിടെ {x} മാപ്പിൽ രേഖപ്പെടുത്തിയിരുന്നു. വെള്ളക്കെട്ട് പ്രതീക്ഷിക്കുക, ഭൂമിയുടെ റവന്യൂ വർഗ്ഗീകരണം പരിശോധിക്കുക.
+{x} was mapped here in {y#}. Expect waterlogging and check the land's revenue classification.	ಇಲ್ಲಿ {y} ರಲ್ಲಿ {x} ನಕ್ಷೆಯಲ್ಲಿ ದಾಖಲಾಗಿತ್ತು. ನೀರು ನಿಲ್ಲುವುದನ್ನು ನಿರೀಕ್ಷಿಸಿ ಮತ್ತು ಭೂಮಿಯ ಕಂದಾಯ ವರ್ಗೀಕರಣವನ್ನು ಪರಿಶೀಲಿಸಿ.	{y}-ൽ ഇവിടെ {x} മാപ്പിൽ രേഖപ്പെടുത്തിയിരുന്നു. വെള്ളക്കെട്ട് പ്രതീക്ഷിക്കുക, ഭൂമിയുടെ റവന്യൂ വർഗ്ഗീകരണം പരിശോധിക്കുക.
+The nearest mapped road is {n#} m away.	ನಕ್ಷೆಯಲ್ಲಿರುವ ಹತ್ತಿರದ ರಸ್ತೆ {n} ಮೀ ದೂರದಲ್ಲಿದೆ.	മാപ്പിലുള്ള ഏറ്റവും അടുത്ത റോഡ് {n} മീ. അകലെയാണ്.
+{n#} buildings are already here	ಇಲ್ಲಿ ಈಗಾಗಲೇ {n} ಕಟ್ಟಡಗಳಿವೆ	ഇവിടെ ഇതിനകം {n} കെട്ടിടങ്ങളുണ്ട്
+Overlaps {x} and others.	{x} ಮತ್ತು ಇತರವುಗಳ ಮೇಲೆ ಬರುತ್ತದೆ.	{x}, മറ്റുള്ളവ എന്നിവയുമായി കൂടിക്കലരുന്നു.
+Overlaps a mapped {k:t} road.	ನಕ್ಷೆಯಲ್ಲಿರುವ {k} ರಸ್ತೆಯ ಮೇಲೆ ಬರುತ್ತದೆ.	മാപ്പിലുള്ള ഒരു {k} റോഡുമായി കൂടിക്കലരുന്നു.
+Overlaps {x}.	{x} ಮೇಲೆ ಬರುತ್ತದೆ.	{x}-മായി കൂടിക്കലരുന്നു.
+The narrowest wing is {n#} m, too thin for a room. Make the wings thicker or choose another shape.	ಅತಿ ಕಿರಿದಾದ ಪಾರ್ಶ್ವ {n} ಮೀ, ಕೊಠಡಿಗೆ ತುಂಬಾ ಕಿರಿದು. ಪಾರ್ಶ್ವಗಳನ್ನು ದಪ್ಪ ಮಾಡಿ ಅಥವಾ ಬೇರೆ ಆಕಾರ ಆರಿಸಿ.	ഏറ്റവും ഇടുങ്ങിയ വിംഗ് {n} മീ. ആണ്, ഒരു മുറിക്ക് വളരെ ഇടുങ്ങിയത്. വിംഗുകൾക്ക് വീതി കൂട്ടുക, അല്ലെങ്കിൽ മറ്റൊരു ആകൃതി തിരഞ്ഞെടുക്കുക.
+The driveway is {a#} m wide. The rule is at least {b#} m.	ಒಳದಾರಿ {a} ಮೀ ಅಗಲವಿದೆ. ನಿಯಮ ಕನಿಷ್ಠ {b} ಮೀ.	ഡ്രൈവ്‌വേക്ക് {a} മീ. വീതിയുണ്ട്. ചട്ടം കുറഞ്ഞത് {b} മീ. ആണ്.
+Floor area ratio is {a#}, above the {b#} you entered. {r:t}	ಮಹಡಿ ವಿಸ್ತೀರ್ಣ ಅನುಪಾತ {a}, ನೀವು ನಮೂದಿಸಿದ {b} ಗಿಂತ ಹೆಚ್ಚು. {r}	തറ വിസ്തീർണ അനുപാതം {a} ആണ്, നിങ്ങൾ നൽകിയ {b}-നേക്കാൾ കൂടുതൽ. {r}
+Reduce floors to {n#}.	ಮಹಡಿಗಳನ್ನು {n} ಕ್ಕೆ ಇಳಿಸಿ.	നിലകൾ {n} ആയി കുറയ്ക്കുക.
+Height is {a#} m, above {b#} m. {r:t}.	ಎತ್ತರ {a} ಮೀ, {b} ಮೀ ಗಿಂತ ಹೆಚ್ಚು. {r}.	ഉയരം {a} മീ., {b} മീ.ൽ കൂടുതൽ. {r}.
+{n#} m of access road is needed outside the plot	ನಿವೇಶನದ ಹೊರಗೆ {n} ಮೀ ಸಂಪರ್ಕ ರಸ್ತೆ ಬೇಕು	പ്ലോട്ടിന് പുറത്ത് {n} മീ. പ്രവേശന റോഡ് വേണം
+{n#} trees stand in front of the gate	ಗೇಟಿನ ಮುಂದೆ {n} ಮರಗಳಿವೆ	ഗേറ്റിന് മുന്നിൽ {n} മരങ്ങളുണ്ട്
+{n#} trees stand where the building goes	ಕಟ್ಟಡ ಬರುವ ಜಾಗದಲ್ಲಿ {n} ಮರಗಳಿವೆ	കെട്ടിടം വരുന്നിടത്ത് {n} മരങ്ങളുണ്ട്
+{n#} m from a junction. Cars turning in would block it.	ಜಂಕ್ಷನ್‌ನಿಂದ {n} ಮೀ. ಒಳಗೆ ತಿರುಗುವ ಕಾರುಗಳು ಅದನ್ನು ತಡೆಯುತ್ತವೆ.	ഒരു ജംഗ്ഷനിൽ നിന്ന് {n} മീ. അകത്തേക്ക് തിരിയുന്ന കാറുകൾ അതിന് തടസ്സമാകും.
+This side is {n#} m long. Choose another side.	ಈ ಬದಿ {n} ಮೀ ಉದ್ದವಿದೆ. ಇನ್ನೊಂದು ಬದಿಯನ್ನು ಆರಿಸಿ.	ഈ വശത്തിന് {n} മീ. നീളമേയുള്ളൂ. മറ്റൊരു വശം തിരഞ്ഞെടുക്കുക.
+an unnamed {k:t} road	ಹೆಸರಿಲ್ಲದ {k} ರಸ್ತೆ	പേരില്ലാത്ത ഒരു {k} റോഡ്
+1 for every 2 homes of this size, and a tenth more for visitors.	ಈ ಗಾತ್ರದ ಪ್ರತಿ 2 ಮನೆಗಳಿಗೆ 1, ಮತ್ತು ಸಂದರ್ಶಕರಿಗೆ ಹತ್ತನೇ ಒಂದು ಭಾಗ ಹೆಚ್ಚು.	ഈ വലിപ്പമുള്ള ഓരോ 2 വീടുകൾക്കും 1, സന്ദർശകർക്കായി പത്തിലൊന്ന് അധികവും.
+{n#} for each home of this size, and a tenth more for visitors.	ಈ ಗಾತ್ರದ ಪ್ರತಿ ಮನೆಗೆ {n}, ಮತ್ತು ಸಂದರ್ಶಕರಿಗೆ ಹತ್ತನೇ ಒಂದು ಭಾಗ ಹೆಚ್ಚು.	ഈ വലിപ്പമുള്ള ഓരോ വീടിനും {n}, സന്ദർശകർക്കായി പത്തിലൊന്ന് അധികവും.
+1 for every 2 homes of this size, and a tenth more for visitors, and 1 for every 50 m² of shops.	ಈ ಗಾತ್ರದ ಪ್ರತಿ 2 ಮನೆಗಳಿಗೆ 1, ಸಂದರ್ಶಕರಿಗೆ ಹತ್ತನೇ ಒಂದು ಭಾಗ ಹೆಚ್ಚು, ಮತ್ತು ಪ್ರತಿ 50 ಚ.ಮೀ ಅಂಗಡಿಗೆ 1.	ഈ വലിപ്പമുള്ള ഓരോ 2 വീടുകൾക്കും 1, സന്ദർശകർക്കായി പത്തിലൊന്ന് അധികം, ഓരോ 50 ച.മീ. കടയ്ക്കും 1.
+{n#} for each home of this size, and a tenth more for visitors, and 1 for every 50 m² of shops.	ಈ ಗಾತ್ರದ ಪ್ರತಿ ಮನೆಗೆ {n}, ಸಂದರ್ಶಕರಿಗೆ ಹತ್ತನೇ ಒಂದು ಭಾಗ ಹೆಚ್ಚು, ಮತ್ತು ಪ್ರತಿ 50 ಚ.ಮೀ ಅಂಗಡಿಗೆ 1.	ഈ വലിപ്പമുള്ള ഓരോ വീടിനും {n}, സന്ദർശകർക്കായി പത്തിലൊന്ന് അധികം, ഓരോ 50 ച.മീ. കടയ്ക്കും 1.
+{n#} cars it can hold, at 30 m² each.	ಪ್ರತಿ ಕಾರಿಗೆ 30 ಚ.ಮೀ ಲೆಕ್ಕದಲ್ಲಿ {n} ಕಾರುಗಳನ್ನು ಹಿಡಿಸಬಲ್ಲದು.	ഓരോന്നിനും 30 ച.മീ. വീതം, {n} കാറുകൾ ഉൾക്കൊള്ളാം.
+{x:t}, and a tenth more for visitors.	{x}, ಮತ್ತು ಸಂದರ್ಶಕರಿಗೆ ಹತ್ತನೇ ಒಂದು ಭಾಗ ಹೆಚ್ಚು.	{x}, സന്ദർശകർക്കായി പത്തിലൊന്ന് അധികവും.
+# Plate patterns
+{x:t}, {n#}	{x}, {n}	{x}, {n}
+{x:t}, {n#} m	{x}, {n} ಮೀ	{x}, {n} മീ.
+{x:t}, {n#} km	{x}, {n} ಕಿ.ಮೀ	{x}, {n} കി.മീ.
+{n#} whole blocks, typically {h#} hectares each.	{n} ಪೂರ್ಣ ಬ್ಲಾಕ್‌ಗಳು, ಸಾಮಾನ್ಯವಾಗಿ ಪ್ರತಿಯೊಂದೂ {h} ಹೆಕ್ಟೇರ್.	{n} മുഴുവൻ ബ്ലോക്കുകൾ, സാധാരണയായി ഓരോന്നും {h} ഹെക്ടർ.
+A use is known for {n#}% of buildings here, often from the area around them.	ಇಲ್ಲಿನ {n}% ಕಟ್ಟಡಗಳ ಬಳಕೆ ತಿಳಿದಿದೆ, ಹಲವೊಮ್ಮೆ ಅವುಗಳ ಸುತ್ತಲಿನ ಪ್ರದೇಶದಿಂದ.	ഇവിടത്തെ {n}% കെട്ടിടങ്ങളുടെ ഉപയോഗം അറിയാം, പലപ്പോഴും ചുറ്റുമുള്ള പ്രദേശത്തിൽ നിന്ന്.
+Under {n#} m	{n} ಮೀ ಗಿಂತ ಕಡಿಮೆ	{n} മീ.ൽ താഴെ
+{n#} m and above	{n} ಮೀ ಮತ್ತು ಹೆಚ್ಚು	{n} മീ.യും അതിനു മുകളിലും
+{a#} to {b#} m	{a} ರಿಂದ {b} ಮೀ	{a} മുതൽ {b} മീ. വരെ
+{n#} m/s and above	{n} ಮೀ/ಸೆ ಮತ್ತು ಹೆಚ್ಚು	{n} മീ/സെ.യും അതിനു മുകളിലും
+{a#} to {b#} m/s	{a} ರಿಂದ {b} ಮೀ/ಸೆ	{a} മുതൽ {b} മീ/സെ വരെ
+{n#} °C and above	{n} °ಸೆ ಮತ್ತು ಹೆಚ್ಚು	{n} °സെ.യും അതിനു മുകളിലും
+{a#} to {b#} °C	{a} ರಿಂದ {b} °ಸೆ	{a} മുതൽ {b} °സെ വരെ
+{a#} to {b#}%	{a} ರಿಂದ {b}%	{a} മുതൽ {b}% വരെ
+{a#} to {b#}	{a} ರಿಂದ {b}	{a} മുതൽ {b} വരെ
+{n#} and more	{n} ಮತ್ತು ಹೆಚ್ಚು	{n}-ഉം അതിൽ കൂടുതലും
+{n#} and above	{n} ಮತ್ತು ಹೆಚ್ಚು	{n}-ഉം അതിനു മുകളിലും
+{a#} to {b#} hours	{a} ರಿಂದ {b} ಗಂಟೆಗಳು	{a} മുതൽ {b} മണിക്കൂർ വരെ
+{a#} to {b#} minutes	{a} ರಿಂದ {b} ನಿಮಿಷಗಳು	{a} മുതൽ {b} മിനിറ്റ് വരെ
+{a#} to {b#}% of the sky	ಆಕಾಶದ {a} ರಿಂದ {b}%	ആകാശത്തിന്റെ {a} മുതൽ {b}% വരെ
+{a#} to {b#} a hectare	ಹೆಕ್ಟೇರಿಗೆ {a} ರಿಂದ {b}	ഹെക്ടറിന് {a} മുതൽ {b} വരെ
+{n#} hours and more	{n} ಗಂಟೆಗಳು ಮತ್ತು ಹೆಚ್ಚು	{n} മണിക്കൂറും അതിൽ കൂടുതലും
+{n#} minutes and more	{n} ನಿಮಿಷಗಳು ಮತ್ತು ಹೆಚ್ಚು	{n} മിനിറ്റും അതിൽ കൂടുതലും
+{n#} a hectare and above	ಹೆಕ್ಟೇರಿಗೆ {n} ಮತ್ತು ಹೆಚ್ಚು	ഹെക്ടറിന് {n}-ഉം അതിനു മുകളിലും
+Typically {a#} m. The tallest is about {b#} m.	ಸಾಮಾನ್ಯವಾಗಿ {a} ಮೀ. ಅತಿ ಎತ್ತರದ್ದು ಸುಮಾರು {b} ಮೀ.	സാധാരണയായി {a} മീ. ഏറ്റവും ഉയരമുള്ളത് ഏകദേശം {b} മീ.
+Typically {a#}. {b#} of {c#} buildings look taller than 4 floors.	ಸಾಮಾನ್ಯವಾಗಿ {a}. {c} ಕಟ್ಟಡಗಳಲ್ಲಿ {b} 4 ಮಹಡಿಗಳಿಗಿಂತ ಎತ್ತರವಾಗಿ ಕಾಣುತ್ತವೆ.	സാധാരണയായി {a}. {c} കെട്ടിടങ്ങളിൽ {b} എണ്ണം 4 നിലകളേക്കാൾ ഉയരമുള്ളതായി തോന്നുന്നു.
+About {a#} m² of floor for every m² of land. The densest square has {b#}.	ಪ್ರತಿ ಚ.ಮೀ ಭೂಮಿಗೆ ಸುಮಾರು {a} ಚ.ಮೀ ಮಹಡಿ ವಿಸ್ತೀರ್ಣ. ಅತಿ ದಟ್ಟವಾದ ಚೌಕದಲ್ಲಿ {b}.	ഓരോ ച.മീ. ഭൂമിക്കും ഏകദേശം {a} ച.മീ. തറ. ഏറ്റവും സാന്ദ്രമായ ചതുരത്തിൽ {b}.
+{n#} mapped inside the circle.	ವೃತ್ತದೊಳಗೆ {n} ನಕ್ಷೆಯಲ್ಲಿವೆ.	വൃത്തത്തിനുള്ളിൽ {n} എണ്ണം മാപ്പിലുണ്ട്.
+{a#}% of the street length here can be reached without leaving the circle. The farthest point takes {b#} minutes.	ಇಲ್ಲಿನ ಬೀದಿಗಳ ಉದ್ದದ {a}% ಅನ್ನು ವೃತ್ತದಿಂದ ಹೊರಹೋಗದೆ ತಲುಪಬಹುದು. ಅತಿ ದೂರದ ಬಿಂದುವಿಗೆ {b} ನಿಮಿಷ ಬೇಕು.	ഇവിടത്തെ തെരുവുകളുടെ നീളത്തിന്റെ {a}% വൃത്തത്തിൽ നിന്ന് പുറത്തുപോകാതെ എത്താം. ഏറ്റവും ദൂരെയുള്ള ഇടത്തേക്ക് {b} മിനിറ്റ് വേണം.
+At {t:t}: about {n#} vehicles, with {p#}% of them standing.	{t} ಕ್ಕೆ: ಸುಮಾರು {n} ವಾಹನಗಳು, ಅವುಗಳಲ್ಲಿ {p}% ನಿಂತಿವೆ.	{t}-ന്: ഏകദേശം {n} വാഹനങ്ങൾ, അവയിൽ {p}% നിർത്തിയിട്ടിരിക്കുന്നു.
+At {t:t}: about {n#} vehicles, with {p#}% of them standing. Slowest here: {road}.	{t} ಕ್ಕೆ: ಸುಮಾರು {n} ವಾಹನಗಳು, ಅವುಗಳಲ್ಲಿ {p}% ನಿಂತಿವೆ. ಇಲ್ಲಿ ಅತಿ ನಿಧಾನ: {road}.	{t}-ന്: ഏകദേശം {n} വാഹനങ്ങൾ, അവയിൽ {p}% നിർത്തിയിട്ടിരിക്കുന്നു. ഇവിടെ ഏറ്റവും മന്ദഗതി: {road}.
+Very roughly {n#} people live inside the circle.	ವೃತ್ತದೊಳಗೆ ಸ್ಥೂಲವಾಗಿ ಸುಮಾರು {n} ಜನರು ವಾಸಿಸುತ್ತಾರೆ.	വൃത്തത്തിനുള്ളിൽ ഏകദേശം {n} പേർ താമസിക്കുന്നു.
+From {a#} m to {b#} m above sea level, a rise of {c#} m.	ಸಮುದ್ರ ಮಟ್ಟದಿಂದ {a} ಮೀ ನಿಂದ {b} ಮೀ ವರೆಗೆ, {c} ಮೀ ಏರಿಕೆ.	സമുദ്രനിരപ്പിൽ നിന്ന് {a} മീ. മുതൽ {b} മീ. വരെ, {c} മീ. ഉയർച്ച.
+Typically {a#}%, and {b#}% at the steepest.	ಸಾಮಾನ್ಯವಾಗಿ {a}%, ಅತಿ ಕಡಿದಾದಲ್ಲಿ {b}%.	സാധാരണയായി {a}%, ഏറ്റവും കുത്തനെയുള്ളിടത്ത് {b}%.
+With {n#} mm of rain in a day, {p#}% of the ground here ranks high or severe.	ಒಂದು ದಿನದಲ್ಲಿ {n} ಮಿ.ಮೀ ಮಳೆಯಾದರೆ, ಇಲ್ಲಿನ ನೆಲದ {p}% ಹೆಚ್ಚು ಅಥವಾ ತೀವ್ರ ಶ್ರೇಣಿಯಲ್ಲಿರುತ್ತದೆ.	ഒരു ദിവസം {n} മി.മീ. മഴ പെയ്താൽ, ഇവിടത്തെ നിലത്തിന്റെ {p}% കൂടുതൽ അല്ലെങ്കിൽ ഗുരുതര വിഭാഗത്തിൽ വരും.
+Typically {a#} °C, with {b#} °C between the coolest and hottest ground.	ಸಾಮಾನ್ಯವಾಗಿ {a} °ಸೆ, ಅತಿ ತಂಪಾದ ಮತ್ತು ಅತಿ ಬಿಸಿಯಾದ ನೆಲದ ನಡುವೆ {b} °ಸೆ ವ್ಯತ್ಯಾಸ.	സാധാരണയായി {a} °സെ, ഏറ്റവും തണുത്തതും ചൂടുള്ളതുമായ നിലത്തിനിടയിൽ {b} °സെ വ്യത്യാസം.
+{n#}% of the circle is clearly green in the dry season.	ಒಣ ಋತುವಿನಲ್ಲಿ ವೃತ್ತದ {n}% ಸ್ಪಷ್ಟವಾಗಿ ಹಸಿರಾಗಿದೆ.	വരണ്ട കാലത്ത് വൃത്തത്തിന്റെ {n}% വ്യക്തമായും പച്ചപ്പുള്ളതാണ്.
+{n#}% of the open ground is in shade.	ತೆರೆದ ನೆಲದ {n}% ನೆರಳಿನಲ್ಲಿದೆ.	തുറന്ന നിലത്തിന്റെ {n}% നിഴലിലാണ്.
+Open ground typically gets {n#} hours if the sky is clear.	ಆಕಾಶ ಶುಭ್ರವಾಗಿದ್ದರೆ ತೆರೆದ ನೆಲಕ್ಕೆ ಸಾಮಾನ್ಯವಾಗಿ {n} ಗಂಟೆ ಬಿಸಿಲು ಸಿಗುತ್ತದೆ.	ആകാശം തെളിഞ്ഞതാണെങ്കിൽ തുറന്ന നിലത്തിന് സാധാരണയായി {n} മണിക്കൂർ വെയിൽ ലഭിക്കും.
+From a typical spot on the ground, {n#}% of the sky is open.	ನೆಲದ ಒಂದು ಸಾಮಾನ್ಯ ಸ್ಥಳದಿಂದ ಆಕಾಶದ {n}% ತೆರೆದಿದೆ.	നിലത്തെ ഒരു സാധാരണ സ്ഥലത്തുനിന്ന് ആകാശത്തിന്റെ {n}% തുറന്നതാണ്.
+A typical roof here receives {n#} kWh on each m² in a year, before panel losses.	ಇಲ್ಲಿನ ಸಾಮಾನ್ಯ ಛಾವಣಿಯ ಪ್ರತಿ ಚ.ಮೀ ಗೆ ವರ್ಷಕ್ಕೆ {n} kWh ಬಿಸಿಲು ಸಿಗುತ್ತದೆ, ಪ್ಯಾನೆಲ್ ನಷ್ಟಗಳಿಗೆ ಮುನ್ನ.	ഇവിടത്തെ ഒരു സാധാരണ മേൽക്കൂരയ്ക്ക് ഓരോ ച.മീ.നും വർഷം {n} kWh ലഭിക്കുന്നു, പാനൽ നഷ്ടങ്ങൾക്ക് മുമ്പ്.
+Most often from the {d:t}, {n#}% of hours. Bars point to where the wind comes from.	ಹೆಚ್ಚಾಗಿ {d} ದಿಕ್ಕಿನಿಂದ, {n}% ಗಂಟೆಗಳಲ್ಲಿ. ಕಂಬಿಗಳು ಗಾಳಿ ಬರುವ ದಿಕ್ಕನ್ನು ತೋರಿಸುತ್ತವೆ.	കൂടുതലും {d} ദിശയിൽ നിന്ന്, {n}% മണിക്കൂറുകളിൽ. ബാറുകൾ കാറ്റ് വരുന്ന ദിശ കാണിക്കുന്നു.
+On the chosen day the sun is up for {h#} hours {m#} minutes. Dots mark the hours.	ಆರಿಸಿದ ದಿನ ಸೂರ್ಯ {h} ಗಂಟೆ {m} ನಿಮಿಷ ಆಕಾಶದಲ್ಲಿರುತ್ತಾನೆ. ಚುಕ್ಕೆಗಳು ಗಂಟೆಗಳನ್ನು ಗುರುತಿಸುತ್ತವೆ.	തിരഞ്ഞെടുത്ത ദിവസം സൂര്യൻ {h} മണിക്കൂർ {m} മിനിറ്റ് ആകാശത്തുണ്ട്. കുത്തുകൾ മണിക്കൂറുകൾ അടയാളപ്പെടുത്തുന്നു.
+No drain, sewer or tunnel is mapped under this circle. {x:t}	ಈ ವೃತ್ತದ ಕೆಳಗೆ ಯಾವುದೇ ಚರಂಡಿ, ಒಳಚರಂಡಿ ಅಥವಾ ಸುರಂಗ ನಕ್ಷೆಯಲ್ಲಿಲ್ಲ. {x}	ഈ വൃത്തത്തിനടിയിൽ ഓടയോ മലിനജല പൈപ്പോ തുരങ്കമോ മാപ്പിലില്ല. {x}
+Arrows follow the fall of the ground. {x:t}	ಬಾಣಗಳು ನೆಲದ ಇಳಿಜಾರನ್ನು ಅನುಸರಿಸುತ್ತವೆ. {x}	അമ്പടയാളങ്ങൾ നിലത്തിന്റെ ചരിവ് പിന്തുടരുന്നു. {x}
+# Page titles and Through time patterns
+{x:t} · Naksha 3D	{x} · Naksha 3D	{x} · Naksha 3D
+About {y:t}	{y} ಬಗ್ಗೆ	{y}-നെക്കുറിച്ച്
+Show {y:t}	{y} ತೋರಿಸಿ	{y} കാണിക്കുക
+3D model of Bengaluru, {y:t}	ಬೆಂಗಳೂರಿನ 3D ಮಾದರಿ, {y}	ബെംഗളൂരുവിന്റെ 3D മോഡൽ, {y}
+The circle is {n#} km across, as far as the map reaches.	ವೃತ್ತದ ವ್ಯಾಸ {n} ಕಿ.ಮೀ, ನಕ್ಷೆ ತಲುಪುವಷ್ಟು ದೂರ.	വൃത്തത്തിന്റെ വ്യാസം {n} കി.മീ., മാപ്പ് എത്തുന്നിടത്തോളം.
+The circle is {n#} km across.	ವೃತ್ತದ ವ್ಯಾಸ {n} ಕಿ.ಮೀ.	വൃത്തത്തിന്റെ വ്യാസം {n} കി.മീ.
+Built on by {y#}	{y} ರೊಳಗೆ ಕಟ್ಟಡ ಬಂದದ್ದು	{y}-നകം നിർമ്മാണം നടന്നത്
+{a#} to {b#}	{a} ರಿಂದ {b}	{a} മുതൽ {b} വരെ
+Since {y#}	{y} ರಿಂದ	{y} മുതൽ
+# Home page patterns
+{n#} buildings, with the streets, lakes, metro and trees around them, in one 3D map of Bengaluru (Bangalore) you can walk through and plan on.	{n} ಕಟ್ಟಡಗಳು, ಸುತ್ತಲಿನ ಬೀದಿಗಳು, ಕೆರೆಗಳು, ಮೆಟ್ರೋ ಮತ್ತು ಮರಗಳ ಜೊತೆಗೆ, ಬೆಂಗಳೂರಿನ ಒಂದೇ 3D ನಕ್ಷೆಯಲ್ಲಿ. ಇದರಲ್ಲಿ ನೀವು ನಡೆದಾಡಬಹುದು, ಯೋಜನೆ ರೂಪಿಸಬಹುದು.	{n} കെട്ടിടങ്ങൾ, ചുറ്റുമുള്ള തെരുവുകളും തടാകങ്ങളും മെട്രോയും മരങ്ങളും സഹിതം, ബെംഗളൂരുവിന്റെ ഒരൊറ്റ 3D മാപ്പിൽ. ഇതിലൂടെ നടക്കാനും ആസൂത്രണം ചെയ്യാനും കഴിയും.
+Every mapped flyover and raised metro line in the city stands in the model, with its ramps, lanes and pillars, and {n#} metro stations. Tunnels are there too, below the ground.	ನಗರದಲ್ಲಿ ನಕ್ಷೆಯಲ್ಲಿರುವ ಪ್ರತಿಯೊಂದು ಮೇಲ್ಸೇತುವೆ ಮತ್ತು ಎತ್ತರಿಸಿದ ಮೆಟ್ರೋ ಮಾರ್ಗ ಮಾದರಿಯಲ್ಲಿದೆ, ಅವುಗಳ ಇಳಿಜಾರುಗಳು, ಲೇನ್‌ಗಳು ಮತ್ತು ಕಂಬಗಳ ಸಹಿತ, ಜೊತೆಗೆ {n} ಮೆಟ್ರೋ ನಿಲ್ದಾಣಗಳು. ಸುರಂಗಗಳೂ ನೆಲದ ಕೆಳಗೆ ಇವೆ.	നഗരത്തിൽ മാപ്പിലുള്ള എല്ലാ മേൽപ്പാലങ്ങളും ഉയർത്തിയ മെട്രോ പാതകളും അവയുടെ റാമ്പുകളും ലെയ്നുകളും തൂണുകളും സഹിതം മോഡലിലുണ്ട്, ഒപ്പം {n} മെട്രോ സ്റ്റേഷനുകളും. തുരങ്കങ്ങളും നിലത്തിനടിയിലുണ്ട്.
+Slide the rainfall up and watch the low ground fill in. The map reads hollows, drains, paving and {n#} lost lakes that streets now cover.	ಮಳೆಯ ಪ್ರಮಾಣವನ್ನು ಹೆಚ್ಚಿಸಿ, ತಗ್ಗು ಪ್ರದೇಶಗಳು ತುಂಬುವುದನ್ನು ನೋಡಿ. ನಕ್ಷೆ ತಗ್ಗುಗಳು, ಚರಂಡಿಗಳು, ಸಿಮೆಂಟ್ ನೆಲ ಮತ್ತು ಈಗ ಬೀದಿಗಳು ಮುಚ್ಚಿರುವ {n} ಕಣ್ಮರೆಯಾದ ಕೆರೆಗಳನ್ನು ಓದುತ್ತದೆ.	മഴയുടെ അളവ് കൂട്ടി താഴ്ന്ന ഇടങ്ങൾ നിറയുന്നത് കാണുക. താഴ്ന്ന ഇടങ്ങളും ഓടകളും കോൺക്രീറ്റ് പ്രതലവും ഇപ്പോൾ തെരുവുകൾ മൂടിയ {n} അപ്രത്യക്ഷമായ തടാകങ്ങളും മാപ്പ് കണക്കിലെടുക്കുന്നു.
+Slide the rainfall up and watch the low ground fill in. The map reads hollows, drains, paving and lost lakes that streets now cover.	ಮಳೆಯ ಪ್ರಮಾಣವನ್ನು ಹೆಚ್ಚಿಸಿ, ತಗ್ಗು ಪ್ರದೇಶಗಳು ತುಂಬುವುದನ್ನು ನೋಡಿ. ನಕ್ಷೆ ತಗ್ಗುಗಳು, ಚರಂಡಿಗಳು, ಸಿಮೆಂಟ್ ನೆಲ ಮತ್ತು ಈಗ ಬೀದಿಗಳು ಮುಚ್ಚಿರುವ ಕಣ್ಮರೆಯಾದ ಕೆರೆಗಳನ್ನು ಓದುತ್ತದೆ.	മഴയുടെ അളവ് കൂട്ടി താഴ്ന്ന ഇടങ്ങൾ നിറയുന്നത് കാണുക. താഴ്ന്ന ഇടങ്ങളും ഓടകളും കോൺക്രീറ്റ് പ്രതലവും ഇപ്പോൾ തെരുവുകൾ മൂടിയ അപ്രത്യക്ഷമായ തടാകങ്ങളും മാപ്പ് കണക്കിലെടുക്കുന്നു.
+The same neighbourhood at {t:t}	{t} ಕ್ಕೆ ಅದೇ ನೆರೆಹೊರೆ	{t}-ന് അതേ പ്രദേശം
+±{n#} m typical	ಸಾಮಾನ್ಯವಾಗಿ ±{n} ಮೀ	സാധാരണയായി ±{n} മീ.
+{n#} stations	{n} ನಿಲ್ದಾಣಗಳು	{n} സ്റ്റേഷനുകൾ
+{a#} drains, {b#} wards	{a} ಚರಂಡಿಗಳು, {b} ವಾರ್ಡ್‌ಗಳು	{a} ഓടകൾ, {b} വാർഡുകൾ
+Data built {d:t}.	ದತ್ತಾಂಶ ಸಿದ್ಧಪಡಿಸಿದ್ದು {d}.	ഡാറ്റ തയ്യാറാക്കിയത് {d}.
+Naksha 3D: Bengaluru city model for architects and planners	Naksha 3D: ವಾಸ್ತುಶಿಲ್ಪಿಗಳು ಮತ್ತು ಯೋಜಕರಿಗಾಗಿ ಬೆಂಗಳೂರು ನಗರ ಮಾದರಿ	Naksha 3D: ആർക്കിടെക്റ്റുകൾക്കും ആസൂത്രകർക്കുമായുള്ള ബെംഗളൂരു നഗര മോഡൽ
+# Copilot greetings
+Good morning, {name}. {rest:t}	ಶುಭೋದಯ, {name}. {rest}	സുപ്രഭാതം, {name}. {rest}
+Good afternoon, {name}. {rest:t}	ಶುಭ ಮಧ್ಯಾಹ್ನ, {name}. {rest}	നമസ്കാരം, {name}. {rest}
+Good evening, {name}. {rest:t}	ಶುಭ ಸಂಜೆ, {name}. {rest}	ശുഭസായാഹ്നം, {name}. {rest}
+Still up, {name}. {rest:t}	ಇನ್ನೂ ಎಚ್ಚರವಾಗಿದ್ದೀರಾ, {name}. {rest}	ഇതുവരെ ഉറങ്ങിയില്ലേ, {name}. {rest}
+Hello {name}. {rest:t}	ನಮಸ್ಕಾರ {name}. {rest}	ഹലോ {name}. {rest}
+Namaskara, {name}. Which part of Bengaluru is on your mind today?	ನಮಸ್ಕಾರ, {name}. ಇಂದು ಬೆಂಗಳೂರಿನ ಯಾವ ಭಾಗದ ಬಗ್ಗೆ ಯೋಚಿಸುತ್ತಿದ್ದೀರಿ?	നമസ്കാരം, {name}. ഇന്ന് ബെംഗളൂരുവിന്റെ ഏത് ഭാഗമാണ് മനസ്സിൽ?
+Good to see you, {name}. Name a place and I will open it.	ನಿಮ್ಮನ್ನು ನೋಡಿ ಸಂತೋಷ, {name}. ಒಂದು ಸ್ಥಳದ ಹೆಸರು ಹೇಳಿ, ನಾನು ಅದನ್ನು ತೆರೆಯುತ್ತೇನೆ.	കണ്ടതിൽ സന്തോഷം, {name}. ഒരു സ്ഥലത്തിന്റെ പേര് പറയൂ, ഞാൻ അത് തുറക്കാം.
+Did you know, {name}? {n#} lakes on our map are now under streets. I can check if a plot sits on one.	ನಿಮಗೆ ಗೊತ್ತೇ, {name}? ನಮ್ಮ ನಕ್ಷೆಯ {n} ಕೆರೆಗಳು ಈಗ ಬೀದಿಗಳ ಕೆಳಗಿವೆ. ಒಂದು ನಿವೇಶನ ಅವುಗಳಲ್ಲಿ ಒಂದರ ಮೇಲಿದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸಬಲ್ಲೆ.	നിങ്ങൾക്കറിയാമോ, {name}? ഞങ്ങളുടെ മാപ്പിലെ {n} തടാകങ്ങൾ ഇപ്പോൾ തെരുവുകൾക്കടിയിലാണ്. ഒരു പ്ലോട്ട് അവയിലൊന്നിലാണോ എന്ന് പരിശോധിക്കാം.
+{d:t}! {a:t}	{d}! {a}	{d}! {a}
+Back to {p}? Tell me what to change.	{p} ಗೆ ಹಿಂತಿರುಗೋಣವೇ? ಏನು ಬದಲಿಸಬೇಕು ಎಂದು ಹೇಳಿ.	{p}-ലേക്ക് മടങ്ങാമോ? എന്ത് മാറ്റണമെന്ന് പറയൂ.
+{p} is open. What is the next step?	{p} ತೆರೆದಿದೆ. ಮುಂದಿನ ಹೆಜ್ಜೆ ಏನು?	{p} തുറന്നിരിക്കുന്നു. അടുത്ത ഘട്ടം എന്താണ്?
+We are at {s}. Shall I read it for you, or find a plot?	ನಾವು {s} ನಲ್ಲಿದ್ದೇವೆ. ನಿಮಗಾಗಿ ಅದನ್ನು ಓದಲೇ, ಅಥವಾ ನಿವೇಶನ ಹುಡುಕಲೇ?	നമ്മൾ {s}-ലാണ്. ഞാൻ അത് വായിച്ചുതരണോ, അതോ ഒരു പ്ലോട്ട് കണ്ടെത്തണോ?
+{s} is loaded. Ask me about its heat, its shade, its traffic or what fits here.	{s} ಲೋಡ್ ಆಗಿದೆ. ಅದರ ಉಷ್ಣತೆ, ನೆರಳು, ಸಂಚಾರ ಅಥವಾ ಇಲ್ಲಿ ಏನು ಹಿಡಿಸುತ್ತದೆ ಎಂದು ಕೇಳಿ.	{s} ലോഡ് ചെയ്തു. അതിന്റെ ചൂട്, നിഴൽ, ഗതാഗതം, അല്ലെങ്കിൽ ഇവിടെ എന്ത് ഒതുങ്ങും എന്നിവയെക്കുറിച്ച് ചോദിക്കൂ.
+{n#} buildings are waiting. Which one do we start with?	{n} ಕಟ್ಟಡಗಳು ಕಾಯುತ್ತಿವೆ. ಯಾವುದರಿಂದ ಆರಂಭಿಸೋಣ?	{n} കെട്ടിടങ്ങൾ കാത്തിരിക്കുന്നു. ഏതിൽ നിന്ന് തുടങ്ങാം?
+The map has {n#} trees on it. Shall we find a site that keeps its share?	ನಕ್ಷೆಯಲ್ಲಿ {n} ಮರಗಳಿವೆ. ತನ್ನ ಪಾಲಿನ ಮರಗಳನ್ನು ಉಳಿಸಿಕೊಂಡ ಸ್ಥಳವನ್ನು ಹುಡುಕೋಣವೇ?	മാപ്പിൽ {n} മരങ്ങളുണ്ട്. സ്വന്തം പങ്ക് മരങ്ങൾ നിലനിർത്തുന്ന ഒരു സ്ഥലം കണ്ടെത്താമോ?
+{n#} metro stations to choose from. Want a site near one?	ಆರಿಸಲು {n} ಮೆಟ್ರೋ ನಿಲ್ದಾಣಗಳಿವೆ. ಒಂದರ ಹತ್ತಿರ ಸ್ಥಳ ಬೇಕೇ?	തിരഞ്ഞെടുക്കാൻ {n} മെട്രോ സ്റ്റേഷനുകൾ. ഒന്നിനടുത്ത് ഒരു സ്ഥലം വേണോ?
+Saved in {p}. New messages are added on their own.	{p} ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ. ಹೊಸ ಸಂದೇಶಗಳು ತಾವಾಗಿಯೇ ಸೇರುತ್ತವೆ.	{p}-ൽ സേവ് ചെയ്തു. പുതിയ സന്ദേശങ്ങൾ തനിയെ ചേർക്കപ്പെടും.
+You have asked {n#} questions today, which is the limit on these free models. It opens again tomorrow.	ನೀವು ಇಂದು {n} ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಿದ್ದೀರಿ, ಇದು ಈ ಉಚಿತ ಮಾದರಿಗಳ ಮಿತಿ. ನಾಳೆ ಮತ್ತೆ ತೆರೆಯುತ್ತದೆ.	നിങ്ങൾ ഇന്ന് {n} ചോദ്യങ്ങൾ ചോദിച്ചു, ഈ സൗജന്യ മോഡലുകളുടെ പരിധി അതാണ്. നാളെ വീണ്ടും തുറക്കും.
+The AI models are busy. Try again in {n#} minutes.	AI ಮಾದರಿಗಳು ಕಾರ್ಯನಿರತವಾಗಿವೆ. {n} ನಿಮಿಷಗಳಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.	AI മോഡലുകൾ തിരക്കിലാണ്. {n} മിനിറ്റിനുള്ളിൽ വീണ്ടും ശ്രമിക്കുക.
+The AI models are busy. Try again in {n#} seconds.	AI ಮಾದರಿಗಳು ಕಾರ್ಯನಿರತವಾಗಿವೆ. {n} ಸೆಕೆಂಡುಗಳಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.	AI മോഡലുകൾ തിരക്കിലാണ്. {n} സെക്കൻഡിനുള്ളിൽ വീണ്ടും ശ്രമിക്കുക.
+Answered by {m}	ಉತ್ತರಿಸಿದ್ದು {m}	മറുപടി നൽകിയത് {m}
+Chats in {p}	{p} ನಲ್ಲಿನ ಸಂಭಾಷಣೆಗಳು	{p}-ലെ ചാറ്റുകൾ
+Happy New Year, {name}. {rest:t}	ಹೊಸ ವರ್ಷದ ಶುಭಾಶಯಗಳು, {name}. {rest}	പുതുവത്സരാശംസകൾ, {name}. {rest}
+Happy Sankranti, {name}. {rest:t}	ಸಂಕ್ರಾಂತಿಯ ಶುಭಾಶಯಗಳು, {name}. {rest}	സംക്രാന്തി ആശംസകൾ, {name}. {rest}
+Happy Republic Day, {name}. {rest:t}	ಗಣರಾಜ್ಯೋತ್ಸವದ ಶುಭಾಶಯಗಳು, {name}. {rest}	റിപ്പബ്ലിക് ദിനാശംസകൾ, {name}. {rest}
+Happy Women’s Day, {name}. {rest:t}	ಮಹಿಳಾ ದಿನದ ಶುಭಾಶಯಗಳು, {name}. {rest}	വനിതാ ദിനാശംസകൾ, {name}. {rest}
+It is World Water Day, {name}. {rest:t}	ಇಂದು ವಿಶ್ವ ಜಲ ದಿನ, {name}. {rest}	ഇന്ന് ലോക ജലദിനം, {name}. {rest}
+It is World Heritage Day, {name}. {rest:t}	ಇಂದು ವಿಶ್ವ ಪರಂಪರೆ ದಿನ, {name}. {rest}	ഇന്ന് ലോക പൈതൃക ദിനം, {name}. {rest}
+It is Earth Day, {name}. {rest:t}	ಇಂದು ಭೂ ದಿನ, {name}. {rest}	ഇന്ന് ഭൗമദിനം, {name}. {rest}
+It is World Environment Day, {name}. {rest:t}	ಇಂದು ವಿಶ್ವ ಪರಿಸರ ದಿನ, {name}. {rest}	ഇന്ന് ലോക പരിസ്ഥിതി ദിനം, {name}. {rest}
+Today is the longest day of the year, {name}. {rest:t}	ಇಂದು ವರ್ಷದ ಅತಿ ದೀರ್ಘ ದಿನ, {name}. {rest}	ഇന്ന് വർഷത്തിലെ ഏറ്റവും നീണ്ട പകൽ, {name}. {rest}
+Happy Independence Day, {name}. {rest:t}	ಸ್ವಾತಂತ್ರ್ಯ ದಿನದ ಶುಭಾಶಯಗಳು, {name}. {rest}	സ്വാതന്ത്ര്യദിനാശംസകൾ, {name}. {rest}
+Happy Engineers’ Day, Sir M. Visvesvaraya’s birthday, {name}. {rest:t}	ಎಂಜಿನಿಯರ್‌ಗಳ ದಿನದ ಶುಭಾಶಯಗಳು, ಸರ್ ಎಂ. ವಿಶ್ವೇಶ್ವರಯ್ಯನವರ ಜನ್ಮದಿನ, {name}. {rest}	എഞ്ചിനീയേഴ്സ് ദിനാശംസകൾ, സർ എം. വിശ്വേശ്വരയ്യയുടെ ജന്മദിനം, {name}. {rest}
+It is Gandhi Jayanti, {name}. {rest:t}	ಇಂದು ಗಾಂಧಿ ಜಯಂತಿ, {name}. {rest}	ഇന്ന് ഗാന്ധി ജയന്തി, {name}. {rest}
+Kannada Rajyotsavada shubhashayagalu, {name}. {rest:t}	ಕನ್ನಡ ರಾಜ್ಯೋತ್ಸವದ ಶುಭಾಶಯಗಳು, {name}. {rest}	കന്നഡ രാജ്യോത്സവ ആശംസകൾ, {name}. {rest}
+Today has the shortest daylight of the year, {name}. {rest:t}	ಇಂದು ವರ್ಷದ ಅತಿ ಚಿಕ್ಕ ಹಗಲು, {name}. {rest}	ഇന്ന് വർഷത്തിലെ ഏറ്റവും ചെറിയ പകൽ, {name}. {rest}
+Merry Christmas, {name}. {rest:t}	ಕ್ರಿಸ್‌ಮಸ್ ಶುಭಾಶಯಗಳು, {name}. {rest}	ക്രിസ്മസ് ആശംസകൾ, {name}. {rest}
+# Reading pages
+Last changed {d:t}.	ಕೊನೆಯ ಬದಲಾವಣೆ: {d}.	അവസാനം മാറ്റിയത്: {d}.
+Last changed {d:t}. Naksha 3D has no advertising and no outside trackers. It counts how it is used as totals for each day, on its own server. This page lists everything it keeps.	ಕೊನೆಯ ಬದಲಾವಣೆ: {d}. Naksha 3D ಯಲ್ಲಿ ಜಾಹೀರಾತುಗಳಿಲ್ಲ, ಹೊರಗಿನ ಟ್ರ್ಯಾಕರ್‌ಗಳಿಲ್ಲ. ಇದು ತನ್ನ ಬಳಕೆಯನ್ನು ಪ್ರತಿ ದಿನದ ಒಟ್ಟು ಮೊತ್ತವಾಗಿ, ತನ್ನದೇ ಸರ್ವರ್‌ನಲ್ಲಿ ಎಣಿಸುತ್ತದೆ. ಇದು ಇಟ್ಟುಕೊಳ್ಳುವ ಎಲ್ಲವನ್ನೂ ಈ ಪುಟ ಪಟ್ಟಿ ಮಾಡುತ್ತದೆ.	അവസാനം മാറ്റിയത്: {d}. Naksha 3D-ൽ പരസ്യങ്ങളില്ല, പുറത്തുനിന്നുള്ള ട്രാക്കറുകളുമില്ല. ഇത് എങ്ങനെ ഉപയോഗിക്കപ്പെടുന്നു എന്നത് ഓരോ ദിവസത്തെയും ആകെത്തുകയായി സ്വന്തം സെർവറിൽ എണ്ണുന്നു. ഇത് സൂക്ഷിക്കുന്നതെല്ലാം ഈ പേജിൽ പട്ടികപ്പെടുത്തിയിരിക്കുന്നു.
+Building heights are typically within {a#} m, and about {b#} m for towers. We checked them against {n#} buildings whose height or floor count is mapped.	ಕಟ್ಟಡಗಳ ಎತ್ತರ ಸಾಮಾನ್ಯವಾಗಿ {a} ಮೀ ಒಳಗಿನ ವ್ಯತ್ಯಾಸದಲ್ಲಿದೆ, ಗೋಪುರಗಳಿಗೆ ಸುಮಾರು {b} ಮೀ. ಎತ್ತರ ಅಥವಾ ಮಹಡಿಗಳ ಸಂಖ್ಯೆ ನಕ್ಷೆಯಲ್ಲಿರುವ {n} ಕಟ್ಟಡಗಳೊಂದಿಗೆ ನಾವು ಇವನ್ನು ಹೋಲಿಸಿ ಪರಿಶೀಲಿಸಿದ್ದೇವೆ.	കെട്ടിടങ്ങളുടെ ഉയരം സാധാരണയായി {a} മീ. വരെ വ്യത്യാസത്തിലാണ്, ടവറുകൾക്ക് ഏകദേശം {b} മീ. ഉയരമോ നിലകളുടെ എണ്ണമോ മാപ്പിലുള്ള {n} കെട്ടിടങ്ങളുമായി ഞങ്ങൾ ഇവ ഒത്തുനോക്കി.
+# Metro and setback patterns
+Around {x} metro station	{x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಸುತ್ತಮುತ್ತ	{x} മെട്രോ സ്റ്റേഷന്റെ പരിസരം
+Around {x} metro station, Bengaluru	ಬೆಂಗಳೂರಿನ {x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಸುತ್ತಮುತ್ತ	ബെംഗളൂരുവിലെ {x} മെട്രോ സ്റ്റേഷന്റെ പരിസരം
+Around {x} metro station, not open yet	{x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಸುತ್ತಮುತ್ತ, ಇನ್ನೂ ತೆರೆದಿಲ್ಲ	{x} മെട്രോ സ്റ്റേഷന്റെ പരിസരം, ഇതുവരെ തുറന്നിട്ടില്ല
+Around {x} metro station, underground	{x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಸುತ್ತಮುತ್ತ, ನೆಲದಡಿ	{x} മെട്രോ സ്റ്റേഷന്റെ പരിസരം, ഭൂമിക്കടിയിൽ
+{x} metro station	{x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣ	{x} മെട്രോ സ്റ്റേഷൻ
+The 500 metres around {x} metro station	{x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಸುತ್ತಲಿನ 500 ಮೀಟರ್	{x} മെട്രോ സ്റ്റേഷന് ചുറ്റുമുള്ള 500 മീറ്റർ
+Plan of the 500 metres around {x} metro station, with buildings, streets, trees and the metro line. North is up.	{x} ಮೆಟ್ರೋ ನಿಲ್ದಾಣದ ಸುತ್ತಲಿನ 500 ಮೀಟರ್‌ನ ನಕ್ಷೆ, ಕಟ್ಟಡಗಳು, ಬೀದಿಗಳು, ಮರಗಳು ಮತ್ತು ಮೆಟ್ರೋ ಮಾರ್ಗದೊಂದಿಗೆ. ಉತ್ತರ ಮೇಲ್ಭಾಗದಲ್ಲಿದೆ.	{x} മെട്രോ സ്റ്റേഷന് ചുറ്റുമുള്ള 500 മീറ്ററിന്റെ പ്ലാൻ, കെട്ടിടങ്ങൾ, തെരുവുകൾ, മരങ്ങൾ, മെട്രോ പാത എന്നിവ സഹിതം. വടക്ക് മുകളിൽ.
+The 500 m around the station. North is up, and the circle is {n#} km across.	ನಿಲ್ದಾಣದ ಸುತ್ತಲಿನ 500 ಮೀ. ಉತ್ತರ ಮೇಲ್ಭಾಗದಲ್ಲಿದೆ, ಮತ್ತು ವೃತ್ತದ ವ್ಯಾಸ {n} ಕಿ.ಮೀ.	സ്റ്റേഷന് ചുറ്റുമുള്ള 500 മീ. വടക്ക് മുകളിൽ, വൃത്തത്തിന്റെ വ്യാസം {n} കി.മീ.
+{n#} buildings stand within 500 metres. They cover {p#}% of the ground and are typically {h#} m tall, with {k} above 15 m. That is {c:t}.	500 ಮೀಟರ್ ಒಳಗೆ {n} ಕಟ್ಟಡಗಳಿವೆ. ಅವು ನೆಲದ {p}% ಆವರಿಸಿವೆ ಮತ್ತು ಸಾಮಾನ್ಯವಾಗಿ {h} ಮೀ ಎತ್ತರವಿವೆ, ಅವುಗಳಲ್ಲಿ {k} 15 ಮೀ ಗಿಂತ ಎತ್ತರ. ಇದು {c}.	500 മീറ്ററിനുള്ളിൽ {n} കെട്ടിടങ്ങളുണ്ട്. അവ നിലത്തിന്റെ {p}% മൂടുന്നു, സാധാരണയായി {h} മീ. ഉയരമുണ്ട്, അവയിൽ {k} എണ്ണം 15 മീ.ൽ കൂടുതൽ. ഇത് {c}.
+{n#} buildings stand within 500 metres of this station, which OpenStreetMap shows as still being built. They cover {p#}% of the ground and are typically {h#} m tall, with {k} above 15 m. That is {c:t}.	ಈ ನಿಲ್ದಾಣದ 500 ಮೀಟರ್ ಒಳಗೆ {n} ಕಟ್ಟಡಗಳಿವೆ; OpenStreetMap ಪ್ರಕಾರ ನಿಲ್ದಾಣ ಇನ್ನೂ ನಿರ್ಮಾಣ ಹಂತದಲ್ಲಿದೆ. ಅವು ನೆಲದ {p}% ಆವರಿಸಿವೆ ಮತ್ತು ಸಾಮಾನ್ಯವಾಗಿ {h} ಮೀ ಎತ್ತರವಿವೆ, ಅವುಗಳಲ್ಲಿ {k} 15 ಮೀ ಗಿಂತ ಎತ್ತರ. ಇದು {c}.	ഈ സ്റ്റേഷന്റെ 500 മീറ്ററിനുള്ളിൽ {n} കെട്ടിടങ്ങളുണ്ട്; OpenStreetMap പ്രകാരം സ്റ്റേഷൻ ഇപ്പോഴും നിർമ്മാണത്തിലാണ്. അവ നിലത്തിന്റെ {p}% മൂടുന്നു, സാധാരണയായി {h} മീ. ഉയരമുണ്ട്, അവയിൽ {k} എണ്ണം 15 മീ.ൽ കൂടുതൽ. ഇത് {c}.
+We detected {n#} trees, and {p#}% of the circle is clearly green in the dry season: {c:t}. On clear mornings from March to May the ground reaches about {t#} °C, {d:t}.	ನಾವು {n} ಮರಗಳನ್ನು ಗುರುತಿಸಿದ್ದೇವೆ, ಮತ್ತು ಒಣ ಋತುವಿನಲ್ಲಿ ವೃತ್ತದ {p}% ಸ್ಪಷ್ಟವಾಗಿ ಹಸಿರಾಗಿದೆ: {c}. ಮಾರ್ಚ್‌ನಿಂದ ಮೇವರೆಗಿನ ಮೋಡರಹಿತ ಬೆಳಗುಗಳಲ್ಲಿ ನೆಲ ಸುಮಾರು {t} °ಸೆ ತಲುಪುತ್ತದೆ, {d}.	ഞങ്ങൾ {n} മരങ്ങൾ കണ്ടെത്തി, വരണ്ട കാലത്ത് വൃത്തത്തിന്റെ {p}% വ്യക്തമായും പച്ചപ്പുള്ളതാണ്: {c}. മാർച്ച് മുതൽ മേയ് വരെയുള്ള തെളിഞ്ഞ പ്രഭാതങ്ങളിൽ നിലം ഏകദേശം {t} °സെ വരെ എത്തുന്നു, {d}.
+{x:t} than most station areas in the city	ನಗರದ ಹೆಚ್ಚಿನ ನಿಲ್ದಾಣ ಪ್ರದೇಶಗಳಿಗಿಂತ {x}	നഗരത്തിലെ മിക്ക സ്റ്റേഷൻ പരിസരങ്ങളേക്കാളും {x}
+more floor space	ಹೆಚ್ಚು ಮಹಡಿ ವಿಸ್ತೀರ್ಣ	കൂടുതൽ തറ വിസ്തീർണം
+less floor space	ಕಡಿಮೆ ಮಹಡಿ ವಿಸ್ತೀರ್ಣ	കുറഞ്ഞ തറ വിസ്തീർണം
+greener	ಹೆಚ್ಚು ಹಸಿರು	കൂടുതൽ പച്ചപ്പ്
+less green	ಕಡಿಮೆ ಹಸಿರು	കുറഞ്ഞ പച്ചപ്പ്
+hotter	ಹೆಚ್ಚು ಬಿಸಿ	കൂടുതൽ ചൂട്
+cooler	ಹೆಚ್ಚು ತಂಪು	കൂടുതൽ തണുപ്പ്
+Floor area ratio here is estimated floor space over all land in the circle, streets included. Ground heat is the surface on clear mornings from March to May 2026, not the air. Greenness is from January to April 2026. Data built {d:t}.	ಇಲ್ಲಿನ ಮಹಡಿ ವಿಸ್ತೀರ್ಣ ಅನುಪಾತ ಎಂದರೆ ಬೀದಿಗಳೂ ಸೇರಿ ವೃತ್ತದ ಎಲ್ಲಾ ಭೂಮಿಗೆ ಅಂದಾಜು ಮಹಡಿ ವಿಸ್ತೀರ್ಣ. ನೆಲದ ಉಷ್ಣತೆ ಮಾರ್ಚ್‌ನಿಂದ ಮೇ 2026ರ ಮೋಡರಹಿತ ಬೆಳಗುಗಳಲ್ಲಿನ ಮೇಲ್ಮೈ ತಾಪಮಾನ, ಗಾಳಿಯದಲ್ಲ. ಹಸಿರು ಜನವರಿಯಿಂದ ಏಪ್ರಿಲ್ 2026ರದು. ದತ್ತಾಂಶ ಸಿದ್ಧಪಡಿಸಿದ್ದು {d}.	ഇവിടത്തെ തറ വിസ്തീർണ അനുപാതം എന്നാൽ തെരുവുകൾ ഉൾപ്പെടെ വൃത്തത്തിലെ എല്ലാ ഭൂമിക്കും മേലുള്ള അനുമാനിത തറ വിസ്തീർണമാണ്. നിലത്തെ ചൂട് 2026 മാർച്ച് മുതൽ മേയ് വരെയുള്ള തെളിഞ്ഞ പ്രഭാതങ്ങളിലെ ഉപരിതല താപനിലയാണ്, വായുവിന്റേതല്ല. പച്ചപ്പ് 2026 ജനുവരി മുതൽ ഏപ്രിൽ വരെയുള്ളതാണ്. ഡാറ്റ തയ്യാറാക്കിയത് {d}.
+Heights are mostly satellite estimates from 2023, typically within 3 m and about 11 m for towers. Small shops are often missing from the map. Distances are in a straight line. Data built {d:t}.	ಎತ್ತರಗಳು ಹೆಚ್ಚಾಗಿ 2023ರ ಉಪಗ್ರಹ ಅಂದಾಜುಗಳು, ಸಾಮಾನ್ಯವಾಗಿ 3 ಮೀ ಒಳಗಿನ ವ್ಯತ್ಯಾಸ, ಗೋಪುರಗಳಿಗೆ ಸುಮಾರು 11 ಮೀ. ಸಣ್ಣ ಅಂಗಡಿಗಳು ಹಲವೊಮ್ಮೆ ನಕ್ಷೆಯಲ್ಲಿರುವುದಿಲ್ಲ. ದೂರಗಳು ನೇರ ರೇಖೆಯಲ್ಲಿವೆ. ದತ್ತಾಂಶ ಸಿದ್ಧಪಡಿಸಿದ್ದು {d}.	ഉയരങ്ങൾ മിക്കവാറും 2023-ലെ ഉപഗ്രഹ അനുമാനങ്ങളാണ്, സാധാരണയായി 3 മീ. വരെ വ്യത്യാസം, ടവറുകൾക്ക് ഏകദേശം 11 മീ. ചെറിയ കടകൾ പലപ്പോഴും മാപ്പിലുണ്ടാകില്ല. ദൂരങ്ങൾ നേർരേഖയിലാണ്. ഡാറ്റ തയ്യാറാക്കിയത് {d}.
+{n#} stations in Bengaluru, measured the same way from open data, so you can compare them.	ಬೆಂಗಳೂರಿನ {n} ನಿಲ್ದಾಣಗಳು, ಮುಕ್ತ ದತ್ತಾಂಶದಿಂದ ಒಂದೇ ರೀತಿಯಲ್ಲಿ ಅಳೆಯಲಾಗಿದೆ, ಆದ್ದರಿಂದ ನೀವು ಹೋಲಿಸಬಹುದು.	ബെംഗളൂരുവിലെ {n} സ്റ്റേഷനുകൾ, തുറന്ന ഡാറ്റയിൽ നിന്ന് ഒരേ രീതിയിൽ അളന്നത്, അതിനാൽ നിങ്ങൾക്ക് താരതമ്യം ചെയ്യാം.
+Within 500 m of {x}: {a#} buildings, {b#} trees, {c#}% green cover and {d#} bus stops. See it in 3D.	{x} ನ 500 ಮೀ ಒಳಗೆ: {a} ಕಟ್ಟಡಗಳು, {b} ಮರಗಳು, {c}% ಹಸಿರು ಹೊದಿಕೆ ಮತ್ತು {d} ಬಸ್ ನಿಲ್ದಾಣಗಳು. 3D ಯಲ್ಲಿ ನೋಡಿ.	{x}-ന്റെ 500 മീ.ക്കുള്ളിൽ: {a} കെട്ടിടങ്ങൾ, {b} മരങ്ങൾ, {c}% പച്ചപ്പ്, {d} ബസ് സ്റ്റോപ്പുകൾ. 3D-യിൽ കാണുക.
+{n#} each side	ಪ್ರತಿ ಬದಿಗೆ {n}	ഓരോ വശത്തും {n}
+{n#} m each side	ಪ್ರತಿ ಬದಿಗೆ {n} ಮೀ	ഓരോ വശത്തും {n} മീ.
+{n#} m, one side only	{n} ಮೀ, ಒಂದು ಬದಿಗೆ ಮಾತ್ರ	{n} മീ., ഒരു വശത്ത് മാത്രം
+{n#} m, one side	{n} ಮೀ, ಒಂದು ಬದಿ	{n} മീ., ഒരു വശം
+{n#} m, both sides	{n} ಮೀ, ಎರಡೂ ಬದಿ	{n} മീ., ഇരുവശത്തും
+{n#}% of depth	ಆಳದ {n}%	നീളത്തിന്റെ {n}%
+{n#}% of width, both sides	ಅಗಲದ {n}%, ಎರಡೂ ಬದಿ	വീതിയുടെ {n}%, ഇരുവശത്തും
+{a#} to {b#} m²	{a} ರಿಂದ {b} ಚ.ಮೀ	{a} മുതൽ {b} ച.മീ. വരെ
+Plan of a {a#} by {b#} foot plot with {c#} m in front, {d#} m behind and {e#} by {f#} m left to build on.	{a} × {b} ಅಡಿ ನಿವೇಶನದ ನಕ್ಷೆ: ಮುಂದೆ {c} ಮೀ, ಹಿಂದೆ {d} ಮೀ, ಮತ್ತು ನಿರ್ಮಿಸಲು {e} × {f} ಮೀ ಉಳಿದಿದೆ.	{a} × {b} അടി പ്ലോട്ടിന്റെ പ്ലാൻ: മുന്നിൽ {c} മീ., പിന്നിൽ {d} മീ., നിർമ്മിക്കാൻ {e} × {f} മീ. ബാക്കി.
+Plots up to {n#} m²: {r:t}.	{n} ಚ.ಮೀ ವರೆಗಿನ ನಿವೇಶನಗಳು: {r}.	{n} ച.മീ. വരെയുള്ള പ്ലോട്ടുകൾ: {r}.
+12 m, not counting a stilt floor	12 ಮೀ, ಸ್ಟಿಲ್ಟ್ ಮಹಡಿಯನ್ನು ಹೊರತುಪಡಿಸಿ	12 മീ., സ്റ്റിൽറ്റ് നില കണക്കാക്കാതെ
+# Admin patterns
+{n#}d	{n} ದಿನ	{n} ദിവസം
+{n#} days	{n} ದಿನಗಳು	{n} ദിവസം
+{n#} people here now	ಈಗ ಇಲ್ಲಿ {n} ಜನರಿದ್ದಾರೆ	ഇപ്പോൾ ഇവിടെ {n} പേർ
+{n#} new in {d#} days	{d} ದಿನಗಳಲ್ಲಿ {n} ಹೊಸಬರು	{d} ദിവസത്തിനുള്ളിൽ {n} പുതിയവർ
+in {n#} days	{n} ದಿನಗಳಲ್ಲಿ	{n} ദിവസത്തിനുള്ളിൽ
+{n#}% of all accounts	ಎಲ್ಲಾ ಖಾತೆಗಳ {n}%	എല്ലാ അക്കൗണ്ടുകളുടെയും {n}%
+{n#} questions asked	{n} ಪ್ರಶ್ನೆಗಳನ್ನು ಕೇಳಲಾಗಿದೆ	{n} ചോദ്യങ്ങൾ ചോദിച്ചു
+{n#} AI	{n} AI	{n} AI
+{n#} accounts	{n} ಖಾತೆಗಳು	{n} അക്കൗണ്ടുകൾ
+{n#} saved projects	{n} ಉಳಿಸಿದ ಪ್ರಾಜೆಕ್ಟ್‌ಗಳು	സേവ് ചെയ്ത {n} പ്രോജക്റ്റുകൾ
+A 3D site opens within {x}	3D ಸ್ಥಳ ತೆರೆಯುವ ಸಮಯ {x} ಒಳಗೆ	ഒരു 3D സ്ഥലം {x}-നുള്ളിൽ തുറക്കുന്നു
+Counting began on {d:t}.	ಎಣಿಕೆ {d} ರಂದು ಆರಂಭವಾಯಿತು.	എണ്ണൽ തുടങ്ങിയത് {d}-നാണ്.
+Counting began on {d:t}. A person who comes back tomorrow counts as a new visitor, and people who ask not to be tracked are not counted.	ಎಣಿಕೆ {d} ರಂದು ಆರಂಭವಾಯಿತು. ನಾಳೆ ಮತ್ತೆ ಬರುವವರನ್ನು ಹೊಸ ಸಂದರ್ಶಕರೆಂದು ಎಣಿಸಲಾಗುತ್ತದೆ, ಮತ್ತು ಹಿಂಬಾಲಿಸಬೇಡಿ ಎಂದು ಕೇಳುವವರನ್ನು ಎಣಿಸಲಾಗುವುದಿಲ್ಲ.	എണ്ണൽ തുടങ്ങിയത് {d}-നാണ്. നാളെ തിരികെ വരുന്നയാളെ പുതിയ സന്ദർശകനായി എണ്ണും, ട്രാക്ക് ചെയ്യരുതെന്ന് ആവശ്യപ്പെടുന്നവരെ എണ്ണില്ല.
+Calls are counted over the last {n#} days. The three dots show them day by day and by kind.	ಕರೆಗಳನ್ನು ಕಳೆದ {n} ದಿನಗಳಲ್ಲಿ ಎಣಿಸಲಾಗಿದೆ. ಮೂರು ಚುಕ್ಕೆಗಳು ಅವುಗಳನ್ನು ದಿನವಾರು ಮತ್ತು ಬಗೆವಾರು ತೋರಿಸುತ್ತವೆ.	കഴിഞ്ഞ {n} ദിവസത്തെ കോളുകളാണ് എണ്ണുന്നത്. മൂന്ന് കുത്തുകൾ അവ ദിവസം തിരിച്ചും തരം തിരിച്ചും കാണിക്കുന്നു.
+Actions for {name}	{name} ಗಾಗಿ ಕ್ರಿಯೆಗಳು	{name}-നുള്ള പ്രവർത്തനങ്ങൾ
+No key. Set {k}	ಕೀ ಇಲ್ಲ. {k} ಹೊಂದಿಸಿ	കീ ഇല്ല. {k} സജ്ജമാക്കുക
+{name} can sign in again.	{name} ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಬಹುದು.	{name}-ന് വീണ്ടും സൈൻ ഇൻ ചെയ്യാം.
+{name} has to sign in again on every device.	{name} ಪ್ರತಿ ಸಾಧನದಲ್ಲೂ ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಬೇಕು.	{name} എല്ലാ ഉപകരണങ്ങളിലും വീണ്ടും സൈൻ ഇൻ ചെയ്യണം.
+{name} is signed out now and cannot sign in until you resume the account. Nothing is deleted.	{name} ಈಗ ಸೈನ್ ಔಟ್ ಆಗಿದ್ದಾರೆ ಮತ್ತು ನೀವು ಖಾತೆಯನ್ನು ಪುನರಾರಂಭಿಸುವವರೆಗೆ ಸೈನ್ ಇನ್ ಮಾಡಲಾಗದು. ಏನನ್ನೂ ಅಳಿಸಲಾಗಿಲ್ಲ.	{name} ഇപ്പോൾ സൈൻ ഔട്ട് ആയി, നിങ്ങൾ അക്കൗണ്ട് പുനരാരംഭിക്കുന്നതുവരെ സൈൻ ഇൻ ചെയ്യാനാവില്ല. ഒന്നും ഇല്ലാതാക്കിയിട്ടില്ല.
+This removes {a} and {b}. It cannot be undone.	ಇದು {a} ಮತ್ತು {b} ಅನ್ನು ತೆಗೆದುಹಾಕುತ್ತದೆ. ಇದನ್ನು ಹಿಂಪಡೆಯಲಾಗದು.	ഇത് {a}, {b} എന്നിവ നീക്കം ചെയ്യും. ഇത് പഴയപടിയാക്കാനാവില്ല.
+You get a link to send to {name}. It works once, for 24 hours. Make sure you are sending it to the right person: whoever opens it can take over the account.	{name} ಗೆ ಕಳುಹಿಸಲು ನಿಮಗೆ ಒಂದು ಲಿಂಕ್ ಸಿಗುತ್ತದೆ. ಇದು 24 ಗಂಟೆಗಳವರೆಗೆ ಒಮ್ಮೆ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಸರಿಯಾದ ವ್ಯಕ್ತಿಗೇ ಕಳುಹಿಸುತ್ತಿದ್ದೀರಿ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ: ಅದನ್ನು ತೆರೆಯುವ ಯಾರಾದರೂ ಖಾತೆಯನ್ನು ವಶಕ್ಕೆ ಪಡೆಯಬಹುದು.	{name}-ന് അയയ്ക്കാൻ ഒരു ലിങ്ക് ലഭിക്കും. ഇത് 24 മണിക്കൂർ, ഒരിക്കൽ മാത്രം പ്രവർത്തിക്കും. ശരിയായ ആൾക്കാണ് അയയ്ക്കുന്നതെന്ന് ഉറപ്പാക്കുക: അത് തുറക്കുന്ന ആർക്കും അക്കൗണ്ട് ഏറ്റെടുക്കാം.
+# Joins: when nothing more specific fits, each sentence is translated on its own
+{a:t}. {b:t}	{a}. {b}	{a}. {b}
+# Found by the second check
+This ranks places by how easily water collects: hollows, height above the nearest drain, upstream runoff, paving and lost lakebeds. It is not a flood forecast and has no pipe or depth data. Against {n#} places widely reported as flooding, it scored them above a random spot {p#}% of the time. “On water land” means a footprint overlaps a mapped drain buffer or lakebed. It does not prove illegal building.	ನೀರು ಎಷ್ಟು ಸುಲಭವಾಗಿ ನಿಲ್ಲುತ್ತದೆ ಎಂಬುದರ ಮೇಲೆ ಇದು ಸ್ಥಳಗಳನ್ನು ಶ್ರೇಣೀಕರಿಸುತ್ತದೆ: ತಗ್ಗುಗಳು, ಹತ್ತಿರದ ಚರಂಡಿಯಿಂದ ಎತ್ತರ, ಮೇಲ್ಭಾಗದಿಂದ ಹರಿದು ಬರುವ ನೀರು, ಸಿಮೆಂಟ್ ನೆಲ ಮತ್ತು ಕಣ್ಮರೆಯಾದ ಕೆರೆಗಳ ತಳ. ಇದು ಪ್ರವಾಹದ ಮುನ್ಸೂಚನೆಯಲ್ಲ, ಮತ್ತು ಇದರಲ್ಲಿ ಪೈಪ್ ಅಥವಾ ಆಳದ ದತ್ತಾಂಶವಿಲ್ಲ. ಪ್ರವಾಹಕ್ಕೆ ತುತ್ತಾಗುತ್ತವೆ ಎಂದು ವ್ಯಾಪಕವಾಗಿ ವರದಿಯಾದ {n} ಸ್ಥಳಗಳನ್ನು ಯಾದೃಚ್ಛಿಕ ಸ್ಥಳಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಅಂಕದೊಂದಿಗೆ ಗುರುತಿಸಿದ್ದು {p}% ಬಾರಿ. “ಜಲಭೂಮಿಯ ಮೇಲೆ” ಎಂದರೆ ಕಟ್ಟಡದ ತಳವಿನ್ಯಾಸ ನಕ್ಷೆಯಲ್ಲಿರುವ ಚರಂಡಿ ಮೀಸಲು ವಲಯ ಅಥವಾ ಕೆರೆಯ ತಳದ ಮೇಲೆ ಬರುತ್ತದೆ. ಇದು ಅಕ್ರಮ ಕಟ್ಟಡವೆಂದು ಸಾಬೀತುಪಡಿಸುವುದಿಲ್ಲ.	വെള്ളം എത്ര എളുപ്പത്തിൽ കെട്ടിനിൽക്കുന്നു എന്നതനുസരിച്ച് ഇത് സ്ഥലങ്ങളെ റാങ്ക് ചെയ്യുന്നു: താഴ്ന്ന ഇടങ്ങൾ, അടുത്തുള്ള ഓടയിൽ നിന്നുള്ള ഉയരം, മുകളിൽ നിന്ന് ഒഴുകിയെത്തുന്ന വെള്ളം, കോൺക്രീറ്റ് പ്രതലം, അപ്രത്യക്ഷമായ തടാകങ്ങളുടെ അടിത്തട്ട്. ഇതൊരു വെള്ളപ്പൊക്ക പ്രവചനമല്ല, പൈപ്പുകളുടെയോ ആഴത്തിന്റെയോ വിവരങ്ങളും ഇതിലില്ല. വെള്ളപ്പൊക്കമുണ്ടാകുന്നതായി വ്യാപകമായി റിപ്പോർട്ട് ചെയ്യപ്പെട്ട {n} സ്ഥലങ്ങൾക്ക്, ക്രമരഹിതമായ ഒരു സ്ഥലത്തേക്കാൾ ഉയർന്ന സ്കോർ നൽകിയത് {p}% തവണ. “ജലഭൂമിയിൽ” എന്നാൽ കെട്ടിടത്തിന്റെ അടിസ്ഥാനരേഖ മാപ്പിലുള്ള ഒരു ഓടയുടെ ബഫറിലോ തടാകത്തിന്റെ അടിത്തട്ടിലോ വരുന്നു എന്നാണ്. അത് അനധികൃത നിർമ്മാണമാണെന്ന് തെളിയിക്കുന്നില്ല.
+© OpenStreetMap contributors, Overture Maps Foundation, Google, Microsoft, Meta and WRI, MOD Foundation, Copernicus, USGS, European Commission JRC, Open-Meteo. Data built {d:t}.	© OpenStreetMap ಕೊಡುಗೆದಾರರು, Overture Maps Foundation, Google, Microsoft, Meta ಮತ್ತು WRI, MOD Foundation, Copernicus, USGS, European Commission JRC, Open-Meteo. ದತ್ತಾಂಶ ಸಿದ್ಧಪಡಿಸಿದ್ದು {d}.	© OpenStreetMap സംഭാവകർ, Overture Maps Foundation, Google, Microsoft, Meta, WRI, MOD Foundation, Copernicus, USGS, European Commission JRC, Open-Meteo. ഡാറ്റ തയ്യാറാക്കിയത് {d}.
+Copilot: your messages, what is on your screen (the site’s name, the time, your plot’s size) and the figures it reads go to one of these companies to be answered: {list}. Greetings and rude messages are answered here and sent to nobody. On their free plans, some of these companies may use what they receive to improve their models, so leave out anything private.	ಕೋಪೈಲಟ್: ನಿಮ್ಮ ಸಂದೇಶಗಳು, ನಿಮ್ಮ ಪರದೆಯ ಮೇಲಿರುವುದು (ಸ್ಥಳದ ಹೆಸರು, ಸಮಯ, ನಿಮ್ಮ ನಿವೇಶನದ ಗಾತ್ರ) ಮತ್ತು ಅದು ಓದುವ ಅಂಕಿಗಳು ಉತ್ತರಕ್ಕಾಗಿ ಈ ಕಂಪನಿಗಳಲ್ಲಿ ಒಂದಕ್ಕೆ ಹೋಗುತ್ತವೆ: {list}. ಶುಭಾಶಯಗಳು ಮತ್ತು ಅಸಭ್ಯ ಸಂದೇಶಗಳಿಗೆ ಇಲ್ಲೇ ಉತ್ತರಿಸಲಾಗುತ್ತದೆ, ಯಾರಿಗೂ ಕಳುಹಿಸಲಾಗುವುದಿಲ್ಲ. ಉಚಿತ ಯೋಜನೆಗಳಲ್ಲಿ, ಈ ಕೆಲವು ಕಂಪನಿಗಳು ತಾವು ಪಡೆದುದನ್ನು ತಮ್ಮ ಮಾದರಿಗಳನ್ನು ಸುಧಾರಿಸಲು ಬಳಸಬಹುದು, ಆದ್ದರಿಂದ ಖಾಸಗಿ ವಿಷಯವನ್ನು ಬರೆಯಬೇಡಿ.	കോപൈലറ്റ്: നിങ്ങളുടെ സന്ദേശങ്ങളും സ്ക്രീനിലുള്ളതും (സ്ഥലത്തിന്റെ പേര്, സമയം, പ്ലോട്ടിന്റെ വലിപ്പം) അത് വായിക്കുന്ന കണക്കുകളും മറുപടിക്കായി ഈ കമ്പനികളിലൊന്നിലേക്ക് പോകുന്നു: {list}. ആശംസകൾക്കും മോശം സന്ദേശങ്ങൾക്കും ഇവിടെത്തന്നെ മറുപടി നൽകുന്നു, ആർക്കും അയയ്ക്കുന്നില്ല. സൗജന്യ പ്ലാനുകളിൽ, ഈ കമ്പനികളിൽ ചിലത് ലഭിക്കുന്നത് അവരുടെ മോഡലുകൾ മെച്ചപ്പെടുത്താൻ ഉപയോഗിച്ചേക്കാം, അതിനാൽ സ്വകാര്യമായതൊന്നും എഴുതരുത്.
+The 500 metres around {n#} stations in Bengaluru, measured the same way from open data, so you can compare them.	ಬೆಂಗಳೂರಿನ {n} ನಿಲ್ದಾಣಗಳ ಸುತ್ತಲಿನ 500 ಮೀಟರ್, ಮುಕ್ತ ದತ್ತಾಂಶದಿಂದ ಒಂದೇ ರೀತಿಯಲ್ಲಿ ಅಳೆಯಲಾಗಿದೆ, ಆದ್ದರಿಂದ ನೀವು ಹೋಲಿಸಬಹುದು.	ബെംഗളൂരുവിലെ {n} സ്റ്റേഷനുകൾക്ക് ചുറ്റുമുള്ള 500 മീറ്റർ, തുറന്ന ഡാറ്റയിൽ നിന്ന് ഒരേ രീതിയിൽ അളന്നത്, അതിനാൽ നിങ്ങൾക്ക് താരതമ്യം ചെയ്യാം.
+Bus stops include {list}.	ಬಸ್ ನಿಲ್ದಾಣಗಳಲ್ಲಿ ಇವು ಸೇರಿವೆ: {list}.	ബസ് സ്റ്റോപ്പുകളിൽ ഇവ ഉൾപ്പെടുന്നു: {list}.
+1 account	1 ಖಾತೆ	1 അക്കൗണ്ട്
