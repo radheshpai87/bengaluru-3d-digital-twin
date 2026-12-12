@@ -1,6 +1,9 @@
 @import "@fontsource-variable/bricolage-grotesque/index.css";
 @import "@fontsource-variable/instrument-sans/index.css";
 @import "@fontsource-variable/jetbrains-mono/index.css";
+/* only fetched by browsers that meet a Kannada or Malayalam letter */
+@import "@fontsource-variable/noto-sans-kannada/index.css";
+@import "@fontsource-variable/noto-sans-malayalam/index.css";
 @import "maplibre-gl/dist/maplibre-gl.css";
 @tailwind base;
 @tailwind components;
@@ -42,6 +45,8 @@
 .waiting { animation: waiting 1.8s ease-in-out infinite; }
 @keyframes waiting { 50% { opacity: .45; } }
 
+html.i18n-wait body { visibility: hidden; }
+html:not([data-lang="kn"]):not([data-lang="ml"]) .only-translated { display: none; }
 html:has(#model) { scroll-behavior: smooth; } /* the home page's menu */
 
 input[type="range"] { -webkit-appearance: none; appearance: none; height: 20px; width: 100%; background: transparent; cursor: pointer; }

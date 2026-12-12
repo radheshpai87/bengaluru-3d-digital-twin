@@ -1,8 +1,11 @@
 "use client";
 import { useState } from "react";
+import { getLang } from "@/lib/i18n";
 import { SPEED_BANDS, type Climate } from "@/lib/geo/climate";
 
 const DIR = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"], MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The first letter of a month in the language in use. Three months start with J, so this cannot be translated letter by letter. */
+const initial = (i: number) => { const l = getLang(); return l === "en" ? MON[i][0] : new Intl.DateTimeFormat(l, { month: "narrow", timeZone: "UTC" }).format(Date.UTC(2026, i, 15)); };
 const BLUES = ["#b9d9e6", "#83bcd2", "#4c99b8", "#21728f", "#0d4a63"], band = (i: number) => (i + 1 < SPEED_BANDS.length ? `${SPEED_BANDS[i]}–${SPEED_BANDS[i + 1]} m/s` : `${SPEED_BANDS[i]}+ m/s`);
 
 /** Bars point to where the wind comes from; length is the share of hours. One hue, darker is faster. */
@@ -25,7 +28,7 @@ export function RainBars({ c }: { c: Climate }) {
     <figure><figcaption className="num mb-1 flex justify-between text-[13px]"><span><b>{MON[k]}</b> <span className="text-muted">{m.rain} mm</span></span><span className="text-muted">{m.tMin}–{m.tMax} °C</span></figcaption>
       <svg viewBox="0 0 240 92" className="w-full" role="img" aria-label={`Average monthly rainfall, highest in ${MON[c.months.findIndex((x) => x.rain === max)]} at ${max} mm.`}>
         <line x1="0" x2="240" y1="76.5" y2="76.5" stroke="rgb(var(--line))" />
-        {c.months.map((x, i) => { const h = Math.max(1.5, (x.rain / max) * 70), X = i * 20 + 3; return <g key={i} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(null)}><rect x={i * 20} width="20" height="92" fill="transparent" /><path d={`M${X} 76V${76 - h + Math.min(3, h)}q0-3 3-3h8q3 0 3 3V76z`} fill="rgb(var(--sky))" opacity={on === null || on === i ? 1 : 0.45} /><text x={i * 20 + 10} y="89" fontSize="8.5" textAnchor="middle" fill="rgb(var(--muted))">{MON[i][0]}</text></g>; })}
+        {c.months.map((x, i) => { const h = Math.max(1.5, (x.rain / max) * 70), X = i * 20 + 3; return <g key={i} onMouseEnter={() => setOn(i)} onMouseLeave={() => setOn(null)}><rect x={i * 20} width="20" height="92" fill="transparent" /><path d={`M${X} 76V${76 - h + Math.min(3, h)}q0-3 3-3h8q3 0 3 3V76z`} fill="rgb(var(--sky))" opacity={on === null || on === i ? 1 : 0.45} /><text x={i * 20 + 10} y="89" fontSize="8.5" textAnchor="middle" fill="rgb(var(--muted))">{initial(i)}</text></g>; })}
       </svg></figure>
   );
 }

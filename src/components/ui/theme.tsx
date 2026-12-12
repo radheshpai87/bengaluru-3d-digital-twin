@@ -16,5 +16,5 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
 /** The same switch with both choices written out, for pages with room for it. */
 export function ThemeChoice() {
   const t = useTheme();
-  return <div role="radiogroup" aria-label="Light or dark mode" className="flex rounded-md border border-line bg-panel p-0.5">{([["light", "Light", Sun], ["dark", "Dark", Moon]] as const).map(([v, l, I]) => <button key={v} type="button" role="radio" aria-checked={t === v} onClick={() => setTheme(v)} className={`flex h-8 items-center gap-1.5 rounded px-2.5 text-[13px] font-semibold transition-colors ${t === v ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}><I size={15} />{l}</button>)}</div>;
+  return <div role="radiogroup" aria-label="Light or dark mode" className="flex rounded-md border border-line bg-panel p-0.5">{([["light", "Light", Sun], ["dark", "Dark", Moon]] as const).map(([v, l, I]) => <button key={v} type="button" role="radio" aria-checked={t === v} aria-label={l} onClick={() => setTheme(v)} className={`flex h-8 items-center gap-1.5 rounded px-2.5 text-[13px] font-semibold transition-colors ${t === v ? "bg-ink text-bg" : "text-muted hover:text-ink"}`}><I size={15} /><span className="hidden sm:inline">{l}</span></button>)}</div>;
 }

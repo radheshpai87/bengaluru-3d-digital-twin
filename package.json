@@ -11,13 +11,16 @@
     "start": "next start",
     "lint": "next lint",
     "test": "tsx --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "i18n": "node scripts/i18n.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.2",
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/noto-sans-kannada": "^5.3.1",
+    "@fontsource-variable/noto-sans-malayalam": "^5.3.1",
     "@mapbox/vector-tile": "^3.0.0",
     "@types/three": "^0.186.0",
     "lucide-react": "^1.64.0",

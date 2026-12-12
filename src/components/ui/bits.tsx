@@ -18,7 +18,7 @@ export function Switch({ on, onChange, label, hint }: { on: boolean; onChange: (
 }
 export function Slider({ label, value, min, max, step = 1, onChange, show, slim }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; show?: string; /** Name, slider and value on one line. */ slim?: boolean }) {
   const bar = <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} style={{ "--v": `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties} />;
-  if (slim) return <label className="grid h-8 grid-cols-[6.6rem_minmax(0,1fr)_3.7rem] items-center gap-2 text-sm"><span className="truncate text-muted">{label}</span>{bar}<span className="num whitespace-nowrap text-right font-semibold">{show ?? value}</span></label>;
+  if (slim) return <label className="grid min-h-8 grid-cols-[6.6rem_minmax(0,1fr)_3.7rem] items-center gap-2 py-0.5 text-sm"><span className="text-[13px] leading-tight text-muted [overflow-wrap:anywhere]">{label}</span>{bar}<span className="num whitespace-nowrap text-right font-semibold">{show ?? value}</span></label>;
   return (
     <label className="block"><span className="flex items-baseline justify-between text-sm"><span className="text-muted">{label}</span><span className="num font-semibold">{show ?? value}</span></span>
       {bar}</label>

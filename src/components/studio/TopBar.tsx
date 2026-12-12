@@ -1,4 +1,5 @@
 "use client";
+import { LanguagePick } from "@/components/ui/Language";
 import { ArrowLeft, Bot, Check, FolderOpen, Gauge, LogOut, Save, Search, Trash2, History } from "lucide-react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
@@ -28,7 +29,7 @@ function SearchBox() {
       <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
       <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search Bengaluru" placeholder="Search a place, road, lake or ward" className="h-10 w-full rounded-md bg-ink/5 pl-9 pr-3 text-sm placeholder:text-muted focus:bg-panel focus:outline-none focus:ring-2 focus:ring-accent/40" role="combobox" aria-expanded={!!hits} aria-controls="hits"
         onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((a) => Math.max(0, Math.min((hits?.length ?? 1) - 1, a + (e.key === "ArrowDown" ? 1 : -1)))); } if (e.key === "Enter") { if (hits?.[at]) go(hits[at]); else void find(q, true); } if (e.key === "Escape") { setQ(""); setHits(null); } }} />
-      {q && hits && <ul id="hits" role="listbox" className="sheet absolute inset-x-0 top-12 z-50 max-h-80 overflow-auto p-1.5">{hits.map((h, i) => <li key={`${h.name}${h.lon}${h.lat}`} role="option" aria-selected={i === at}><button type="button" onMouseEnter={() => setAt(i)} onClick={() => go(h)} className={`flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${i === at ? "bg-ink/5" : ""}`}><span className="truncate font-medium">{h.name}</span><span className="shrink-0 text-xs text-muted">{KIND[h.kind] ?? h.kind}</span></button></li>)}{msg && <li className="px-3 py-2 text-sm text-muted">{msg}</li>}</ul>}
+      {q && hits && <ul id="hits" role="listbox" className="sheet absolute inset-x-0 top-12 z-50 max-h-80 overflow-auto p-1.5">{hits.map((h, i) => <li key={`${h.name}${h.lon}${h.lat}`} role="option" aria-selected={i === at}><button type="button" onMouseEnter={() => setAt(i)} onClick={() => go(h)} className={`flex w-full items-baseline justify-between gap-3 rounded-md px-3 py-2 text-left text-sm ${i === at ? "bg-ink/5" : ""}`}><span translate="no" className="truncate font-medium">{h.name}</span><span className="shrink-0 text-xs text-muted">{KIND[h.kind] ?? h.kind}</span></button></li>)}{msg && <li className="px-3 py-2 text-sm text-muted">{msg}</li>}</ul>}
     </div>
   );
 }
@@ -69,13 +70,13 @@ export default function TopBar() {
       <div className="sheet flex h-14 items-center gap-1.5 px-2 md:gap-2 md:px-3">
         {s.site ? <button type="button" onClick={s.closeSite} className="btn-quiet shrink-0 !px-2.5 text-ink"><ArrowLeft size={17} /><span className="hidden sm:inline">City map</span></button> : <Link href="/" aria-label="Naksha 3D home" className="shrink-0 px-1.5"><span className="hidden md:block"><Logo /></span><span className="md:hidden"><Mark /></span></Link>}
         <span className="hidden h-6 w-px bg-line md:block" />
-        {s.site ? <p className="min-w-0 flex-1 truncate font-display font-bold">{s.project?.name ?? s.site.name}</p> : <SearchBox />}
+        {s.site ? <p translate={s.project || s.site.name !== "Selected site" ? "no" : undefined} className="min-w-0 flex-1 truncate font-display font-bold">{s.project?.name ?? s.site.name}</p> : <SearchBox />}
         <div className="ml-auto flex shrink-0 items-center">
           {note && <span role="status" className="mr-2 hidden max-w-[16rem] truncate text-sm text-muted md:block">{note}</span>}
           {!s.site && <Link href="/history" className="btn-quiet !px-2.5"><History size={18} /><span className="hidden lg:inline">Through time</span></Link>}<button type="button" onClick={() => s.set({ copilot: !s.copilot })} aria-pressed={s.copilot} className={`btn-quiet !px-2.5 ${s.copilot ? "bg-ink/5 !text-ink" : ""}`}><Bot size={18} /><span className="hidden lg:inline">Copilot</span></button>
           {s.site && <button type="button" onClick={() => { if (s.project) void save(s.project.name, s.project.id); else { setName(s.site!.name); setMenu("save"); } }} className="btn-quiet !px-2.5"><Save size={18} /><span className="hidden lg:inline">Save</span></button>}
           {s.user && <button type="button" onClick={() => setMenu(menu === "projects" ? null : "projects")} aria-label="Open your projects" className="btn-quiet !px-2.5"><FolderOpen size={18} /></button>}
-          <ThemeToggle />
+          <LanguagePick /><ThemeToggle />
           {s.user ? <button type="button" onClick={() => setMenu(menu === "account" ? null : "account")} aria-label="Your account" className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-leaf font-display text-sm font-bold text-panel">{s.user.name[0]?.toUpperCase()}</button> : null}
         </div>
       </div>

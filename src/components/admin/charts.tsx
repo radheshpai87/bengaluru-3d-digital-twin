@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { getLang } from "@/lib/i18n";
 
 export const nf = (n: number) => n.toLocaleString("en-IN");
 export const short = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(1)} Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(1)} L` : nf(n));
@@ -33,8 +34,10 @@ export function Ranked({ rows, empty = "Nothing counted yet", max: most }: { row
 /** How far people get, each step as a share of the first. */
 export function Steps({ rows }: { rows: [string, number][] }) { const first = Math.max(1, rows[0][1]); return <ol className="space-y-2">{rows.map(([k, v], i) => <li key={k} className="relative overflow-hidden rounded-md bg-ink/5"><div className="absolute inset-y-0 left-0 bg-leaf/20" style={{ width: `${Math.min(100, (v / first) * 100)}%` }} /><div className="relative flex items-baseline justify-between gap-3 px-3 py-2.5 text-sm"><span>{k}</span><span className="num"><b>{nf(v)}</b>{i > 0 && <span className="ml-2 text-xs text-muted">{Math.round((v / first) * 100)}%</span>}</span></div></li>)}</ol>; }
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** "Sun" would be read as the sun, so the language in use names the day itself. */
+const weekday = (d: number) => { const l = getLang(); return l === "en" ? DAYS[d] : new Intl.DateTimeFormat(l, { weekday: "short", timeZone: "UTC" }).format(Date.UTC(2026, 1, 1 + d)); };
 /** When people come: a square for each hour of the week, darker when busier. */
 export function Week({ counts }: { counts: Record<string, number> }) {
   const [at, set] = useState<string | null>(null), max = Math.max(1, ...Object.values(counts)), hour = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? "am" : "pm"}`, all = Object.values(counts).some((n) => n > 0);
-  return (<div><div className="grid grid-cols-[2.2rem_repeat(24,minmax(0,1fr))] gap-[2px]" role="img" aria-label="Page views by weekday and hour" onPointerLeave={() => set(null)}>{[1, 2, 3, 4, 5, 6, 0].map((d) => <div key={d} className="contents"><span className="self-center text-[11px] text-muted">{DAYS[d]}</span>{Array.from({ length: 24 }, (_, h) => { const n = counts[`${d}-${h}`] ?? 0; return <span key={h} onPointerEnter={() => set(`${DAYS[d]}, ${hour(h)}: ${nf(n)}`)} className="aspect-square rounded-[2px] bg-leaf" style={{ opacity: n ? 0.18 + 0.82 * (n / max) : 0.06 }} />; })}</div>)}<span />{Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center text-[10px] text-muted">{h % 6 ? "" : hour(h).replace(" ", "")}</span>)}</div><p className="mt-2 min-h-5 text-xs text-muted">{at ?? (all ? "Point at a square for its count. Times are in India." : "Fills in as people visit.")}</p></div>);
+  return (<div><div className="grid grid-cols-[2.2rem_repeat(24,minmax(0,1fr))] gap-[2px]" role="img" aria-label="Page views by weekday and hour" onPointerLeave={() => set(null)}>{[1, 2, 3, 4, 5, 6, 0].map((d) => <div key={d} className="contents"><span className="self-center text-[11px] text-muted" translate="no">{weekday(d)}</span>{Array.from({ length: 24 }, (_, h) => { const n = counts[`${d}-${h}`] ?? 0; return <span key={h} onPointerEnter={() => set(`${DAYS[d]}, ${hour(h)}: ${nf(n)}`)} className="aspect-square rounded-[2px] bg-leaf" style={{ opacity: n ? 0.18 + 0.82 * (n / max) : 0.06 }} />; })}</div>)}<span />{Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center text-[10px] text-muted">{h % 6 ? "" : hour(h).replace(" ", "")}</span>)}</div><p className="mt-2 min-h-5 text-xs text-muted">{at ?? (all ? "Point at a square for its count. Times are in India." : "Fills in as people visit.")}</p></div>);
 }
